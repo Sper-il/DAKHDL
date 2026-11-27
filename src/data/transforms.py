@@ -2,25 +2,34 @@
 import torch
 
 
-def build_train_face_transform():
-    """Augment train nhánh mặt: flip, xoay nhẹ, sáng/tương phản."""
-    from albumentations import Compose, HorizontalFlip, ShiftScaleRotate, RandomBrightnessContrast
-    from albumentations.pytorch import ToTensorV2
-    import numpy as np
-    from PIL import Image
+class TrainFaceTransform:
+    """Augment train nhánh mặt: flip, xoay nhẹ, sáng/tương phản.
 
-    aug = Compose([
-        HorizontalFlip(p=0.5),
-        ShiftScaleRotate(shift_limit=0.05, scale_limit=0.05, rotate_limit=10, p=0.5),
-        RandomBrightnessContrast(p=0.3),
-    ])
+    Viết dạng class (không phải closure) để DataLoader với num_workers > 0
+    pickle được khi spawn tiến trình trên Windows.
+    """
 
-    def _fn(pil_img: Image.Image) -> torch.Tensor:
+    def __init__(self):
+        from albumentations import (Compose, HorizontalFlip, ShiftScaleRotate,
+                                    RandomBrightnessContrast)
+        self.aug = Compose([
+            HorizontalFlip(p=0.5),
+            ShiftScaleRotate(shift_limit=0.05, scale_limit=0.05,
+                             rotate_limit=10, p=0.5),
+            RandomBrightnessContrast(p=0.3),
+        ])
+
+    def __call__(self, pil_img) -> torch.Tensor:
+        import numpy as np
         arr = np.array(pil_img.convert("L").resize((48, 48)))
-        out = aug(image=arr)["image"]
+        out = self.aug(image=arr)["image"]
         t = torch.from_numpy(out).float().unsqueeze(0) / 255.0
         return (t - 0.5) / 0.5
-    return _fn
+
+
+def build_train_face_transform():
+    """Augment train nhánh mặt: flip, xoay nhẹ, sáng/tương phản."""
+    return TrainFaceTransform()
 
 
 def build_val_face_transform():

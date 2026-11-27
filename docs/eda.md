@@ -1,6 +1,9 @@
 # EDA — Phân tích khám phá dữ liệu Emotion-Fusion
 
-> Chạy bằng `python notebooks/2026-11-03_eda.py`, plots lưu tại `results/eda/`. Dữ liệu chốt: FER2013 mặt 35.887 mẫu **+ 3.904 ảnh extra** (tổng 39.791 mẫu 10 lớp) + tiếng gộp 3 nguồn 21.109 WAV (1.440 RAVDESS + 7.442 CREMA-D + 12.227 ASVP-ESD, 246 speaker), seed 42.
+> Đã dựng lại trên **bộ HQ** (val/test chỉ chứa bản real, không augment): mặt train 70.000 / val 7.257 / test 7.257; tiếng WAV train 70.000 / val 4.661 / test 5.246. Script: `scripts/viz_plots.py` (biểu đồ) + `scripts/viz_report.py` (render HTML), seed 42.
+> Báo cáo: `results/eda/report.html` (2,37 MB, offline 100%).
+
+> Bản mô tả chi tiết ban đầu theo bộ cũ: FER2013 mặt 35.887 mẫu **+ 3.904 ảnh extra** (tổng 39.791 mẫu 10 lớp) + tiếng gộp 3 nguồn 21.109 WAV (1.440 RAVDESS + 7.442 CREMA-D + 12.227 ASVP-ESD, 246 speaker), seed 42.
 
 ## 1. Nhánh mặt (FER2013 + ảnh extra, ảnh xám 48x48)
 FER2013 gốc: 35.887 mẫu, giữ cột `Usage` gốc: train 28.709 / val 3.589 / test 3.589. Sau khi gộp 3.904 ảnh extra (contempt 2.946, boredom 358, excited 600) → **tổng 39.791 mẫu**: train 31.441 / val 4.175 / test 4.175.
@@ -55,10 +58,20 @@ Tổng 21.109 WAV (1.440 RAVDESS + 7.442 CREMA-D + 12.227 ASVP-ESD bản Kaggle,
 - Tiếng: giữ split speaker hiện tại, dùng SpecAugment time/freq mask, monitor per-class, đặc biệt 3 lớp mới contempt/boredom/excited.
 - Cả hai: input đã chuẩn (mặt `[1,48,48]`, mel `[1,128,128]`), `data/processed/audio/{train,val,test}` đủ 21.109 file `.npy` + `audio_*_proc.csv`, sẵn sàng train sanity.
 
-## 4. Plots và báo cáo HTML
-- `results/eda/report.html` — báo cáo EDA offline một file duy nhất (khoảng 5,1 MB, mở bằng double-click, ảnh và âm thanh nhúng base64, không cần mạng). Sinh bằng `python notebooks/2026-11-03_eda_html.py`.
-- Mục 3 trong báo cáo là gallery 10 cảm xúc: 7 lớp chung gồm ảnh mặt FER2013 48×48 + Mel + WAV; 3 lớp mới contempt/boredom/excited có Mel + WAV (ảnh mặt dùng ảnh giữ chỗ vì FER2013 không có).
-- `results/eda/real_contempt/` — ảnh contempt thật từ AffectNet dùng cho nhánh mặt (7 file mẫu train), bổ sung gallery ảnh thật cho lớp mới.- File mẫu: `face_emotion_<id>_<label>.png`, `mel_emotion_<id>_<label>.png`, `audio_emotion_<id>_<label>.wav` trong `results/eda/`. Trích bằng `python notebooks/2026-11-03_eda_samples.py`.
-- `results/eda/face_train_dist.png`, `face_val_dist.png`, `face_test_dist.png`
-- `results/eda/audio_train_dist.png`, `audio_val_dist.png`, `audio_test_dist.png`
-- `results/eda/face_sample.png`, `results/eda/audio_mel_sample.png`
+## 4. Plots và báo cáo HTML (đã dựng lại trên bộ HQ)
+- `results/eda/report.html` — báo cáo EDA offline một file duy nhất (2,37 MB, mở bằng double-click, 27 ảnh + 10 audio nhúng base64, không dùng CDN nên mở offline vẫn đủ). Sinh bằng `python scripts/viz_report.py`.
+- Khung HTML tại `templates/report.html` (CSS nội tuyến, không JS nặng). Biểu đồ và mẫu sinh bằng `python scripts/viz_plots.py`.
+- Kiểm tra report: `python scripts/check_report.py` (kiểm tra placeholder, số ảnh/audio nhúng, số liệu chính, offline 100%).
+- Mục 4 trong báo cáo là gallery 10 cảm xúc: ảnh mặt 48×48 + Mel + WAV (nghe trực tiếp trong HTML).
+- File mẫu: `face_emotion_<id>_<label>.png`, `mel_emotion_<id>_<label>.png`, `audio_emotion_<id>_<label>.wav` trong `results/eda/`.
+- `results/eda/{face,audio}_{train,val,test}_dist.png`, `results/eda/face_sample.png`.
+- Báo cáo dùng số liệu bộ HQ: mặt train 70.000 / val 7.257 / test 7.257; tiếng train 70.000 / val 4.946 / test 4.961; speaker train 191 / val 39 / test 38 (không rò rỉ).
+
+## 5. Cân bằng lại val/test (đã thực hiện)
+- Vấn đề: bộ HQ gốc chia val+test theo 70/15/15 nên hai tập lệch phân bố lớp — mặt lệch 2 mẫu (`sad`/`surprise`), tiếng lệch tổng 347 mẫu (lớn nhất `surprise` 242). Số accuracy/F1 giữa val và test không so sánh được.
+- Cách sửa: `python -m src.data.rebalance_eval_splits` — gộp val + test hiện tại (chỉ bản real), chia lại:
+  - Mặt: `StratifiedKFold(2)` seed 42 → tổng lệch lớp = 2 mẫu.
+  - Tiếng: tối ưu phân công speaker bằng simulated annealing (mỗi speaker nguyên vẹn ở 1 split) → tổng lệch lớp = 73 mẫu, val 4.946 / test 4.961, không rò rỉ speaker.
+- Kết quả sau cân bằng: mặt val/test lệch tối đa 1 mẫu/lớp; tiếng lệch tối đa 16 mẫu/lớp (ràng buộc speaker khiến chia đều tuyệt đối không khả thi).
+- Kiểm tra: `python scripts/check_balance.py` (so lệch lớp) và `python scripts/verify_rebalance.py` (file tồn tại + leakage).
+- Vẫn còn mất cân bằng nội bộ do ít mẫu thật: mặt `disgust` 82 mẫu vs `happy` 1.500 (18,3×); tiếng `excited` 62-64 mẫu vs `sad` 863-870 (13,9×). Cần báo F1 theo lớp, không chỉ accuracy.

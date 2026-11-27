@@ -8,10 +8,20 @@ face:
   std: [0.5]
   batch_size: 64
   num_workers: 4
+  big10k_dir: data/processed/face_10k
+  big10k_splits:
+    train: data/splits/face_10k_train.csv
+    val: data/splits/face_10k_val.csv
+    test: data/splits/face_10k_test.csv
+  hq_splits:
+    train: data/splits/face_hq_train.csv
+    val: data/splits/face_hq_val.csv
+    test: data/splits/face_hq_test.csv
 audio:
   raw_dir: data/raw/audio
   crema_dir: data/raw/crema
   asvp_dir: data/raw/asvp
+  mead_dir: data/MEAD_corpus/MEAD_processed
   processed_dir: data/processed/audio
   sample_rate: 16000
   duration_sec: 4.0
@@ -19,6 +29,15 @@ audio:
   n_frames: 128
   batch_size: 32
   num_workers: 4
+  wav10k_dir: data/processed/audio_wav_10k
+  wav10k_splits:
+    train: data/splits/audio_wav_10k_train.csv
+    val: data/splits/audio_wav_10k_val.csv
+    test: data/splits/audio_wav_10k_test.csv
+  wav_hq_splits:
+    train: data/splits/audio_wav_hq_train.csv
+    val: data/splits/audio_wav_hq_val.csv
+    test: data/splits/audio_wav_hq_test.csv
 splits:
   train_ratio: 0.7
   val_ratio: 0.15

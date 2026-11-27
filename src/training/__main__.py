@@ -39,7 +39,8 @@ def main():
 
     import torch
     from src.data.dataloaders import build_face_loader, build_audio_loader
-    from src.data.transforms import build_train_face_transform, build_val_face_transform, spec_augment
+    from src.data.transforms import build_train_face_transform, build_val_face_transform
+    from src.data.audio_transforms import build_train_audio_transform
     from src.models.architecture import build_model
     from src.training.trainer import Trainer
 
@@ -51,18 +52,21 @@ def main():
 
     if args.branch == "face":
         bs = data_cfg["face"]["batch_size"]
+        nw = 0 if args.sanity else data_cfg["face"].get("num_workers", 4)
         train_loader = build_face_loader(args.train_csv, batch_size=bs if not args.sanity else 8,
-                                         shuffle=True, num_workers=0,
+                                         shuffle=True, num_workers=nw,
                                          transform=build_train_face_transform())
         val_loader = build_face_loader(args.val_csv, batch_size=bs if not args.sanity else 8,
-                                       shuffle=False, num_workers=0,
+                                       shuffle=False, num_workers=nw,
                                        transform=build_val_face_transform())
     else:
         bs = data_cfg["audio"]["batch_size"]
+        nw = 0 if args.sanity else data_cfg["audio"].get("num_workers", 4)
         train_loader = build_audio_loader(args.train_csv, batch_size=bs if not args.sanity else 8,
-                                          shuffle=True, num_workers=0)
+                                          shuffle=True, num_workers=nw,
+                                          transform=build_train_audio_transform())
         val_loader = build_audio_loader(args.val_csv, batch_size=bs if not args.sanity else 8,
-                                        shuffle=False, num_workers=0)
+                                        shuffle=False, num_workers=nw)
 
     if args.sanity:
         # Sanity: chi lay 32 mau train + 16 mau val de chay nhanh tren CPU

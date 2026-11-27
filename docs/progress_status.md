@@ -59,6 +59,8 @@
 | 12 | Đồng bộ docs theo trạng thái triển khai | 2026-11-15 | ⏳ | — | thống nhất cách ghi trạng thái "chưa triển khai" cho eval/visualize/demo; viết lại plan theo từng bước cụ thể; giữ sẵn 5 file code rỗng (0 byte) cho thành viên; thêm cơ chế canh gác `scripts/check_pending_modules.py` + `tests/unit/test_pending_modules.py`; pytest 15/15 pass |
 | 13 | Bổ sung khối T — hyperparameter tuning | 2026-11-15 | ⏳ | — | thêm vào plan: mỗi nhánh 4 model variants × 6 siêu tham số (mỗi tham số 6–7 giá trị) × 40 trial = 160 trial/nhánh, random search seed 42, tune trên val; thêm `configs/tuning_space.yaml` + `src/training/tuner.py`; mở rộng `src/models/` cho nhiều kiến trúc |
 | 14 | Viết lại plan theo 4 bước | 2026-11-15 | ⏳ | — | `docs/plan_remaining.md` rút từ 756 xuống ~460 dòng; gom thành 4 bước (1 Train+tuning, 2 Eval, 3 Visualize, 4 Demo), mỗi bước giữ 3 ý: làm file gì · chức năng · làm thêm sau; thêm bảng files cần viết/sửa |
+| 15 | Dựng lại bộ dữ liệu HQ (10k/lớp, val-test real-only) | 2026-11-27 | ✅ | — | `src/data/make_hq_splits.py` + `build_audio_wav_10k.py`: val/test chỉ chứa bản real (mặt 7.257/7.257, tiếng WAV 4.661/5.246), train 70.000/lớp, split speaker không rò rỉ; xóa 3 zip trùng + 14.994 file `.pt` + mel `.npy` cũ, data/ từ 67 GB → 27,6 GB |
+| 16 | Dựng lại visualize EDA HTML trên bộ HQ | 2026-11-27 | ✅ | — | `scripts/viz_plots.py` + `scripts/viz_report.py` + `scripts/viz_common.py` + `scripts/check_report.py`, khung `templates/report.html`; `results/eda/report.html` 2,37 MB offline 100%, 27 ảnh + 10 audio nhúng base64, số liệu khớp manifest |
 
 ## Decisions Log
 | Ngày | Quyết định | Lựa chọn khác | Lý do |
@@ -78,6 +80,9 @@
 | 2026-11-15 | **Random search** cho hyperparameter tuning thay vì grid search đầy đủ | Grid search 6^6 ≈ 46.656 tổ hợp; Optuna | 46.656 lần train không khả thi với ngân sách GPU lab. Random search 160 trial/nhánh cho kết quả tốt gần bằng grid search với ít thử nghiệm hơn nhiều (theo nghiên cứu của Bergstra & Bengio). Nếu có thời gian, nâng lên Optuna. |
 | 2026-11-15 | **Tune trên val, test chỉ dùng 1 lần cuối** | Dùng test để chọn siêu tham số | Chọn cấu hình trên test là rò rỉ test set → số liệu báo cáo không đáng tin. Giữ test kín tới bước eval cuối. |
 | 2026-11-15 | **4 model variants mỗi nhánh** (resnet18 / resnet18-nopretrain / mobilenetv2 / small_cnn; cnn 3-4-5 blocks) | Chỉ 1 kiến trúc mỗi nhánh | Yêu cầu tìm model tối ưu; có nhiều kiến trúc mới biết cái nào hợp dữ liệu 10 lớp. MobileNetV2 nhẹ hơn → nếu accuracy tương đương thì đạt latency ≤ 200 ms. |
+| 2026-11-27 | **Bo du lieu HQ: val/test chi chua ban real, train 10k/lop** | Giu bo 10k goc co val/test lan augment | Val/test lan augment lam danh gia sai va khong chan ro ri; tach HQ giu train du so luong, val/test 100% real. |
+| 2026-11-27 | **Backend audio chuyen sang WAV 16 kHz mono 4 giay** | Mel .npy 128x128 | Train truc tiep tu waveform chuan hoa, dung chuan cho emotion recognition; bo mel .npy cu de giai phong 6,6 GB. |
+| 2026-11-27 | **Can bang lai val/test cho cung phan bo lop** | Giu nguyen bo HQ chia 70/15/15 | Val/test lech nhau (tieng 347 mau) lam so accuracy/F1 giua 2 tap khong so sanh duoc. Gop val+test chia lai: mat dung StratifiedKFold, tieng dung simulated annealing gan nguyen speaker vao 1 split -> lech lop con 2 (mat) va 73 (tieng), khong ro ri speaker. |
 
 ## Risks & Mitigations
 | Rủi ro | Khả năng | Tác động | Giảm thiểu | Phát hiện |
