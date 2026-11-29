@@ -1,14 +1,21 @@
 # Model config — emotion-fusion
 face:
-  name: face_resnet18_gray
+  variant: resnet50_gray          # resnet50_gray | resnet50_gray_nopretrain
+                                    # | efficientnet_b0_gray | efficientnet_b2_gray
+                                    # | vit_small_gray
   in_channels: 1
   num_classes: 10
   pretrained: true
 audio:
-  name: audio_cnn_4blocks
+  variant: cnn_mel_4blocks        # cnn_mel_4blocks | bilstm_mel
+                                    # | wav2vec2_base | wav2vec2_base_finetune
   in_channels: 1
   num_classes: 10
   dropout: 0.3
+  wav2vec2:
+    model_name: facebook/wav2vec2-base
+    freeze_feature_encoder: true
+    sample_rate: 16000
 fusion:
   method: weighted_average
   w_face: 0.5

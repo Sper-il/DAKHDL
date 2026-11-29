@@ -80,23 +80,28 @@ python -m src.training --branch audio \
 
 | File | Việc |
 |------|------|
-| `configs/tuning_space.yaml` | Khai báo **4 model variants** + **6 siêu tham số**, mỗi tham số **6–7 giá trị** |
-| `src/models/face_cnn.py` | Thêm `build_face_cnn(backbone=...)` cho resnet18 / mobilenet_v2 / small_cnn |
-| `src/models/audio_cnn.py` | Cho phép đổi `n_blocks`, `channels` |
+| `configs/tuning_space.yaml` | Khai báo **nhiều model variants** + **6 siêu tham số**, mỗi tham số **6–7 giá trị** |
+| `src/models/face_cnn.py` | ResNet-50 grayscale (`resnet50_gray`) |
+| `src/models/face_efficientnet.py` | EfficientNet-B0/B2 grayscale |
+| `src/models/face_vit.py` | ViT-S/16 grayscale (transformers) |
+| `src/models/audio_cnn.py` | CNN + Mel 4 khối |
+| `src/models/audio_lstm.py` | Conv stem + BiLSTM trên mel |
+| `src/models/audio_wav2vec.py` | Wav2Vec2 trên waveform thô |
 | `src/models/architecture.py` | `build_model(branch, variant=...)` chọn kiến trúc theo config |
 
 **Model variants:**
 
 | Nhánh | Variant | Ghi chú |
 |-------|---------|---------|
-| Mặt | `resnet18_gray` | Baseline hiện tại |
-| Mặt | `resnet18_gray_nopretrain` | Kiểm chứng pretrained có giúp không |
-| Mặt | `mobilenetv2_gray` | Nhẹ hơn → hợp latency ≤ 200 ms |
-| Mặt | `small_cnn` | CNN tự viết, đối chứng |
-| Tiếng | `cnn_4blocks` | Baseline hiện tại |
-| Tiếng | `cnn_3blocks_wide` | Ít layer, nhiều capacity |
-| Tiếng | `cnn_5blocks` | Tham khảo VGG-style |
-| Tiếng | `cnn_4blocks_deep` | Dropout cao |
+| Mặt | `resnet50_gray` | Baseline hiện tại |
+| Mặt | `resnet50_gray_nopretrain` | Kiểm chứng pretrained có giúp không |
+| Mặt | `efficientnet_b0_gray` | Nhẹ hơn → hợp latency ≤ 200 ms |
+| Mặt | `efficientnet_b2_gray` | Cân bằng capacity/tốc độ |
+| Mặt | `vit_small_gray` | Attention (transformers ViT-S/16) |
+| Tiếng | `cnn_mel_4blocks` | Baseline hiện tại (CNN + Mel) |
+| Tiếng | `bilstm_mel` | Conv stem + BiLSTM trên mel |
+| Tiếng | `wav2vec2_base` | HF pretrained, nhận waveform thô |
+| Tiếng | `wav2vec2_base_finetune` | Đóng băng encoder → hợp CPU |
 
 **6 siêu tham số:**
 
@@ -185,7 +190,7 @@ python -m src.training --branch audio \
 
 | Run | Variant | lr | wd | bs | dropout | ls | cw | val F1 | val acc | test F1 | test acc |
 |-----|---------|----|----|----|---------|----|----|---------|---------|---------|---------|
-| Baseline | resnet18_gray | 3e-4 | 1e-4 | 64 | 0,3 | 0 | 0 | 0,xxx | 0,xxx | — | — |
+| Baseline | resnet50_gray | 3e-4 | 1e-4 | 64 | 0,3 | 0 | 0 | 0,xxx | 0,xxx | — | — |
 | Tuning best | xxx | ... | ... | ... | ... | ... | ... | 0,xxx | 0,xxx | 0,xxx | 0,xxx |
 
 **Làm thêm sau được gì:** thêm bảng top-10 trial mỗi nhánh vào `docs/decisions.md`; vẽ đồ thị importance của từng siêu tham số bằng `scripts/plot_tuning.py`.

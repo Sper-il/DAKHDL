@@ -23,13 +23,6 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 # Module CHƯA triển khai: file .py được phép rỗng, nhưng nếu có code thì
 # phải là placeholder (chỉ docstring + import + comment), không có logic.
 PENDING_MODULES: dict[str, list[str]] = {
-    "src/evaluation": [
-        "__init__.py",
-        "__main__.py",
-        "metrics.py",
-        "visualize.py",
-        "visualize_html.py",
-    ],
     "src/demo": [
         "__init__.py",
         "__main__.py",
@@ -52,12 +45,20 @@ IMPLEMENTED_MODULES: dict[str, list[str]] = {
         "__main__.py",
         "architecture.py",
         "audio_cnn.py",
+        "audio_lstm.py",
+        "audio_wav2vec.py",
         "face_cnn.py",
+        "face_efficientnet.py",
+        "face_vit.py",
         "fusion.py",
     ],
     "src/training": [
         "__main__.py",
         "trainer.py",
+    ],
+    "src/evaluation": [
+        "__main__.py",
+        "metrics.py",
     ],
 }
 

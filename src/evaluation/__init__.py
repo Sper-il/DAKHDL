@@ -1,13 +1,14 @@
-"""Module EVAL — chưa triển khai.
+"""Module EVAL — đánh giá model.
 
-File này là placeholder, giữ nguyên trạng thái "chưa có code".
-Toàn bộ nội dung module sẽ viết trong các file con:
-
-  - metrics.py          : evaluate_branch(), evaluate_fusion()
-  - __main__.py         : CLI eval, sinh metrics.json
-  - visualize.py        : plot_confusion_matrix(), plot_loss_curve()
-  - visualize_html.py   : build_report() render report.html offline
+Nội dung:
+  - metrics.py        : compute_metrics() — accuracy, F1-macro, F1 theo lớp, confusion matrix
+  - __main__.py       : CLI eval 1 nhánh trên val/test, ghi metrics.json
+  - visualize.py      : (chưa triển khai) plot confusion matrix, loss curve
+  - visualize_html.py : (chưa triển khai) render report.html offline
 
 Đặc tả chi tiết: docs/evaluation.md, docs/visualization.md
 Kế hoạch triển khai: docs/plan_remaining.md (bước B1 → B3, C1 → C2)
 """
+from .metrics import compute_metrics, format_report
+
+__all__ = ["compute_metrics", "format_report"]

@@ -45,11 +45,19 @@ class Trainer:
     def _predict(self, logits: torch.Tensor):
         return logits.argmax(dim=-1).cpu().tolist()
 
+    @staticmethod
+    def _get_x(batch) -> torch.Tensor:
+        """Lay input tu batch: 'image' (mat) | 'mel' | 'waveform'."""
+        for key in ("image", "mel", "waveform"):
+            if key in batch:
+                return batch[key]
+        raise KeyError(f"Batch khong co input nao trong {list(batch.keys())}")
+
     def train_one_epoch(self, epoch: int) -> float:
         self.model.train()
         total, t0 = 0.0, time.time()
         for batch in self.train_loader:
-            x = batch["image"] if "image" in batch else batch["mel"]
+            x = self._get_x(batch)
             y = batch["label"]
             x, y = x.to(self.device), y.to(self.device)
             self.opt.zero_grad()
@@ -73,7 +81,7 @@ class Trainer:
         self.model.eval()
         all_pred, all_true, total = [], [], 0.0
         for batch in self.val_loader:
-            x = batch["image"] if "image" in batch else batch["mel"]
+            x = self._get_x(batch)
             y = batch["label"]
             x = x.to(self.device)
             logits = self.model(x)

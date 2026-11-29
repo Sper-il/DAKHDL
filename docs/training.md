@@ -59,9 +59,9 @@ python -m src.training --branch audio \
 
 Flag `--epochs N` ghi đè số epoch, `--config/--data-config/--model-config` ghi đè đường dẫn yaml.
 
-## 5. Tìm kiếm siêu tham số (4 model × 6 tham số × 6–7 giá trị)
+## 5. Tìm kiếm siêu tham số (nhiều model × 6 tham số × 6–7 giá trị)
 
-Mỗi nhánh thử **4 model variants** × **6 siêu tham số** (mỗi tham số 6–7 giá trị) = random search **160 trial/nhánh**, so sánh theo `val_f1_macro`, chọn cấu hình tốt nhất.
+Mỗi nhánh thử **nhiều model variants** × **6 siêu tham số** (mỗi tham số 6–7 giá trị) = random search, so sánh theo `val_f1_macro`, chọn cấu hình tốt nhất.
 
 > Chi tiết đầy đủ (từng bước, lệnh chạy, output, DoD): **`docs/plan_remaining.md` — Bước 1.3 → 1.6**.
 
@@ -69,10 +69,11 @@ Mỗi nhánh thử **4 model variants** × **6 siêu tham số** (mỗi tham s�
 ```yaml
 face:
   model_variants:
-    - {name: resnet18_gray, backbone: resnet18, pretrained: true}
-    - {name: resnet18_gray_nopretrain, backbone: resnet18, pretrained: false}
-    - {name: mobilenetv2_gray, backbone: mobilenet_v2, pretrained: true}
-    - {name: small_cnn, backbone: small_cnn, pretrained: false}
+    - {name: resnet50_gray, backbone: resnet50, pretrained: true}
+    - {name: resnet50_gray_nopretrain, backbone: resnet50, pretrained: false}
+    - {name: efficientnet_b0_gray, backbone: efficientnet_b0, pretrained: true}
+    - {name: efficientnet_b2_gray, backbone: efficientnet_b2, pretrained: true}
+    - {name: vit_small_gray, backbone: vit_small, pretrained: true}
   hyperparameters:
     learning_rate: [0.0001, 0.0003, 0.001, 0.003, 0.01, 0.00003]
     weight_decay: [0.00001, 0.0001, 0.001, 0.01, 0.00005, 0.0005]
@@ -80,10 +81,27 @@ face:
     dropout: [0.0, 0.1, 0.2, 0.3, 0.4, 0.5]
     label_smoothing: [0.0, 0.05, 0.1, 0.15, 0.2, 0.3]
     class_weight_power: [0.0, 0.25, 0.5, 0.75, 1.0, 1.5]
+audio:
+  model_variants:
+    - {name: cnn_mel_4blocks, input: mel}
+    - {name: bilstm_mel, input: mel}
+    - {name: wav2vec2_base, input: waveform}
+    - {name: wav2vec2_base_finetune, input: waveform}
+  hyperparameters:
+    learning_rate: [0.0001, 0.0003, 0.001, 0.003, 0.01, 0.00003]
+    weight_decay: [0.00001, 0.0001, 0.001, 0.01, 0.00005, 0.0005]
+    batch_size: [32, 64, 128, 16, 96, 256]
+    dropout: [0.0, 0.1, 0.2, 0.3, 0.4, 0.5]
+    label_smoothing: [0.0, 0.05, 0.1, 0.15, 0.2, 0.3]
+    spec_augment_prob: [0.0, 0.1, 0.2, 0.3, 0.4, 0.5]
   epochs: 12
   patience: 4
   objective: val_f1_macro
 ```
+
+> **Lưu ý Wav2Vec2:** biến thể `wav2vec2_*` dùng **waveform thô** (không qua mel) và rất nặng
+> (~94M tham số). Trên CPU nên dùng `wav2vec2_base_finetune` (đóng băng feature extractor).
+> Xem `src/models/audio_wav2vec.py` và mục 4.3 trong `docs/models.md`.
 
 **Chạy** — `src/training/tuner.py`:
 ```bash

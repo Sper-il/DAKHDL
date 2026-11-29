@@ -23,6 +23,8 @@ def main():
     parser.add_argument("--train-csv", default=None, help="Đường dẫn face_train.csv / audio_train.csv")
     parser.add_argument("--val-csv", default=None, help="Đường dẫn face_val.csv / audio_val.csv")
     parser.add_argument("--epochs", type=int, default=None)
+    parser.add_argument("--variant", default=None,
+                        help="Ghi de variant trong config (vd: vit_small_gray)")
     parser.add_argument("--sanity", action="store_true", help="Chỉ overfit 1 batch nhỏ để kiểm tra")
     args = parser.parse_args()
 
@@ -41,14 +43,21 @@ def main():
     from src.data.dataloaders import build_face_loader, build_audio_loader
     from src.data.transforms import build_train_face_transform, build_val_face_transform
     from src.data.audio_transforms import build_train_audio_transform
-    from src.models.architecture import build_model
+    from src.models.architecture import build_model, RAW_WAVEFORM_VARIANTS
     from src.training.trainer import Trainer
 
     branch_cfg = model_cfg[args.branch]
+    variant = args.variant or branch_cfg.get("variant")
+    if not variant:
+        raise SystemExit(f"Thieu variant cho nhanh {args.branch}. "
+                         f"Them vao configs/model_config.yaml hoac dung --variant.")
+
     model = build_model(args.branch,
-                        num_classes=branch_cfg.get("num_classes", 7),
-                        pretrained=branch_cfg.get("pretrained", True) if args.branch == "face" else True,
-                        dropout=branch_cfg.get("dropout", 0.3) if args.branch == "audio" else 0.3)
+                        variant=variant,
+                        num_classes=branch_cfg.get("num_classes", 10),
+                        pretrained=branch_cfg.get("pretrained", True),
+                        dropout=branch_cfg.get("dropout", 0.3),
+                        wav2vec2_cfg=branch_cfg.get("wav2vec2"))
 
     if args.branch == "face":
         bs = data_cfg["face"]["batch_size"]
@@ -60,13 +69,20 @@ def main():
                                        shuffle=False, num_workers=nw,
                                        transform=build_val_face_transform())
     else:
+        # Wav2Vec2 nhanh waveform tho, khong qua mel
+        raw_wav = variant in RAW_WAVEFORM_VARIANTS
+        mode = "waveform" if raw_wav else "mel"
+        wsec = branch_cfg.get("wav2vec2", {}).get("waveform_sec", 1.0)
         bs = data_cfg["audio"]["batch_size"]
         nw = 0 if args.sanity else data_cfg["audio"].get("num_workers", 4)
         train_loader = build_audio_loader(args.train_csv, batch_size=bs if not args.sanity else 8,
                                           shuffle=True, num_workers=nw,
-                                          transform=build_train_audio_transform())
+                                          transform=None if raw_wav
+                                          else build_train_audio_transform(),
+                                          mode=mode, waveform_sec=wsec)
         val_loader = build_audio_loader(args.val_csv, batch_size=bs if not args.sanity else 8,
-                                        shuffle=False, num_workers=nw)
+                                        shuffle=False, num_workers=nw,
+                                        mode=mode, waveform_sec=wsec)
 
     if args.sanity:
         # Sanity: chi lay 32 mau train + 16 mau val de chay nhanh tren CPU

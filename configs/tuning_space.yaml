@@ -1,0 +1,37 @@
+# Không gian tìm kiếm siêu tham số — emotion-fusion
+# Dùng bởi `python -m src.training tune --branch <face|audio> --space configs/tuning_space.yaml --trials N`
+# Chỉ chọn trên val; test set giữ kín tới bước eval cuối.
+
+face:
+  model_variants:
+    - {name: resnet50_gray, backbone: resnet50, pretrained: true}
+    - {name: resnet50_gray_nopretrain, backbone: resnet50, pretrained: false}
+    - {name: efficientnet_b0_gray, backbone: efficientnet_b0, pretrained: true}
+    - {name: efficientnet_b2_gray, backbone: efficientnet_b2, pretrained: true}
+    - {name: vit_small_gray, backbone: vit_small, pretrained: true}
+  hyperparameters:
+    learning_rate: [0.0001, 0.0003, 0.001, 0.003, 0.01, 0.00003]
+    weight_decay: [0.00001, 0.0001, 0.001, 0.01, 0.00005, 0.0005]
+    batch_size: [32, 64, 128, 16, 96, 256]
+    dropout: [0.0, 0.1, 0.2, 0.3, 0.4, 0.5]
+    label_smoothing: [0.0, 0.05, 0.1, 0.15, 0.2, 0.3]
+    class_weight_power: [0.0, 0.25, 0.5, 0.75, 1.0, 1.5]
+
+audio:
+  model_variants:
+    - {name: cnn_mel_4blocks, input: mel}
+    - {name: bilstm_mel, input: mel}
+    - {name: wav2vec2_base, input: waveform}
+    - {name: wav2vec2_base_finetune, input: waveform}
+  hyperparameters:
+    learning_rate: [0.0001, 0.0003, 0.001, 0.003, 0.01, 0.00003]
+    weight_decay: [0.00001, 0.0001, 0.001, 0.01, 0.00005, 0.0005]
+    batch_size: [32, 64, 128, 16, 96, 256]
+    dropout: [0.0, 0.1, 0.2, 0.3, 0.4, 0.5]
+    label_smoothing: [0.0, 0.05, 0.1, 0.15, 0.2, 0.3]
+    spec_augment_prob: [0.0, 0.1, 0.2, 0.3, 0.4, 0.5]
+
+# Chung
+epochs: 12
+patience: 4
+objective: val_f1_macro
