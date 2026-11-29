@@ -1,36 +1,42 @@
-"""So sanh phan bo lop giua cac split, tim lech lech."""
-from pathlib import Path
+"""Bieu do so luong mau theo lop: co bang nhau khong?"""
 from collections import Counter
+
 import pandas as pd
 
-LABELS = ["angry", "disgust", "fear", "happy", "sad", "surprise", "neutral",
-          "contempt", "boredom", "excited"]
+LABELS = ["angry", "disgust", "fear", "happy", "sad", "surprise",
+          "neutral", "contempt", "boredom", "excited"]
 
-SETS = {"face_hq": "Mat HQ", "face_10k": "Mat 10k goc",
-        "audio_wav_hq": "Tieng WAV HQ"}
+SETS = [
+    ("MAT train", "data/splits/face_hq_train.csv"),
+    ("MAT val", "data/splits/face_hq_val.csv"),
+    ("MAT test", "data/splits/face_hq_test.csv"),
+    ("TIENG train", "data/splits/audio_wav_hq_train.csv"),
+    ("TIENG val", "data/splits/audio_wav_hq_val.csv"),
+    ("TIENG test", "data/splits/audio_wav_hq_test.csv"),
+]
 
-for prefix, name in SETS.items():
-    print(f"\n===== {name} =====")
-    dfs = {}
-    for s in ("train", "val", "test"):
-        p = Path(f"data/splits/{prefix}_{s}.csv")
-        if not p.exists():
-            continue
-        dfs[s] = pd.read_csv(p)
-    if "val" not in dfs or "test" not in dfs:
-        print("  thieu split")
-        continue
-    cv = Counter(dfs["val"]["label"])
-    ct = Counter(dfs["test"]["label"])
-    print(f"  tong: val={len(dfs['val'])} test={len(dfs['test'])} "
-          f"| chenh={len(dfs['val'])-len(dfs['test'])}")
-    print(f"  {'lop':16s} {'val':>7s} {'test':>7s} {'lech':>6s}")
-    for lb in range(10):
-        v, t = cv.get(lb, 0), ct.get(lb, 0)
-        flag = "  <-- LECH" if v != t else ""
-        print(f"  {lb} {LABELS[lb]:13s} {v:7d} {t:7d} {v-t:6d}{flag}")
-    # do lech tong theo lop giua cac split (khong chia deu)
-    print(f"  max/min val  = {max(cv.values())}/{min(cv.values())} "
-          f"= {max(cv.values())/max(1,min(cv.values())):.1f}x")
-    print(f"  max/min test = {max(ct.values())}/{min(ct.values())} "
-          f"= {max(ct.values())/max(1,min(ct.values())):.1f}x")
+for name, path in SETS:
+    d = pd.read_csv(path)
+    c = Counter(d["label"].astype(int).tolist())
+    vals = [c.get(i, 0) for i in range(10)]
+    mn, mx = min(vals), max(vals)
+    equal = "BANG NHAU" if mn == mx else "KHAC"
+    print(f"\n=== {name} (n={len(d)}) -> {equal} ===")
+    print(f"  {'lop':<12}{'so mau':>9}{'%':>8}")
+    for i, lb in enumerate(LABELS):
+        v = c.get(i, 0)
+        print(f"  {lb:<12}{v:>9}{100*v/len(d):>7.1f}%")
+    print(f"  {'---':<12}{'':>9}")
+    print(f"  {'min/max':<12}{mn:>4} / {mx:<4}  ty le {mx/max(1,mn):.2f}x"
+          f"{'  (bang nhau)' if mn == mx else ''}")
+
+print("\n" + "=" * 60)
+print("TOM TAT")
+print("=" * 60)
+for name, path in SETS:
+    d = pd.read_csv(path)
+    c = Counter(d["label"].astype(int).tolist())
+    vals = [c.get(i, 0) for i in range(10)]
+    mn, mx = min(vals), max(vals)
+    print(f"{name:<14} n={len(d):>6}  min={mn:>5} max={mx:>5}  "
+          f"{'BANG NHAU' if mn == mx else f'{mx/max(1,mn):.2f}x'}")
