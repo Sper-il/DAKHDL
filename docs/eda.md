@@ -65,13 +65,15 @@ Tổng 21.109 WAV (1.440 RAVDESS + 7.442 CREMA-D + 12.227 ASVP-ESD bản Kaggle,
 - Mục 4 trong báo cáo là gallery 10 cảm xúc: ảnh mặt 48×48 + Mel + WAV (nghe trực tiếp trong HTML).
 - File mẫu: `face_emotion_<id>_<label>.png`, `mel_emotion_<id>_<label>.png`, `audio_emotion_<id>_<label>.wav` trong `results/eda/`.
 - `results/eda/{face,audio}_{train,val,test}_dist.png`, `results/eda/face_sample.png`.
-- Báo cáo dùng số liệu bộ HQ: mặt train 70.000 / val 7.257 / test 7.257; tiếng train 70.000 / val 4.946 / test 4.961; speaker train 191 / val 39 / test 38 (không rò rỉ).
+- Báo cáo dùng số liệu bộ HQ: mặt train 70.000 / val 7.257 / test 7.257; tiếng train 70.000 / val 4.961 / test 4.946; speaker train 191 / val 42 / test 35 (không rò rỉ).
 
 ## 5. Cân bằng lại val/test (đã thực hiện)
 - Vấn đề: bộ HQ gốc chia val+test theo 70/15/15 nên hai tập lệch phân bố lớp — mặt lệch 2 mẫu (`sad`/`surprise`), tiếng lệch tổng 347 mẫu (lớn nhất `surprise` 242). Số accuracy/F1 giữa val và test không so sánh được.
 - Cách sửa: `python -m src.data.rebalance_eval_splits` — gộp val + test hiện tại (chỉ bản real), chia lại:
-  - Mặt: `StratifiedKFold(2)` seed 42 → tổng lệch lớp = 2 mẫu.
-  - Tiếng: tối ưu phân công speaker bằng simulated annealing (mỗi speaker nguyên vẹn ở 1 split) → tổng lệch lớp = 73 mẫu, val 4.946 / test 4.961, không rò rỉ speaker.
-- Kết quả sau cân bằng: mặt val/test lệch tối đa 1 mẫu/lớp; tiếng lệch tối đa 16 mẫu/lớp (ràng buộc speaker khiến chia đều tuyệt đối không khả thi).
-- Kiểm tra: `python scripts/check_balance.py` (so lệch lớp) và `python scripts/verify_rebalance.py` (file tồn tại + leakage).
-- Vẫn còn mất cân bằng nội bộ do ít mẫu thật: mặt `disgust` 82 mẫu vs `happy` 1.500 (18,3×); tiếng `excited` 62-64 mẫu vs `sad` 863-870 (13,9×). Cần báo F1 theo lớp, không chỉ accuracy.
+  - Mặt: `StratifiedKFold(2)` seed 42 → tổng lệch lớp = **2 mẫu** (= mức tối thiểu lý thuyết).
+  - Tiếng: tối ưu phân công speaker bằng **MILP** (`scipy.optimize.milp` / HiGHS, mỗi speaker nguyên vẹn ở 1 split) → tổng lệch lớp = **21 mẫu**, val 4.961 / test 4.946, không rò rỉ speaker.
+- **Vì sao tiếng không về được 0?** Lý thuyết tối thiểu = **17 mẫu**: lớp `disgust` chỉ có 25 speaker × 14 mẫu → không chia đôi được (`scripts/check_subset_feasibility.py`, `scripts/check_min_leak.py`). MILP đạt 21, chênh 4 mẫu do phải thỏa hiệp đồng thời giữa các lớp.
+- Đã thử và kém hơn: simulated annealing (73 mẫu), CP-SAT không kèm hint (25 mẫu), CP-SAT kèm hint MILP (21 mẫu, không cải thiện — 21 là nghiệm tối ưu đã được HiGHS chứng minh `status=Optimal`).
+- Kết quả sau cân bằng: mặt val/test lệch tối đa 1 mẫu/lớp; tiếng lệch tối đa 13 mẫu/lớp (`disgust`, giới hạn cấu trúc dữ liệu).
+- Kiểm tra: `python scripts/check_balance.py` (so lệch lớp), `python scripts/check_class_dist.py` (bảng lệch chi tiết), `python scripts/verify_rebalance.py` (file tồn tại + leakage).
+- Vẫn còn mất cân bằng nội bộ do ít mẫu thật: mặt `disgust` 82 mẫu vs `happy` 1.500 (18,3×); tiếng `excited` 63 mẫu vs `sad` 867 (13,8×). Cần báo F1 theo lớp, không chỉ accuracy.

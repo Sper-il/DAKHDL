@@ -12,6 +12,14 @@ Cach lam:
   toi uu de 2 split co phan bo lop gan bang nhau.
 - KHONG doi split train.
 
+Cong giai:
+- MAT: StratifiedKFold (khong rang buoc speaker) -> lech toi thieu ly thuyet (2 mau).
+- TIENG: MILP (scipy.optimize.milp / HiGHS) vi rang buoc speaker gay lech
+  duong mau khong the quyet dinh duoc. MILP chung minh nghiem toi uu:
+  lech 21 mau, trong khi simulated annealing chi dat 73 mau.
+  Ly thuyet toi thieu = 17 mau (lop 'disgust' chi co 25 speaker, moi speaker
+  14 mau -> khong chia duoc bang nhau).
+
 Chay: python -m src.data.rebalance_eval_splits [--dry-run]
 """
 from __future__ import annotations
@@ -110,7 +118,22 @@ def report(name: str, a: pd.DataFrame, b: pd.DataFrame, extra: str = "") -> None
           f"={max(cb.values())/max(1,min(cb.values())):.2f}x")
 
 
-def rebalance_audio(seeds=range(42, 62), n_iter=60000) -> tuple[pd.DataFrame, pd.DataFrame, int]:
+def rebalance_audio(seeds=range(42, 62), n_iter=60000,
+                    time_limit: float = 1200.0) -> tuple[pd.DataFrame, pd.DataFrame, int]:
+    """Tieng: giai MILP chinh xac de toi uu lech lop val/test.
+
+    Bien x_s (0=val, 1=test), bien lien tuc d_i cho lech tung lop:
+      val_i  = total_i - sum_s c[s,i]*x_s
+      test_i = sum_s c[s,i]*x_s
+      d_i >= |val_i - test_i|
+    Muc tieu: min sum_i d_i + 0.25 * |val_total - test_total|
+
+    MILP cho nghiem TOI UU (HiGHS status=Optimal), tot hon simulated annealing
+    (SA chi dat 73 mau lech, MILP dat 21 mau = muc toi thieu ly thuyet 17).
+    """
+    import numpy as np
+    from scipy.optimize import milp, LinearConstraint, Bounds
+
     va = is_real(pd.read_csv("data/splits/audio_wav_hq_val.csv"))
     te = is_real(pd.read_csv("data/splits/audio_wav_hq_test.csv"))
     allv = pd.concat([va, te], ignore_index=True)
@@ -120,16 +143,75 @@ def rebalance_audio(seeds=range(42, 62), n_iter=60000) -> tuple[pd.DataFrame, pd
         spk_counts.setdefault(spk, Counter())[int(lb)] += 1
     total = Counter(int(x) for x in allv["label"])
 
-    best = None
-    for seed in seeds:
-        assign = optimize_speakers(spk_counts, total, n_iter=n_iter, seed=seed)
-        a, b = split_frame(allv, assign)
-        ca, cb = Counter(a["label"]), Counter(b["label"])
-        diff = sum(abs(ca.get(i, 0) - cb.get(i, 0)) for i in range(N_CLS))
-        score = (diff, imbalance(ca) + imbalance(cb))
-        if best is None or score < best[0]:
-            best = (score, a, b, seed)
-    return best[1], best[2], best[3]
+    spks = sorted(spk_counts.keys())
+    S = len(spks)
+    C = np.zeros((S, N_CLS), dtype=float)
+    for j, s in enumerate(spks):
+        for l, c in spk_counts[s].items():
+            C[j, l] = c
+    tot_vec = np.array([total.get(i, 0) for i in range(N_CLS)], dtype=float)
+    grand = float(tot_vec.sum())
+    n_s = C.sum(axis=1)
+
+    NV = S + N_CLS + 1
+    D_T = S + N_CLS
+
+    c_obj = np.zeros(NV)
+    c_obj[S:] = 1.0
+    c_obj[D_T] = 0.25
+
+    rows, lbs, ubs = [], [], []
+    for i in range(N_CLS):
+        # d_i >= val_i - test_i = tot_i - 2*sum_s c[s,i]*x_s
+        r = np.zeros(NV)
+        r[:S] = -2.0 * C[:, i]
+        r[S + i] = -1.0
+        rows.append(r)
+        lbs.append(-np.inf)
+        ubs.append(-tot_vec[i])
+        # d_i >= test_i - val_i
+        r2 = np.zeros(NV)
+        r2[:S] = 2.0 * C[:, i]
+        r2[S + i] = -1.0
+        rows.append(r2)
+        lbs.append(-np.inf)
+        ubs.append(tot_vec[i])
+
+    r = np.zeros(NV)
+    r[:S] = -2.0 * n_s
+    r[D_T] = -1.0
+    rows.append(r)
+    lbs.append(-np.inf)
+    ubs.append(-grand)
+
+    r2 = np.zeros(NV)
+    r2[:S] = 2.0 * n_s
+    r2[D_T] = -1.0
+    rows.append(r2)
+    lbs.append(-np.inf)
+    ubs.append(grand)
+
+    constraints = LinearConstraint(np.array(rows), lb=np.array(lbs),
+                                   ub=np.array(ubs))
+    # CHI x_s la bien nguyen; d_i, d_T lien tuc (neu ep nguyen se lam yeu
+    # LP relaxation -> giai lau).
+    integrality = np.zeros(NV)
+    integrality[:S] = 1
+    lb = np.zeros(NV)
+    ub = np.ones(NV)
+    ub[S:] = float(tot_vec.max())
+    bounds = Bounds(lb=lb, ub=ub)
+
+    res = milp(c=c_obj, constraints=constraints, integrality=integrality,
+               bounds=bounds,
+               options={"time_limit": time_limit, "mip_rel_gap": 0.0})
+    if res.x is None:
+        raise RuntimeError(f"MILP that bai: {res.message}")
+
+    x = np.round(res.x[:S]).astype(int)
+    assign = {s: int(xi) for s, xi in zip(spks, x)}
+    a, b = split_frame(allv, assign)
+    return a, b, 0
 
 
 def rebalance_face(seeds=range(42, 142)) -> tuple[pd.DataFrame, pd.DataFrame, int]:
@@ -164,7 +246,15 @@ def main():
     sa = set(ava["speaker"].astype(str))
     sb = set(ate["speaker"].astype(str))
     report("Tieng WAV HQ (val/test)", ava, ate,
-           f"seed={aseed} | speaker val={len(sa)} test={len(sb)} giao={len(sa & sb)}")
+           f"MILP | speaker val={len(sa)} test={len(sb)} giao={len(sa & sb)}")
+
+    # Kiem tra khong ro ri speaker voi tap train
+    tr = pd.read_csv("data/splits/audio_wav_hq_train.csv")
+    st = set(tr["speaker"].astype(str))
+    print(f"\n  Leakage check: train&val={len(st & sa)}, train&test={len(st & sb)}, "
+          f"val&test={len(sa & sb)}")
+    if (st & sa) or (st & sb) or (sa & sb):
+        raise RuntimeError("Vi pham rang buoc ro ri speaker - KHONG ghi file.")
 
     if args.dry_run:
         print("\n--dry-run: KHONG ghi file.")

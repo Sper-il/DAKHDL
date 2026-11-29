@@ -83,6 +83,7 @@
 | 2026-11-27 | **Bo du lieu HQ: val/test chi chua ban real, train 10k/lop** | Giu bo 10k goc co val/test lan augment | Val/test lan augment lam danh gia sai va khong chan ro ri; tach HQ giu train du so luong, val/test 100% real. |
 | 2026-11-27 | **Backend audio chuyen sang WAV 16 kHz mono 4 giay** | Mel .npy 128x128 | Train truc tiep tu waveform chuan hoa, dung chuan cho emotion recognition; bo mel .npy cu de giai phong 6,6 GB. |
 | 2026-11-27 | **Can bang lai val/test cho cung phan bo lop** | Giu nguyen bo HQ chia 70/15/15 | Val/test lech nhau (tieng 347 mau) lam so accuracy/F1 giua 2 tap khong so sanh duoc. Gop val+test chia lai: mat dung StratifiedKFold, tieng dung simulated annealing gan nguyen speaker vao 1 split -> lech lop con 2 (mat) va 73 (tieng), khong ro ri speaker. |
+| 2026-11-29 | **Tieng can bang bang MILP (thay simulated annealing)** | SA: lech 73 mau | Giai MILP chinh xac (scipy/HiGHS): lech 21 mau, chung minh nghiem toi uu (`status=Optimal`). Gioi han ly thuyet = 17 mau (lop `disgust` chi 25 speaker x 14 mau, khong chia doi duoc). Da ap dung vao split that: val 4.961 / test 4.946, speaker val 42 / test 35, ro ri = 0. |
 
 ## Risks & Mitigations
 | Rủi ro | Khả năng | Tác động | Giảm thiểu | Phát hiện |
