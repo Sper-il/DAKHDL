@@ -12,8 +12,8 @@ print("so audio base64:", h.count("data:audio/wav;base64,"))
 print("dung tai nguyen ngoai (http):", ("http://" in h) or ("https://" in h))
 
 print("\nso lieu kiem tra:")
-for kw in ["7.257", "4.661", "5.246", "70.000", "191", "37", "40",
-           "proxy", "F1-macro", "excited", "disgust", "82", "50"]:
+for kw in ["7.257", "4.961", "4.946", "70.000", "191", "42", "35",
+           "proxy", "F1-macro", "excited", "disgust", "82", "63"]:
     print(f"  {kw:12s}: {'co' if kw in h else 'THIEU'}")
 
 # dem so dong cua cac bang phan bo

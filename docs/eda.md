@@ -1,6 +1,6 @@
 # EDA — Phân tích khám phá dữ liệu Emotion-Fusion
 
-> Đã dựng lại trên **bộ HQ** (val/test chỉ chứa bản real, không augment): mặt train 70.000 / val 7.257 / test 7.257; tiếng WAV train 70.000 / val 4.661 / test 5.246. Script: `scripts/viz_plots.py` (biểu đồ) + `scripts/viz_report.py` (render HTML), seed 42.
+> Đã dựng lại trên **bộ HQ** (val/test chỉ chứa bản real, không augment): mặt train 70.000 / val 7.257 / test 7.257; tiếng WAV train 70.000 / val 4.961 / test 4.946. Script: `scripts/viz_plots.py` (biểu đồ) + `scripts/viz_report.py` (render HTML), seed 42.
 > Báo cáo: `results/eda/report.html` (2,37 MB, offline 100%).
 
 > Bản mô tả chi tiết ban đầu theo bộ cũ: FER2013 mặt 35.887 mẫu **+ 3.904 ảnh extra** (tổng 39.791 mẫu 10 lớp) + tiếng gộp 3 nguồn 21.109 WAV (1.440 RAVDESS + 7.442 CREMA-D + 12.227 ASVP-ESD, 246 speaker), seed 42.

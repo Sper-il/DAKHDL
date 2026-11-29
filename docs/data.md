@@ -26,7 +26,7 @@
 ## Bộ HQ chất lượng nhất (KHUYẾN NGHỊ dùng cho train/eval chính)
 - Sinh bằng `python -m src.data.make_hq_splits` từ bộ 10k, không build lại ảnh/mel.
 - Train giữ 10k/lớp (mặt 70.000 gồm 33.864 real + 36.136 aug; tiếng 70.000 gồm 28.207 real + 41.793 aug) để đủ số lượng.
-- Val/test CHỈ GIỮ BẢN REAL (bỏ hết `+aug`): mặt val/test mỗi bên 7.257 real (0 aug); tiếng val 4.946 real, test 4.961 real (0 aug).
+- Val/test CHỈ GIỮ BẢN REAL (bỏ hết `+aug`): mặt val/test mỗi bên 7.257 real (0 aug); tiếng val 4.961 real, test 4.946 real (0 aug).
 - Val/test đã **cân bằng lại phân bố lớp** (`python -m src.data.rebalance_eval_splits`): mặt tổng lệch lớp = **2 mẫu** (đạt mức tối thiểu lý thuyết, chỉ `sad`/`surprise` lệch 1 vì tổng số mẫu lẻ); tiếng tổng lệch lớp = **21 mẫu** (tối ưu bằng MILP/HiGHS, đã chứng minh là nghiệm tối ưu). Chi tiết ở `docs/eda.md` mục 5.
 - **Giới hạn lý thuyết của nhánh tiếng = 17 mẫu**, không thể về 0: lớp `disgust` chỉ có 25 speaker × 14 mẫu nên không chia đôi được. MILP đạt 21 (chênh 4 mẫu do tương tác đồng thời giữa các lớp). simulated annealing cũ chỉ đạt 73 mẫu — đã thay bằng MILP.
 - Chống leakage: tiếng tách theo speaker (train 191 / val 39 / test 38, giao nhau = 0); mặt chia source thật stratify seed 42 trước rồi mới augment riêng từng split.

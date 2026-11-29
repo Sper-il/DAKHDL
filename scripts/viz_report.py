@@ -110,7 +110,7 @@ def main():
         "<tr><td>Bai toan</td><td>Nhan dien 10 cam xuc tu anh mat + giong noi (late fusion)</td></tr>"
         "<tr><td>Input</td><td>Anh xam 48x48 <code>[1,48,48]</code> + mel 128x128 <code>[1,128,128]</code></td></tr>"
         "<tr><td>Output</td><td>Nhan cam xuc 0-9 + xac suat fusion</td></tr>"
-        "<tr><td>Split tieng</td><td>Theo speaker (train 191 / val 37 / test 40, khong trung)</td></tr>"
+        "<tr><td>Split tieng</td><td>Theo speaker (train 191 / val 42 / test 35, khong trung)</td></tr>"
         "<tr><td>Quy tac</td><td>Val/test chi dung ban REAL, khong augment offline</td></tr>"
         "</table>"
     )
@@ -134,9 +134,9 @@ def main():
     parts.append("<h2>3. Nhanh tieng (WAV 16 kHz)</h2>")
     parts.append(
         "<div class='warn'><b>Phat hien chinh:</b> bo WAV gom 79.907 file (train 70.000 + "
-        "val 4.661 + test 5.246), chuan hoa 16 kHz mono 4 giay. Train du 7.000/lop bang "
+        "val 4.961 + test 4.946), chuan hoa 16 kHz mono 4 giay. Train du 7.000/lop bang "
         "augment waveform (gain, time-shift, nhieu, polarity). Val/test chi ban real: "
-        "val 4.661, test 5.246. Lop nho nhat o test la <code>excited</code> chi 50 mau.</div>"
+        "val 4.961, test 4.946. Lop nho nhat o test la <code>excited</code> chi 63 mau.</div>"
     )
     for split in ("train", "val", "test"):
         df = load_split("audio_wav_hq", split)
