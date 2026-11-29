@@ -15,6 +15,7 @@ data/processed/audio/
 data/processed/face_10k/
 data/processed/audio_wav_10k/
 data/splits/
+data/data/
 
 # Models
 models/checkpoints/
