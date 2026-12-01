@@ -33,31 +33,74 @@ Mã nguồn `src/training/trainer.py::Trainer`:
 
 - `train_one_epoch(epoch)`: forward, `CrossEntropyLoss`, AMP khi có CUDA, clip grad `max_norm=1.0`, step scheduler `CosineAnnealingLR`.
 - `validate()`: `model.eval()` + `torch.no_grad()`, trả về `{loss, acc, f1_macro}`.
-- `save_checkpoint(epoch, name)`: lưu `{epoch, model, opt, sched, best_f1}` vào `models/checkpoints/<branch>/`.
+- `save_checkpoint(epoch, name)`: lưu `{epoch, model, opt, sched, best_f1, seed}` vào `models/checkpoints/<branch>/`. Ghi **atomic** (`.tmp` → `replace`) để không hỏng checkpoint khi bị kill giữa chừng.
+- `resume_from(path)`: load lại model + optimizer + scheduler + epoch, tiếp tục từ `epoch+1`.
 - `fit()`: lặp epoch, lưu `last.pt` mỗi epoch, lưu `best.pt` + `best.state.pt` khi `f1_macro` cải thiện, early stopping sau `patience=7` epoch không cải thiện, log TensorBoard vào `run_dir/tb/`.
+
+### 3.1 Mixed precision (AMP) — tương thích PyTorch mới
+
+```python
+# PyTorch >= 2.4: dùng API mới torch.amp.* (torch.cuda.amp.* đã deprecated)
+self.use_amp = mixed_precision and self.device == "cuda"
+self.scaler = torch.amp.GradScaler("cuda") if self.use_amp else None
+```
+
+- Trên CPU (không CUDA): `GradScaler` **không** được tạo → tránh lỗi `unscale_` / `scaler.step`.
+- Trên GPU không hỗ trợ fp16: có thể tắt bằng `mixed_precision: false` trong `configs/train_config.yaml`.
+- Dùng `torch.amp.autocast("cuda", dtype=torch.float16)`.
+
+### 3.2 Seed
+`set_seed(seed)` cố định Python, NumPy, Torch (`manual_seed`, `cuda.manual_seed_all`), bật `cudnn.deterministic=True` và `cudnn.benchmark=False` để run reproducible. Giá trị seed ghi vào `config.yaml` và `metrics.json`.
+
+### 3.3 Artifact sinh ra mỗi run
+
+```
+results/runs/<ts>_<branch>/
+├── config.yaml           # branch + variant + seed + train/data/model config
+├── logs.txt              # log dạng text (FileHandler)
+├── metrics.json          # history + best + device + số tham số
+├── plots/loss_curve.png  # loss train/val + F1/acc val
+└── tb/                   # log TensorBoard
+```
+
+`metrics.json` được ghi lại **sau mỗi epoch** → nếu Colab bị kill giữa chừng vẫn còn kết quả.
 
 ## 4. Lệnh chạy
 ```bash
 # Sanity check 2 epoch, overfit 1 batch nhỏ
 python -m src.training --branch face \
-  --train-csv data/splits/face_train.csv \
-  --val-csv data/splits/face_val.csv --sanity
+  --train-csv data/splits/face_hq_train.csv \
+  --val-csv data/splits/face_hq_val.csv --sanity
 
 python -m src.training --branch audio \
-  --train-csv data/splits/audio_train.csv \
-  --val-csv data/splits/audio_val.csv --sanity
+  --train-csv data/splits/audio_wav_hq_train.csv \
+  --val-csv data/splits/audio_wav_hq_val.csv --sanity
 
 # Train full
 python -m src.training --branch face \
-  --train-csv data/splits/face_train.csv \
-  --val-csv data/splits/face_val.csv
+  --train-csv data/splits/face_hq_train.csv \
+  --val-csv data/splits/face_hq_val.csv --epochs 30
 
 python -m src.training --branch audio \
-  --train-csv data/splits/audio_train.csv \
-  --val-csv data/splits/audio_val.csv
+  --train-csv data/splits/audio_wav_hq_train.csv \
+  --val-csv data/splits/audio_wav_hq_val.csv --epochs 30
+
+# Resume (Colab bị ngắt giữa chừng)
+python -m src.training --branch face \
+  --train-csv data/splits/face_hq_train.csv \
+  --val-csv data/splits/face_hq_val.csv \
+  --resume models/checkpoints/face/last.pt
 ```
 
-Flag `--epochs N` ghi đè số epoch, `--config/--data-config/--model-config` ghi đè đường dẫn yaml.
+| Flag | Tác dụng |
+|---|---|
+| `--epochs N` | Ghi đè số epoch trong config |
+| `--variant NAME` | Ghi đè variant trong `model_config.yaml` |
+| `--seed N` | Ghi đè seed trong config |
+| `--resume PATH` | Resume từ checkpoint (load model + opt + sched + epoch) |
+| `--run-dir PATH` | Chỉ định thư mục run (mặc định `results/runs/<ts>_<branch>`) |
+| `--sanity` | Chỉ 32 mẫu train + 16 mẫu val, 2 epoch |
+| `--config/--data-config/--model-config` | Ghi đè đường dẫn yaml |
 
 ## 5. Tìm kiếm siêu tham số (nhiều model × 6 tham số × 6–7 giá trị)
 

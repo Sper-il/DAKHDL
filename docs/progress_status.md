@@ -1,7 +1,7 @@
 # Hệ thống nhận diện cảm xúc con người dựa trên biểu cảm khuôn mặt và tín hiệu âm thanh sử dụng Deep Learning
 
 > Single source of truth cho **đang làm gì, tại sao, và đã làm được gì**.
-> Cập nhật lần cuối: 2026-11-15 (đồng bộ docs theo code: xoá code EVAL/VISUALIZE/DEMO để xây lại)
+> Cập nhật lần cuối: 2026-12-01 (đồng bộ docs: 2 notebook Colab train + hoàn thiện EVAL/VISUALIZE theo chuẩn skill)
 
 ## Project Context (Phase 1 — DEFINE)
 | Trường | Giá trị |
@@ -61,6 +61,8 @@
 | 14 | Viết lại plan theo 4 bước | 2026-11-15 | ⏳ | — | `docs/plan_remaining.md` rút từ 756 xuống ~460 dòng; gom thành 4 bước (1 Train+tuning, 2 Eval, 3 Visualize, 4 Demo), mỗi bước giữ 3 ý: làm file gì · chức năng · làm thêm sau; thêm bảng files cần viết/sửa |
 | 15 | Dựng lại bộ dữ liệu HQ (10k/lớp, val-test real-only) | 2026-11-27 | ✅ | — | `src/data/make_hq_splits.py` + `build_audio_wav_10k.py`: val/test chỉ chứa bản real (mặt 7.257/7.257, tiếng WAV 4.661/5.246), train 70.000/lớp, split speaker không rò rỉ; xóa 3 zip trùng + 14.994 file `.pt` + mel `.npy` cũ, data/ từ 67 GB → 27,6 GB |
 | 16 | Dựng lại visualize EDA HTML trên bộ HQ | 2026-11-27 | ✅ | — | `scripts/viz_plots.py` + `scripts/viz_report.py` + `scripts/viz_common.py` + `scripts/check_report.py`, khung `templates/report.html`; `results/eda/report.html` 2,37 MB offline 100%, 27 ảnh + 10 audio nhúng base64, số liệu khớp manifest |
+| 17 | **2 notebook Colab train (mặt + tiếng)** | 2026-12-01 | ✅ | `09b4062` | `notebooks/train_{face,audio}_colab.ipynb` (31 cell mỗi file): cài thư viện → GPU check → cấu hình → clone + Drive → chuẩn bị data (MODE auto/drive/kaggle) → kiểm tra split (+ leak speaker cho audio) → train → eval → report.html → biểu đồ → lưu Drive → tải về máy → test inference. Sinh từ `scripts/build_colab_notebooks.py` để không lệch với code repo. |
+| 18 | **Hoàn thiện EVAL + VISUALIZE theo chuẩn skill** | 2026-12-01 | ✅ | — | `src/evaluation/{__main__,visualize,visualize_html}.py` viết thật (trước đây rỗng 0 byte). Eval đọc target từ `configs/eval_config.yaml`, suy `num_classes` từ checkpoint, đo latency + throughput, error analysis (top nhầm lẫn + lớp yếu nhất), ghi `metrics.json` schema skill. `report.html` offline 100% đủ 6 nhóm nội dung bắt buộc. |
 
 ## Decisions Log
 | Ngày | Quyết định | Lựa chọn khác | Lý do |
@@ -84,6 +86,10 @@
 | 2026-11-27 | **Backend audio chuyen sang WAV 16 kHz mono 4 giay** | Mel .npy 128x128 | Train truc tiep tu waveform chuan hoa, dung chuan cho emotion recognition; bo mel .npy cu de giai phong 6,6 GB. |
 | 2026-11-27 | **Can bang lai val/test cho cung phan bo lop** | Giu nguyen bo HQ chia 70/15/15 | Val/test lech nhau (tieng 347 mau) lam so accuracy/F1 giua 2 tap khong so sanh duoc. Gop val+test chia lai: mat dung StratifiedKFold, tieng dung simulated annealing gan nguyen speaker vao 1 split -> lech lop con 2 (mat) va 73 (tieng), khong ro ri speaker. |
 | 2026-11-29 | **Tieng can bang bang MILP (thay simulated annealing)** | SA: lech 73 mau | Giai MILP chinh xac (scipy/HiGHS): lech 21 mau, chung minh nghiem toi uu (`status=Optimal`). Gioi han ly thuyet = 17 mau (lop `disgust` chi 25 speaker x 14 mau, khong chia doi duoc). Da ap dung vao split that: val 4.961 / test 4.946, speaker val 42 / test 35, ro ri = 0. |
+| 2026-12-01 | **Notebook Colab sinh từ script Python** (`scripts/build_colab_notebooks.py`) | Viết tay `.ipynb` trong editor | Notebook dài 31 cell dễ lệch với code repo khi sửa CLI/config. Sinh từ template trong script → `python scripts/build_colab_notebooks.py` luôn khớp code, và kiểm tra tự động được bằng `check_notebooks.py` + `check_notebooks_exec.py`. |
+| 2026-12-01 | **AMP dùng API mới `torch.amp.*` (bỏ `torch.cuda.amp.*`)** | Giữ `torch.cuda.amp.GradScaler` | `torch.cuda.amp.*` đã deprecated trong PyTorch ≥ 2.4 và sẽ bị gỡ. API mới `torch.amp.GradScaler("cuda")` + `torch.amp.autocast("cuda")` tương thích torch cũ lẫn mới trên Colab. Kèm: chỉ tạo `GradScaler` khi có CUDA → tránh lỗi `scaler.unscale_` trên CPU. |
+| 2026-12-01 | **Checkpoint ghi atomic (`.tmp` → `replace`)** | `torch.save()` thẳng | Colab hay bị kill giữa chừng → file checkpoint dở dang, mất luôn cả 30 phút train. Ghi `.tmp` rồi `replace()` là atomic trên cùng filesystem → checkpoint luôn nhất quán. |
+| 2026-12-01 | **Đọc dữ liệu trên Colab qua Drive (mặc định `MODE="auto"`)** | Chỉ tải lại từ Kaggle/HF | Bộ HQ ~27 GB đã build sẵn; tải lại mất 40–90 phút và cần Kaggle key + RAVDESS tải thủ công. Zip `data/processed/` + `data/splits/` lên Drive → copy vào repo trong ~2 phút. Vẫn giữ đường `MODE="kaggle"` làm fallback. |
 
 ## Risks & Mitigations
 | Rủi ro | Khả năng | Tác động | Giảm thiểu | Phát hiện |

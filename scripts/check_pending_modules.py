@@ -17,13 +17,6 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 
 # Module CHƯA triển khai: file .py tồn tại nhưng phải rỗng hoặc chỉ là placeholder.
 PENDING_MODULES: dict[str, list[str]] = {
-    "src/evaluation": [
-        "__init__.py",
-        "__main__.py",
-        "metrics.py",
-        "visualize.py",
-        "visualize_html.py",
-    ],
     "src/demo": [
         "__init__.py",
         "__main__.py",
@@ -52,6 +45,13 @@ IMPLEMENTED_MODULES: dict[str, list[str]] = {
     "src/training": [
         "__main__.py",
         "trainer.py",
+    ],
+    "src/evaluation": [
+        "__init__.py",
+        "__main__.py",
+        "metrics.py",
+        "visualize.py",
+        "visualize_html.py",
     ],
 }
 

@@ -27,39 +27,48 @@ python -m src.data --config configs/data_config.yaml \
 ## 2. Sanity check (2 epoch, bắt buộc trước train full)
 ```bash
 python -m src.training --branch face \
-  --train-csv data/splits/face_train.csv \
-  --val-csv data/splits/face_val.csv --sanity
+  --train-csv data/splits/face_hq_train.csv \
+  --val-csv data/splits/face_hq_val.csv --sanity
 
 python -m src.training --branch audio \
-  --train-csv data/splits/audio_train.csv \
-  --val-csv data/splits/audio_val.csv --sanity
+  --train-csv data/splits/audio_wav_hq_train.csv \
+  --val-csv data/splits/audio_wav_hq_val.csv --sanity
 ```
 - **Đạt**: loss giảm, sinh `results/runs/<ts>_<branch>/config.yaml` và `models/checkpoints/<branch>/best.pt`.
 
 ## 3. Train full
 ```bash
 python -m src.training --branch face \
-  --train-csv data/splits/face_train.csv \
-  --val-csv data/splits/face_val.csv
+  --train-csv data/splits/face_hq_train.csv \
+  --val-csv data/splits/face_hq_val.csv --epochs 30
 
 python -m src.training --branch audio \
-  --train-csv data/splits/audio_train.csv \
-  --val-csv data/splits/audio_val.csv
+  --train-csv data/splits/audio_wav_hq_train.csv \
+  --val-csv data/splits/audio_wav_hq_val.csv --epochs 30
 ```
+
+> 🚀 **Train trên Google Colab T4:** dùng 2 notebook `notebooks/train_{face,audio}_colab.ipynb` — hướng dẫn đầy đủ ở `docs/colab_notebook.md`.
 - **Theo dõi**: log epoch (train loss, val loss/acc/F1), TensorBoard trong `run_dir/tb/`, early stopping `patience=7` theo `val_f1_macro`.
 - **Output**: `best.pt`, `best.state.pt`, `last.pt` trong `models/checkpoints/<branch>/`.
 
 ## 4. Đánh giá + sinh report.html
-> Module `src/evaluation/` chưa triển khai. Xem `docs/evaluation.md` + `docs/visualization.md`.
 ```bash
-# Lệnh sẽ dùng lại sau khi viết lại code
-python -m src.evaluation \
-  --face-ckpt models/checkpoints/face/best.pt \
-  --face-test-csv data/splits/face_test.csv \
-  --audio-ckpt models/checkpoints/audio/best.pt \
-  --audio-test-csv data/splits/audio_test.csv
+# Nhánh mặt
+python -m src.evaluation --branch face \
+  --ckpt models/checkpoints/face/best.pt \
+  --val-csv data/splits/face_hq_val.csv \
+  --test-csv data/splits/face_hq_test.csv
+
+# Nhánh tiếng
+python -m src.evaluation --branch audio \
+  --ckpt models/checkpoints/audio/best.pt \
+  --val-csv data/splits/audio_wav_hq_val.csv \
+  --test-csv data/splits/audio_wav_hq_test.csv
+
+# Render report.html (offline 100%)
+python -m src.evaluation.visualize_html --run-dir results/runs/<ts>_eval_face
 ```
-- **Output**: `results/runs/<ts>/metrics.json`, `plots/confusion_*.png`, `report.html`.
+- **Output**: `results/runs/<ts>_eval_<branch>/{metrics.json, plots/confusion_*.png, report.html}`.
 - **Kiểm tra**: mở `report.html` bằng double-click trên máy không mạng, số khớp `metrics.json`, bảng pass/fail đúng target trong `configs/eval_config.yaml`.
 
 ## 5. Demo 1 lệnh

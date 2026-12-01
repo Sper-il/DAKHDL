@@ -57,8 +57,11 @@ IMPLEMENTED_MODULES: dict[str, list[str]] = {
         "trainer.py",
     ],
     "src/evaluation": [
+        "__init__.py",
         "__main__.py",
         "metrics.py",
+        "visualize.py",
+        "visualize_html.py",
     ],
 }
 

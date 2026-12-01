@@ -32,11 +32,23 @@ for fn in FILES:
         src = "".join(src) if isinstance(src, list) else src
         if c["cell_type"] == "code":
             n_code += 1
-            # bỏ dòng shell (!...) và magic
-            py_lines = [ln for ln in src.split("\n")
-                        if not ln.strip().startswith(("!", "%"))]
+            # Bo dong shell (!...) va magic; noi tiep dau dong "!" cuoi bang \
+            # voi dong sau de tranh loi indent gia
+            py_lines = []
+            prev_cont = False
+            for ln in src.split("\n"):
+                stripped = ln.strip()
+                if stripped.startswith(("!", "%")):
+                    # dong shell co the noi tiep bang "..." o cuoi
+                    prev_cont = stripped.endswith("\\")
+                    continue
+                if prev_cont and py_lines:
+                    # noi dong nay vao dong shell da lo -> bo qua (shell, khong phai python)
+                    prev_cont = False
+                    continue
+                prev_cont = False
+                py_lines.append(ln)
             code = "\n".join(py_lines)
-            # thay f-string trong !shell bằng placeholder
             try:
                 ast.parse(code)
             except SyntaxError as e:

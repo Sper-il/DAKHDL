@@ -1,0 +1,77 @@
+branch: face
+data:
+  audio:
+    asvp_dir: data/raw/asvp
+    batch_size: 32
+    crema_dir: data/raw/crema
+    duration_sec: 4.0
+    mead_dir: data/MEAD_corpus/MEAD_processed
+    n_frames: 128
+    n_mels: 128
+    num_workers: 4
+    processed_dir: data/processed/audio
+    raw_dir: data/raw/audio
+    sample_rate: 16000
+    wav10k_dir: data/processed/audio_wav_10k
+    wav10k_splits:
+      test: data/splits/audio_wav_10k_test.csv
+      train: data/splits/audio_wav_10k_train.csv
+      val: data/splits/audio_wav_10k_val.csv
+    wav_hq_splits:
+      test: data/splits/audio_wav_hq_test.csv
+      train: data/splits/audio_wav_hq_train.csv
+      val: data/splits/audio_wav_hq_val.csv
+  face:
+    batch_size: 64
+    big10k_dir: data/processed/face_10k
+    big10k_splits:
+      test: data/splits/face_10k_test.csv
+      train: data/splits/face_10k_train.csv
+      val: data/splits/face_10k_val.csv
+    hq_splits:
+      test: data/splits/face_hq_test.csv
+      train: data/splits/face_hq_train.csv
+      val: data/splits/face_hq_val.csv
+    image_size: 48
+    mean:
+    - 0.5
+    num_workers: 4
+    processed_dir: data/processed/face
+    raw_csv: data/raw/fer2013.csv
+    std:
+    - 0.5
+  labels:
+  - angry
+  - disgust
+  - fear
+  - happy
+  - sad
+  - surprise
+  - neutral
+  - contempt
+  - boredom
+  - excited
+  seed: 42
+  splits:
+    split_by_speaker: true
+    test_ratio: 0.15
+    train_ratio: 0.7
+    val_ratio: 0.15
+model:
+  in_channels: 1
+  num_classes: 10
+  pretrained: true
+  variant: resnet50_gray
+train:
+  checkpoint_dir: models/checkpoints
+  early_stopping:
+    monitor: val_f1_macro
+    patience: 7
+  epochs: 30
+  gradient_clipping: 1.0
+  learning_rate: 0.0003
+  mixed_precision: true
+  optimizer: AdamW
+  scheduler: CosineAnnealingLR
+  seed: 42
+  weight_decay: 0.0001

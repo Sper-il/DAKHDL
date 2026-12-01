@@ -7,8 +7,9 @@ Project nghiên cứu và xây dựng hệ thống nhận diện cảm xúc đa 
 
 Đối tượng dùng là sinh viên và giảng viên: chạy trên GPU lab, xem kết quả qua `report.html` mở bằng double-click, demo bằng một lệnh duy nhất. Mọi quyết định Define và Design đã chốt trong `docs/progress_status.md`.
 
-> 📋 **Trạng thái hiện tại:** DATA ✅ · MODELS ✅ · TRAINING (code ✅, chưa train full) · EVALUATION ⏳ · VISUALIZE ⏳ · DEMO ⏳
+> 📋 **Trạng thái hiện tại:** DATA ✅ · MODELS ✅ · TRAINING (code ✅, chờ train full trên Colab T4) · EVALUATION ✅ (code triển khai, chờ số liệu) · VISUALIZE ✅ · DEMO ⏳
 > Plan công việc còn lại theo từng bước + phân công cho thành viên: **`docs/plan_remaining.md`**.
+> 🚀 **Train trên Google Colab:** 2 notebook sẵn — `notebooks/train_face_colab.ipynb`, `notebooks/train_audio_colab.ipynb` (hướng dẫn: `docs/colab_notebook.md`).
 
 ## 2. Problem Statement
 Nhận diện cảm xúc từ khuôn mặt và giọng nói, cả 2 nhánh dùng thang 10 lớp: 7 lớp cơ bản (angry, disgust, fear, happy, sad, surprise, neutral) cộng 3 lớp mới (contempt, boredom, excited). Bài toán khó vì FER2013 mất cân bằng lớp, ảnh nhỏ 48x48, âm thanh nhiễu nền và khác speaker, 3 lớp mới ít mẫu (mặt boredom 358, excited 600; tiếng excited 401). Mục tiêu MVP: mặt ≥ 0,65, tiếng ≥ 0,70, fusion 10 lớp ≥ 0,70 và hơn nhánh đơn tốt nhất ≥ 3 điểm, latency end-to-end ≤ 200 ms/mẫu trên GPU.
@@ -41,11 +42,11 @@ emotion-fusion/
 ├── data/{raw, processed, splits, processed/demo/}  # dữ liệu (gitignore trừ demo mẫu)
 ├── src/{data, models, training, evaluation, demo/}  # source code
 ├── models/{checkpoints, trained, configs/}          # model đã train
-├── notebooks/      # EDA
+├── notebooks/      # EDA + 2 notebook train Colab (mặt / tiếng)
 ├── tests/         # unit + integration (test_pending_modules.py kiểm tra module chưa làm luôn trống)
-├── docs/          # mục lục xem docs/README.md: architecture, data-flow, api, description, data, models, training, evaluation, visualization, demo, setup, runbook, decisions, progress_status, plan_remaining, AI_Usage, CHANGELOG
+├── docs/          # mục lục xem docs/README.md: architecture, data-flow, api, description, data, models, training, evaluation, visualization, demo, setup, runbook, decisions, progress_status, plan_remaining, colab_notebook, AI_Usage, CHANGELOG
 ├── configs/       # data/model/train/eval yaml
-├── scripts/       # check_pending_modules.py — canh gác trạng thái module
+├── scripts/       # check_pending_modules.py (canh gác trạng thái module) + build_colab_notebooks.py + các script kiểm tra
 └── results/{runs/<ts>/{metrics.json, report.html}, demo/<ts>/}
 ```
 
@@ -64,12 +65,23 @@ pip install -r requirements.txt
 # 4. Chuẩn bị data (tải FER2013 + RAVDESS theo docs/data-flow.md)
 # Đặt fer2013.csv vào data/raw/, wav vào data/raw/audio/
 
-# 5. Train từng nhánh rồi fusion (làm sau khi module data xong)
-python -m src.training --config configs/train_config.yaml
+# 5. Train từng nhánh rồi fusion
+python -m src.training --branch face \
+  --train-csv data/splits/face_hq_train.csv \
+  --val-csv data/splits/face_hq_val.csv --epochs 30
 
-# 6. Evaluate + sinh report.html  ⚠️ chưa triển khai
-# python -m src.evaluation --config configs/eval_config.yaml
-# Mở results/runs/<ts>/report.html bằng double-click
+python -m src.training --branch audio \
+  --train-csv data/splits/audio_wav_hq_train.csv \
+  --val-csv data/splits/audio_wav_hq_val.csv --epochs 30
+
+# 6. Evaluate + sinh report.html
+python -m src.evaluation --branch face \
+  --ckpt models/checkpoints/face/best.pt \
+  --val-csv data/splits/face_hq_val.csv \
+  --test-csv data/splits/face_hq_test.csv
+
+python -m src.evaluation.visualize_html --run-dir results/runs/<ts>_eval_face
+# Mở results/runs/<ts>_eval_face/report.html bằng double-click
 
 # 7. Demo 1 lệnh  ⚠️ chưa triển khai
 # python -m src.demo --image data/processed/demo/face_01.png --audio data/processed/demo/voice_01.wav
