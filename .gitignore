@@ -30,6 +30,11 @@ models/trained/
 results/runs/*/
 results/demo/*/
 
+# Test artifacts (scripts/check_*)
+_fake_drive/
+results/_e2e_both/
+results/_e2e_check/
+
 # Logs
 *.log
 logs/
