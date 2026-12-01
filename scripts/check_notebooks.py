@@ -1,11 +1,12 @@
-"""Kiem tra 2 notebook Colab: JSON hop le + syntax cac cell Python."""
+"""Kiem tra 4 notebook Colab: JSON hop le + syntax cac cell Python."""
 import ast
 import json
 import sys
 from pathlib import Path
 
 NB = Path(__file__).resolve().parents[1] / "notebooks"
-FILES = ["train_face_colab.ipynb", "train_audio_colab.ipynb"]
+FILES = ["train_face_colab.ipynb", "train_audio_colab.ipynb",
+         "tune_face_colab.ipynb", "tune_audio_colab.ipynb"]
 
 all_ok = True
 for fn in FILES:

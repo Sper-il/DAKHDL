@@ -102,13 +102,26 @@ python -m src.training --branch face \
 | `--sanity` | Chỉ 32 mẫu train + 16 mẫu val, 2 epoch |
 | `--config/--data-config/--model-config` | Ghi đè đường dẫn yaml |
 
-## 5. Tìm kiếm siêu tham số (nhiều model × 6 tham số × 6–7 giá trị)
+## 5. Baseline → Tuning siêu tham số → Train final (yêu cầu đề tài)
 
-Mỗi nhánh thử **nhiều model variants** × **6 siêu tham số** (mỗi tham số 6–7 giá trị) = random search, so sánh theo `val_f1_macro`, chọn cấu hình tốt nhất.
+Quy trình đầy đủ: **baseline** (cấu hình mặc định) → **tìm siêu tham số**
+(5 siêu tham số × 5 giá trị, 20 epoch/trial) → **chọn model tốt nhất** →
+**train final** (40 epoch, dừng nếu 10 epoch không cải thiện).
 
-> Chi tiết đầy đủ (từng bước, lệnh chạy, output, DoD): **`docs/plan_remaining.md` — Bước 1.3 → 1.6**.
+| Bước | Lệnh | Kết quả |
+|---|---|---|
+| 1 | `python -m src.training.baseline --mode baseline` | `results/runs/baseline_<branch>/` |
+| 2 | `python -m src.training.tuner --trials N` | `results/tuning/<branch>/trials.csv` |
+| 3 | `python -m src.training.variant_search` | `.../variants/best_variant.json` |
+| 4 | `python -m src.training.baseline --mode final` | `results/runs/final_<branch>/` |
+| 5 | `python -m src.evaluation.tuning_report` | `tuning_report.html` + biểu đồ |
 
-**Khai báo không gian tìm kiếm** — `configs/tuning_space.yaml`:
+> Chi tiết từng bước, lệnh chạy, output, DoD: **`docs/spec_tuning.md`**.
+
+### 5.1. Không gian tìm kiếm — 5 siêu tham số × 5 giá trị
+
+`configs/tuning_space.yaml`:
+
 ```yaml
 face:
   model_variants:
@@ -118,12 +131,11 @@ face:
     - {name: efficientnet_b2_gray, backbone: efficientnet_b2, pretrained: true}
     - {name: vit_small_gray, backbone: vit_small, pretrained: true}
   hyperparameters:
-    learning_rate: [0.0001, 0.0003, 0.001, 0.003, 0.01, 0.00003]
-    weight_decay: [0.00001, 0.0001, 0.001, 0.01, 0.00005, 0.0005]
-    batch_size: [32, 64, 128, 16, 96, 256]
-    dropout: [0.0, 0.1, 0.2, 0.3, 0.4, 0.5]
-    label_smoothing: [0.0, 0.05, 0.1, 0.15, 0.2, 0.3]
-    class_weight_power: [0.0, 0.25, 0.5, 0.75, 1.0, 1.5]
+    learning_rate: [0.0001, 0.0003, 0.001, 0.003, 0.01]
+    weight_decay: [0.00001, 0.0001, 0.001, 0.01, 0.0005]
+    dropout: [0.0, 0.1, 0.2, 0.3, 0.5]
+    label_smoothing: [0.0, 0.05, 0.1, 0.15, 0.3]
+    class_weight_power: [0.0, 0.25, 0.5, 0.75, 1.5]
 audio:
   model_variants:
     - {name: cnn_mel_4blocks, input: mel}
@@ -131,57 +143,123 @@ audio:
     - {name: wav2vec2_base, input: waveform}
     - {name: wav2vec2_base_finetune, input: waveform}
   hyperparameters:
-    learning_rate: [0.0001, 0.0003, 0.001, 0.003, 0.01, 0.00003]
-    weight_decay: [0.00001, 0.0001, 0.001, 0.01, 0.00005, 0.0005]
-    batch_size: [32, 64, 128, 16, 96, 256]
-    dropout: [0.0, 0.1, 0.2, 0.3, 0.4, 0.5]
-    label_smoothing: [0.0, 0.05, 0.1, 0.15, 0.2, 0.3]
-    spec_augment_prob: [0.0, 0.1, 0.2, 0.3, 0.4, 0.5]
-  epochs: 12
-  patience: 4
-  objective: val_f1_macro
+    learning_rate: [0.0001, 0.0003, 0.001, 0.003, 0.01]
+    weight_decay: [0.00001, 0.0001, 0.001, 0.01, 0.0005]
+    dropout: [0.0, 0.1, 0.2, 0.3, 0.5]
+    label_smoothing: [0.0, 0.05, 0.1, 0.15, 0.3]
+    spec_augment_prob: [0.0, 0.1, 0.3, 0.5, 0.7]
+
+epochs: 20          # epoch cho moi trial
+patience: 10
+objective: val_f1_macro
 ```
 
-> **Lưu ý Wav2Vec2:** biến thể `wav2vec2_*` dùng **waveform thô** (không qua mel) và rất nặng
-> (~94M tham số). Trên CPU nên dùng `wav2vec2_base_finetune` (đóng băng feature extractor).
-> Xem `src/models/audio_wav2vec.py` và mục 4.3 trong `docs/models.md`.
+> 5⁵ = 3.125 tổ hợp → **random search** (grid search đầy đủ không khả thi).
+> `batch_size` **không** nằm trong tuning space (ảnh hưởng tốc độ nhiều hơn chất lượng).
 
-**Chạy** — `src/training/tuner.py`:
+### 5.2. Siêu tham số mới trong Trainer
+
+`src/training/trainer.py` hỗ trợ thêm 2 tham số (cũ chưa có):
+
+```python
+# label_smoothing -> CrossEntropyLoss(label_smoothing=X)
+# class_weight_power -> weight = (1/count) ** power, chuẩn hóa mean = 1
+# power = 0 -> None (không dùng trọng số)
+```
+
+`spec_augment_prob` truyền vào `SpecAugment(p=...)` của `src/data/audio_transforms.py`.
+
+### 5.3. Chạy tuning
+
 ```bash
-python -m src.training tune --branch face \
-  --space configs/tuning_space.yaml --trials 40
+python -m src.training.tuner --branch face \
+  --space configs/tuning_space.yaml --trials 30 \
+  --train-csv data/splits/face_hq_train.csv \
+  --val-csv data/splits/face_hq_val.csv \
+  --epochs 20 --patience 10 --variant resnet50_gray
 
-python -m src.training tune --branch audio \
-  --space configs/tuning_space.yaml --trials 40
+python -m src.training.tuner --branch audio \
+  --space configs/tuning_space.yaml --trials 20 \
+  --train-csv data/splits/audio_wav_hq_train.csv \
+  --val-csv data/splits/audio_wav_hq_val.csv \
+  --epochs 20 --patience 10 --variant cnn_mel_4blocks
 ```
 
-**6 siêu tham số được chỉnh:**
+Kết quả `results/tuning/<branch>/`:
 
-| # | Tham số | Mặt — giá trị thử | Tiếng — giá trị thử |
-|---|---------|-------------------|--------------------|
-| 1 | `learning_rate` | 1e-4 / 3e-4 / 1e-3 / 3e-3 / 1e-2 / 3e-5 | (giống mặt) |
-| 2 | `weight_decay` | 1e-5 / 1e-4 / 1e-3 / 1e-2 / 5e-5 / 5e-4 | (giống mặt) |
-| 3 | `batch_size` | 16 / 32 / 64 / 96 / 128 / 256 | 8 / 16 / 32 / 64 / 96 / 128 |
-| 4 | `dropout` | 0,0 / 0,1 / 0,2 / 0,3 / 0,4 / 0,5 | (giống mặt) |
-| 5 | `label_smoothing` | 0,0 / 0,05 / 0,1 / 0,15 / 0,2 / 0,3 | (giống mặt) |
-| 6 | `class_weight_power` | 0,0 / 0,25 / 0,5 / 0,75 / 1,0 / 1,5 | `spec_augment_prob`: 0,0 / 0,1 / 0,2 / 0,3 / 0,4 / 0,5 |
-
-**Output:**
 ```
-results/tuning/<branch>/
-└── trials.csv   # trial_id, model_variant, learning_rate, weight_decay, batch_size, dropout,
-                 # label_smoothing, class_weight_power, val_f1_macro, val_acc, train_time_s, status
-models/checkpoints/<branch>/
-├── tuning_best.pt           # checkpoint của trial thắng
-└── tuning_best_config.yaml  # cấu hình thắng, dùng để train full lại
+trials.csv              # ghi ngay sau moi trial -> an toan khi Colab bi kill
+best_config.json        # trial thang + 5 sieu tham so cua no
+tuning_space_used.yaml  # ke hoach trial da sinh (deterministic)
+trial_001/ ... trial_N/ # checkpoint + metrics.json tung trial
 ```
 
-**Quy tắc chọn model:**
+| Flag | Tác dụng |
+|---|---|
+| `--trials N` | Số trial random search |
+| `--epochs N` | Epoch mỗi trial (mặc định 20) |
+| `--patience N` | Early stopping trong trial |
+| `--variant NAME` | Variant dùng cho tuning |
+| `--resume-trials` | Bỏ qua trial đã hoàn thành (đọc `trials.csv`) |
+
+### 5.4. So sánh model variant → chọn model tốt nhất
+
+```bash
+python -m src.training.variant_search --branch face \
+  --best-config results/tuning/face/best_config.json \
+  --train-csv data/splits/face_hq_train.csv \
+  --val-csv data/splits/face_hq_val.csv --epochs 5
+```
+
+Chạy **mỗi variant 5 epoch** với cấu hình thắng → so sánh `val_f1_macro` →
+`best_variant.json` chứa model tốt nhất.
+
+### 5.5. Train final (40 epoch, patience 10)
+
+```bash
+python -m src.training.baseline --branch face --mode final \
+  --best-config results/tuning/face/best_config.json \
+  --variant resnet50_gray \
+  --train-csv data/splits/face_hq_train.csv \
+  --val-csv data/splits/face_hq_val.csv \
+  --epochs 40 --patience 10
+```
+
+### 5.6. Báo cáo tuning (biểu đồ)
+
+```bash
+python -m src.evaluation.tuning_report --branch face \
+  --trials-csv results/tuning/face/trials.csv \
+  --baseline-dir results/runs/baseline_face \
+  --final-dir results/runs/final_face
+```
+
+Sinh 7 biểu đồ trong `results/tuning/<branch>/plots/`:
+
+| Biểu đồ | Ý nghĩa |
+|---|---|
+| `plot_trial_scatter.png` | F1 từng trial, điểm thắng tô đậm đỏ |
+| `plot_trial_histogram.png` | Phân bố F1 giữa các trial |
+| `plot_hp_importance.png` | \|tương quan\| từng siêu tham số với F1 |
+| `plot_hp_effect.png` | Boxplot F1 theo từng giá trị của mỗi siêu tham số |
+| `baseline_dir.png` / `final_dir.png` | Loss + F1 + cấu hình theo epoch |
+| `comparison_bar.png` | Baseline vs Final (F1 + accuracy) |
+
+Kèm `tuning_report.html` — offline 100%, ảnh nhúng base64.
+
+### 5.7. Quy tắc chọn model
+
 - Chọn theo **`val_f1_macro` cao nhất** trên tập val.
 - **Không** dùng test set để chọn — chỉ chạy test 1 lần sau khi đã chốt model.
-- Sau khi chốt, train full 30 epoch với config thắng để ra checkpoint chính thức.
-- Ghi bảng so sánh baseline vs tuned vào `docs/progress_status.md` và `docs/decisions.md`.
-- Nâng lên **Optuna** nếu có thời gian — random search là phương án tốt nhất với ngân sách GPU hạn chế (6^6 ≈ 46.656 tổ hợp không thể grid search đầy đủ).
+- Train final 40 epoch với cấu hình thắng + variant thắng.
+- Ghi bảng so sánh baseline vs tuned vs final vào `docs/progress_status.md`.
+
+### 5.8. Notebook Colab
+
+`notebooks/tune_face_colab.ipynb` và `notebooks/tune_audio_colab.ipynb` chạy
+toàn bộ quy trình trên T4: tải `data.7z` từ Google Drive (gdown) → giải nén →
+baseline → tuning → báo cáo → so sánh variant → train final → eval → biểu đồ →
+lưu Drive. Sinh lại bằng `python scripts/build_tuning_notebooks.py`.
 
 ## 6. Output mỗi lần train
 ```

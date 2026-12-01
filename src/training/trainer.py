@@ -47,7 +47,10 @@ class Trainer:
                  grad_clip: float = 1.0, device: str | None = None,
                  ckpt_dir: str | Path = "models/checkpoints",
                  run_dir: str | Path | None = None,
-                 seed: int = 42, mixed_precision: bool = True):
+                 seed: int = 42, mixed_precision: bool = True,
+                 label_smoothing: float = 0.0,
+                 class_weight_power: float = 0.0,
+                 class_counts: list[int] | None = None):
         self.device = device or ("cuda" if torch.cuda.is_available() else "cpu")
         self.model = model.to(self.device)
         self.train_loader = train_loader
@@ -56,6 +59,9 @@ class Trainer:
         self.patience = patience
         self.grad_clip = grad_clip
         self.seed = seed
+        self.label_smoothing = float(label_smoothing)
+        self.class_weight_power = float(class_weight_power)
+        self.class_weights = self._build_class_weights(class_counts)
 
         set_seed(seed)
 
@@ -82,12 +88,33 @@ class Trainer:
 
         self.writer = SummaryWriter(log_dir=str(self.run_dir / "tb")
                                     if self.run_dir else None)
+        self.criterion = self._loss_fn()
         self.best_f1 = -1.0
         self.bad_epochs = 0
         self.start_epoch = 1
         self.history: list[dict] = []
 
     # ---------------- helpers ----------------
+
+    def _build_class_weights(self, class_counts) -> torch.Tensor | None:
+        """Trọng số lớp = (1 / count) ** power, chuẩn hóa mean = 1.
+
+        power = 0 -> None (không dùng trọng số, tức CrossEntropy thuần).
+        """
+        if self.class_weight_power <= 0 or not class_counts:
+            return None
+        counts = np.asarray(class_counts, dtype=np.float64)
+        counts = np.clip(counts, 1.0, None)
+        weights = (1.0 / counts) ** self.class_weight_power
+        weights = weights / weights.mean()
+        return torch.tensor(weights, dtype=torch.float32)
+
+    def _loss_fn(self):
+        """Loss train: CrossEntropy co trong so lop + label smoothing."""
+        return nn.CrossEntropyLoss(
+            weight=self.class_weights.to(self.device)
+            if self.class_weights is not None else None,
+            label_smoothing=self.label_smoothing)
 
     @torch.no_grad()
     def _predict(self, logits: torch.Tensor):
@@ -145,7 +172,7 @@ class Trainer:
             self.opt.zero_grad(set_to_none=True)
             with self._autocast():
                 logits = self.model(x)
-                loss = nn.functional.cross_entropy(logits, y)
+                loss = self.criterion(logits, y)
             if self.scaler is not None:
                 self.scaler.scale(loss).backward()
                 if self.grad_clip:
@@ -180,8 +207,7 @@ class Trainer:
             x = x.to(self.device, non_blocking=True)
             with self._autocast():
                 logits = self.model(x)
-                loss = nn.functional.cross_entropy(logits,
-                                                   y.to(self.device))
+                loss = self.criterion(logits, y.to(self.device))
             total += float(loss.detach())
             n_batches += 1
             all_pred += self._predict(logits)
@@ -231,6 +257,16 @@ class Trainer:
             "device": self.device,
             "mixed_precision": self.use_amp,
             "n_parameters": sum(p.numel() for p in self.model.parameters()),
+            "hyperparameters": {
+                "learning_rate": self.opt.param_groups[0]["initial_lr"]
+                if "initial_lr" in self.opt.param_groups[0]
+                else self.opt.param_groups[0]["lr"],
+                "weight_decay": self.opt.param_groups[0]["weight_decay"],
+                "label_smoothing": self.label_smoothing,
+                "class_weight_power": self.class_weight_power,
+                "epochs": self.epochs,
+                "patience": self.patience,
+            },
         }
         (self.run_dir / "metrics.json").write_text(
             json.dumps(payload, indent=2, ensure_ascii=False), encoding="utf-8")

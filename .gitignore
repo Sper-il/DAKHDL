@@ -34,6 +34,14 @@ results/demo/*/
 _fake_drive/
 results/_e2e_both/
 results/_e2e_check/
+results/_e2e_tuning/
+results/tuning/
+results/metrics_*.json
+results/_nb_exec.log
+results/compare_*.png
+results/curve_*.png
+results/f1_*.png
+results/trials_*.png
 
 # Logs
 *.log

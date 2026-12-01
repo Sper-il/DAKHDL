@@ -1,0 +1,781 @@
+"""Sinh 2 notebook Colab: TUNING + BASELINE + TRAIN FINAL (mặt / tiếng).
+
+Quy trình trong mỗi notebook:
+  1. Cài thư viện + check GPU
+  2. Clone repo
+  3. Tải data.7z từ Google Drive (gdown) → giải nén 7z
+  4. Kiểm tra split (+ leakage speaker cho audio)
+  5. BASELINE: train 40 epoch, patience 10
+  6. TUNING: random search N trial × 20 epoch (5 HP × 5 giá trị)
+  7. Báo cáo tuning: biểu đồ + HTML
+  8. So sánh model variant → chọn model tốt nhất
+  9. TRAIN FINAL: 40 epoch, patience 10 với cấu hình thắng
+ 10. Đánh giá val/test + report.html
+ 11. Lưu Drive + tải về máy
+
+Chạy: python scripts/build_tuning_notebooks.py
+"""
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+REPO = Path(__file__).resolve().parents[1]
+NB = REPO / "notebooks"
+
+# ID file data.7z trên Google Drive (nguồn dữ liệu chính)
+DRIVE_FILE_ID = "1KjE-KHDtUyUiZhSKDv-ULnTWt72LVxCo"
+
+
+# ---------------------------------------------------------------- helpers
+
+def md(*lines: str) -> dict:
+    return {"cell_type": "markdown", "metadata": {},
+            "source": [l + "\n" for l in lines[:-1]] + [lines[-1]]}
+
+
+def code(*lines: str) -> dict:
+    return {"cell_type": "code", "execution_count": None, "metadata": {},
+            "outputs": [], "source": [l + "\n" for l in lines[:-1]] + [lines[-1]]}
+
+
+def save(name: str, cells: list[dict]) -> Path:
+    nb = {
+        "cells": cells,
+        "metadata": {
+            "colab": {"name": name, "provenance": [], "toc_visible": True},
+            "kernelspec": {"display_name": "Python 3", "language": "python",
+                           "name": "python3"},
+            "language_info": {"name": "python", "version": "3.11.0"},
+        },
+        "nbformat": 4,
+        "nbformat_minor": 0,
+    }
+    p = NB / name
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_text(json.dumps(nb, indent=1, ensure_ascii=False), encoding="utf-8")
+    print(f"  ✓ {p.relative_to(REPO)} ({len(cells)} cell)")
+    return p
+
+
+# ---------------------------------------------------------------- cells
+
+CELL_SETUP = code(
+    """import os, sys, shutil, subprocess, time, json, math, re
+from pathlib import Path
+
+REPO = Path("/content/DAKHDL")
+os.environ["PYTHONPATH"] = str(REPO)
+if str(REPO) not in sys.path:
+    sys.path.insert(0, str(REPO))
+print("sys.path OK:", REPO)""",
+)
+
+CELL_PIP = code(
+    """# Cài đặt thư viện (chạy 1 lần đầu, ~3-5 phút)
+!pip install -q --upgrade pip
+!pip install -q torch torchvision torchaudio transformers albumentations opencv-python librosa soundfile scikit-learn matplotlib pandas pyyaml tensorboard gdown p7zip""",
+)
+
+CELL_GPU = code(
+    """import torch
+print(f"torch: {torch.__version__}")
+print(f"CUDA khả dụng: {torch.cuda.is_available()}")
+if torch.cuda.is_available():
+    p = torch.cuda.get_device_properties(0)
+    print(f"GPU: {p.name}")
+    print(f"VRAM: {p.total_memory/1e9:.1f} GB")
+    print(f"CUDA version: {torch.version.cuda}")
+    torch.cuda.empty_cache()
+else:
+    print("⚠️ KHÔNG CÓ GPU — train sẽ chậm ~50 lần.")
+    print("   Bật GPU: Runtime → Change runtime type → T4 GPU")""",
+)
+
+CELL_CLONE = code(
+    """# Clone repo (hoặc pull nếu đã có)
+if (REPO / "src").exists():
+    print("Repo đã tồn tại — pull bản mới...")
+    subprocess.run(["git", "-C", str(REPO), "pull", "--ff-only"], check=False)
+else:
+    r = subprocess.run(
+        ["git", "clone", "--depth", "1", "https://github.com/Sper-il/DAKHDL.git",
+         str(REPO)], capture_output=True, text=True)
+    print(r.stdout, r.stderr)
+
+assert (REPO / "src").exists(), "❌ Clone repo thất bại — kiểm tra mạng"
+assert (REPO / "src/training/tuner.py").exists(), \\
+    "❌ Repo chưa có tuner.py — hãy pull bản mới nhất"
+print("✅ Repo sẵn sàng")""",
+)
+
+CELL_CONFIG = code(
+    """# ==================== CẤU HÌNH ====================
+BRANCH = "{BRANCH}"             # face | audio
+TUNING_VARIANT = "{VARIANT}"    # variant dùng cho tuning
+BATCH_SIZE = {BATCH_DEFAULT}
+
+# --- Tuning ---
+N_TRIALS = {N_TRIALS}              # số trial random search
+TRIAL_EPOCHS = 20             # epoch mỗi trial (yêu cầu đề tài)
+TRIAL_PATIENCE = 10
+
+# --- So sánh variant (chọn model tốt nhất) ---
+COMPARE_VARIANTS = True
+VARIANT_EPOCHS = 5            # epoch ngắn cho mỗi variant
+
+# --- Train cuối ---
+FINAL_EPOCHS = 40             # yêu cầu đề tài
+FINAL_PATIENCE = 10           # dừng nếu 10 epoch không cải thiện
+
+SEED = 42
+NUM_WORKERS = 2
+SAVE_TO_DRIVE = True
+DRIVE_FILE_ID = "{DRIVE_FILE_ID}"   # data.7z trên Google Drive
+DRIVE_OUT_DIR = "DAKHDL_runs"
+# ===================================================
+
+print("CẤU HÌNH:")
+for k in ["BRANCH", "TUNING_VARIANT", "N_TRIALS", "TRIAL_EPOCHS",
+          "FINAL_EPOCHS", "FINAL_PATIENCE", "BATCH_SIZE", "SEED"]:
+    print(f"  {k} = {globals()[k]}")""",
+)
+
+CELL_DOWNLOAD = code(
+    """# ============ Tải data.7z từ Google Drive (gdown) + giải nén ============
+# Link gốc: https://drive.google.com/file/d/1KjE-KHDtUyUiZhSKDv-ULnTWt72LVxCo/view
+import urllib.request
+
+ARCHIVE_DIR = Path("/content/data_archive")
+ARCHIVE_DIR.mkdir(parents=True, exist_ok=True)
+ARCHIVE = ARCHIVE_DIR / "data.7z"
+
+def download_archive() -> bool:
+    \"\"\"Tải data.7z từ Drive. Thử gdown trước, fallback sang URL trực tiếp.\"\"\"
+    if ARCHIVE.exists() and ARCHIVE.stat().st_size > 1_000_000:
+        print(f"✅ data.7z đã có sẵn ({ARCHIVE.stat().st_size/1e9:.2f} GB)")
+        return True
+
+    print("→ Thử tải bằng gdown...")
+    try:
+        import gdown
+        gdown.download(id=DRIVE_FILE_ID, output=str(ARCHIVE),
+                       quiet=False, resume=True)
+    except Exception as exc:
+        print(f"⚠️ gdown lỗi: {exc}")
+
+    if not ARCHIVE.exists() or ARCHIVE.stat().st_size < 1_000_000:
+        print("→ Thử URL trực tiếp (uc?export=download)...")
+        url = (f"https://drive.google.com/uc?export=download&id={DRIVE_FILE_ID}")
+        try:
+            urllib.request.urlretrieve(url, str(ARCHIVE))
+        except Exception as exc:
+            print(f"❌ Tải thất bại: {exc}")
+            return False
+
+    size = ARCHIVE.stat().st_size
+    print(f"✅ Đã tải data.7z: {size/1e9:.2f} GB")
+    if size < 1_000_000:
+        print("❌ File quá nhỏ — có thể là trang login, không phải file 7z")
+        return False
+    return True
+
+
+def extract_archive() -> bool:
+    \"\"\"Giải nén data.7z vào /content/DAKHDL (hoặc /content).\"\"\"
+    targets = [REPO, Path("/content")]
+    for dest in targets:
+        marker = dest / "data" / "splits"
+        if marker.exists():
+            print(f"✅ data/splits đã có trong {dest} — bỏ qua giải nén")
+            return True
+
+    print("→ Giải nén data.7z (có thể mất 10-20 phút)...")
+    r = subprocess.run(
+        ["7z", "x", str(ARCHIVE), "-o/content", "-y", "-bso0", "-bsp0"],
+        capture_output=True, text=True)
+    if r.returncode != 0:
+        print("❌ 7z thất bại:", (r.stderr or r.stdout or "")[-800:])
+        return False
+    print("✅ Giải nén xong")
+    return True
+
+
+def find_data_root() -> Path | None:
+    \"\"\"Tìm thư mục gốc chứa data/splits + data/processed.\"\"\"
+    for base in (REPO, Path("/content")):
+        if (base / "data" / "splits").exists():
+            return base
+    # tìm đệ quy 1 cấp
+    for base in Path("/content").glob("*"):
+        if base.is_dir() and (base / "data" / "splits").exists():
+            return base
+    return None
+
+
+if download_archive():
+    if extract_archive():
+        root = find_data_root()
+        print(f"📁 Data root: {root}")
+        if root is not None and root != REPO:
+            # repo đã clone ở /content/DAKHDL -> symlink data sang data thật
+            tgt = REPO / "data"
+            if tgt.exists() and not tgt.is_symlink():
+                shutil.rmtree(tgt, ignore_errors=True)
+            tgt.symlink_to(root / "data", target_is_directory=True)
+            print(f"🔗 {tgt} -> {root / 'data'}")
+else:
+    raise SystemExit("❌ Không tải được data.7z — kiểm tra link/quota Drive")""",
+)
+
+CELL_CHECK = code(
+    """# ============ Kiểm tra dữ liệu ============
+import pandas as pd
+from collections import Counter
+
+LABELS = ["angry", "disgust", "fear", "happy", "sad", "surprise",
+          "neutral", "contempt", "boredom", "excited"]
+
+TRAIN_CSV = "{TRAIN_CSV}"
+VAL_CSV = "{VAL_CSV}"
+TEST_CSV = "{TEST_CSV}"
+
+for path in (TRAIN_CSV, VAL_CSV, TEST_CSV):
+    print(f"{'✅' if (REPO / path).exists() else '❌'} {path}")
+
+dfs = {{}}
+for name, path in (("train", TRAIN_CSV), ("val", VAL_CSV), ("test", TEST_CSV)):
+    p = REPO / path
+    if not p.exists():
+        raise SystemExit(f"❌ Thiếu {path}")
+    dfs[name] = pd.read_csv(p)
+    cnt = Counter(dfs[name]["label"].astype(int).tolist())
+    vals = [cnt.get(i, 0) for i in range(10)]
+    print(f"\\n{{name}}: n={{len(dfs[name])}}  min/max={{min(vals)}}/{{max(vals)}}")
+    for i, lb in enumerate(LABELS):
+        print(f"   {{lb:<10}} {{cnt.get(i, 0):>6}}")
+{LEAKAGE_BLOCK}
+print("\\n✅ Dữ liệu sẵn sàng")""",
+)
+
+CELL_BASELINE = code(
+    """# ============ BASELINE: train {FINAL_EPOCHS} epoch, patience {FINAL_PATIENCE} ============
+# Cấu hình mặc định (LR 3e-4, WD 1e-4, dropout 0.3) -> mốc so sánh
+import subprocess
+
+baseline_dir = f"results/runs/baseline_{BRANCH}"
+cmd = [
+    sys.executable, "-m", "src.training.baseline",
+    "--branch", BRANCH,
+    "--mode", "baseline",
+    "--train-csv", TRAIN_CSV,
+    "--val-csv", VAL_CSV,
+    "--epochs", str(FINAL_EPOCHS),
+    "--patience", str(FINAL_PATIENCE),
+    "--batch-size", str(BATCH_SIZE),
+    "--num-workers", str(NUM_WORKERS),
+    "--seed", str(SEED),
+    "--out-dir", baseline_dir,
+]
+print("$ " + " ".join(cmd))
+t0 = time.time()
+r = subprocess.run(cmd, cwd=REPO)
+if r.returncode != 0:
+    raise SystemExit(f"❌ Baseline thất bại (code {r.returncode})")
+print(f"✅ Baseline xong trong {{(time.time()-t0)/60:.1f} phút")
+print(f"   Run dir: {{baseline_dir}}")""",
+)
+
+CELL_TUNING = code(
+    """# ============ TUNING: random search {{N_TRIALS}} trial × {{TRIAL_EPOCHS}} epoch ============
+# 5 siêu tham số × 5 giá trị = 5^5 = 3125 tổ hợp, chọn ngẫu nhiên {{N_TRIALS}} tổ hợp.
+# Chọn theo val_f1_macro (không dùng test).
+import subprocess
+
+tuning_dir = f"results/tuning/{BRANCH}"
+cmd = [
+    sys.executable, "-m", "src.training.tuner",
+    "--branch", BRANCH,
+    "--space", "configs/tuning_space.yaml",
+    "--train-csv", TRAIN_CSV,
+    "--val-csv", VAL_CSV,
+    "--trials", str(N_TRIALS),
+    "--epochs", str(TRIAL_EPOCHS),
+    "--patience", str(TRIAL_PATIENCE),
+    "--batch-size", str(BATCH_SIZE),
+    "--num-workers", str(NUM_WORKERS),
+    "--seed", str(SEED),
+    "--variant", TUNING_VARIANT,
+    "--out-dir", tuning_dir,
+    "--resume-trials",       # bỏ qua trial đã chạy (an toàn khi bị ngắt)
+]
+print("$ " + " ".join(cmd))
+print(f"⚠️ Có thể mất nhiều giờ. Nếu bị ngắt, chạy lại ô này — "
+      f"đã có trial sẽ được bỏ qua (resume).")
+t0 = time.time()
+r = subprocess.run(cmd, cwd=REPO)
+if r.returncode != 0:
+    raise SystemExit(f"❌ Tuning thất bại (code {r.returncode})")
+print(f"✅ Tuning xong trong {{(time.time()-t0)/3600:.2f} giờ")
+
+bc = tuning_dir + "/best_config.json"
+if not (REPO / bc).exists():
+    raise SystemExit("❌ Không có best_config.json")
+print(json.dumps(json.loads((REPO / bc).read_text(encoding="utf-8")),
+                 indent=2, ensure_ascii=False))""",
+)
+
+CELL_TUNING_REPORT = code(
+    """# ============ Báo cáo tuning: biểu đồ + HTML ============
+import subprocess
+
+cmd = [
+    sys.executable, "-m", "src.evaluation.tuning_report",
+    "--branch", BRANCH,
+    "--trials-csv", f"results/tuning/{BRANCH}/trials.csv",
+    "--out-dir", f"results/tuning/{BRANCH}",
+    "--baseline-dir", f"results/runs/baseline_{BRANCH}",
+]
+r = subprocess.run(cmd, cwd=REPO, capture_output=True, text=True,
+                   encoding="utf-8", errors="replace")
+print(r.stdout[-2000:])
+if r.returncode != 0:
+    print("STDERR:", (r.stderr or "")[-2000:])
+
+plots = sorted((REPO / f"results/tuning/{BRANCH}/plots").glob("*.png"))
+print(f"\\n✅ {{len(plots)}} biểu đồ:")
+for p in plots:
+    print("   -", p.name)
+
+html = REPO / f"results/tuning/{BRANCH}/tuning_report.html"
+if html.exists():
+    print(f"\\n✅ tuning_report.html: {{html.stat().st_size/1e6:.2f} MB")
+    # hiển thị trực tiếp trong notebook
+    try:
+        from IPython.display import display, HTML
+        display(HTML(html.read_text(encoding="utf-8")))
+    except Exception:
+        pass""",
+)
+
+CELL_VARIANTS = code(
+    """# ============ So sánh model variant → chọn model tốt nhất ============
+# Chạy mỗi variant {{VARIANT_EPOCHS}} epoch với cấu hình tốt nhất, so sánh val_f1_macro.
+import subprocess
+
+best_variant = TUNING_VARIANT
+if COMPARE_VARIANTS:
+    cmd = [
+        sys.executable, "-m", "src.training.variant_search",
+        "--branch", BRANCH,
+        "--best-config", f"results/tuning/{BRANCH}/best_config.json",
+        "--space", "configs/tuning_space.yaml",
+        "--train-csv", TRAIN_CSV,
+        "--val-csv", VAL_CSV,
+        "--epochs", str(VARIANT_EPOCHS),
+        "--patience", str(TRIAL_PATIENCE),
+        "--batch-size", str(BATCH_SIZE),
+        "--num-workers", str(NUM_WORKERS),
+        "--seed", str(SEED),
+        "--out-dir", f"results/tuning/{BRANCH}/variants",
+    ]
+    print("$ " + " ".join(cmd))
+    r = subprocess.run(cmd, cwd=REPO)
+    if r.returncode != 0:
+        print("⚠️ So sánh variant lỗi — dùng variant của tuning")
+    else:
+        bv = REPO / f"results/tuning/{BRANCH}/variants/best_variant.json"
+        if bv.exists():
+            best_variant = json.loads(bv.read_text(encoding="utf-8"))["best_variant"]
+            print(f"\\n🏆 Model tốt nhất: {{best_variant}}")
+            # copy bieu do so sanh
+            import shutil
+            vs = REPO / f"results/tuning/{BRANCH}/variants/variant_comparison.csv"
+            if vs.exists():
+                print(vs.read_text(encoding="utf-8"))
+
+print(f"VARIANT DÙNG CHO FINAL: {{best_variant}}")""",
+)
+
+CELL_FINAL = code(
+    """# ============ TRAIN FINAL: {{FINAL_EPOCHS}} epoch, patience {{FINAL_PATIENCE}} ============
+# Dùng cấu hình tốt nhất (từ tuner) + model tốt nhất (từ so sánh variant).
+import subprocess
+
+final_dir = f"results/runs/final_{BRANCH}"
+cmd = [
+    sys.executable, "-m", "src.training.baseline",
+    "--branch", BRANCH,
+    "--mode", "final",
+    "--best-config", f"results/tuning/{BRANCH}/best_config.json",
+    "--variant", best_variant,
+    "--train-csv", TRAIN_CSV,
+    "--val-csv", VAL_CSV,
+    "--epochs", str(FINAL_EPOCHS),
+    "--patience", str(FINAL_PATIENCE),
+    "--batch-size", str(BATCH_SIZE),
+    "--num-workers", str(NUM_WORKERS),
+    "--seed", str(SEED),
+    "--out-dir", final_dir,
+]
+print("$ " + " ".join(cmd))
+t0 = time.time()
+r = subprocess.run(cmd, cwd=REPO)
+if r.returncode != 0:
+    raise SystemExit(f"❌ Final train thất bại (code {r.returncode})")
+print(f"✅ Final train xong trong {{(time.time()-t0)/60:.1f} phút")
+
+mj = REPO / final_dir / "metrics.json"
+if mj.exists():
+    m = json.loads(mj.read_text(encoding="utf-8"))
+    print("\\n=== KẾT QUẢ FINAL ===")
+    print(json.dumps(m.get("best", {{}}), indent=2, ensure_ascii=False))
+    print("Hyperparameters:", json.dumps(m.get("hyperparameters", {{}}),
+                                         indent=2, ensure_ascii=False))""",
+)
+
+CELL_EVAL = code(
+    """# ============ Đánh giá val/test + report.html ============
+import subprocess
+
+final_dir = f"results/runs/final_{BRANCH}"
+ckpt = f"{final_dir}/ckpt/best.pt"
+
+eval_cmd = [
+    sys.executable, "-m", "src.evaluation",
+    "--branch", BRANCH,
+    "--variant", best_variant,
+    "--ckpt", ckpt,
+    "--val-csv", VAL_CSV,
+    "--test-csv", TEST_CSV,
+    "--run-dir", f"results/runs/eval_{BRANCH}",
+    "--out", f"results/metrics_{BRANCH}.json",
+]
+print("$ " + " ".join(eval_cmd))
+r = subprocess.run(eval_cmd, cwd=REPO)
+if r.returncode != 0:
+    raise SystemExit(f"❌ Eval thất bại (code {r.returncode})")
+
+rp_cmd = [
+    sys.executable, "-m", "src.evaluation.visualize_html",
+    "--run-dir", f"results/runs/eval_{BRANCH}",
+    "--out", f"results/runs/eval_{BRANCH}/report.html",
+]
+r = subprocess.run(rp_cmd, cwd=REPO, capture_output=True, text=True,
+                   encoding="utf-8", errors="replace")
+rp = REPO / f"results/runs/eval_{BRANCH}/report.html"
+if rp.exists():
+    print(f"✅ report.html: {{rp.stat().st_size/1e6:.2f} MB")
+else:
+    print("⚠️ Không sinh được report.html:", (r.stderr or r.stdout or "")[-500:])
+
+# Báo cáo tuning đầy đủ (baseline + final)
+r = subprocess.run(
+    [sys.executable, "-m", "src.evaluation.tuning_report",
+     "--branch", BRANCH,
+     "--trials-csv", f"results/tuning/{BRANCH}/trials.csv",
+     "--out-dir", f"results/tuning/{BRANCH}",
+     "--baseline-dir", f"results/runs/baseline_{BRANCH}",
+     "--final-dir", final_dir],
+    cwd=REPO, capture_output=True, text=True,
+    encoding="utf-8", errors="replace")
+print((r.stdout or "")[-1200:])""",
+)
+
+CELL_PLOTS = code(
+    """# ============ Biểu đồ quan sát quá trình train ============
+import json
+import matplotlib
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt
+import numpy as np
+
+sys.path.insert(0, str(REPO))
+from src.evaluation.visualize import plot_per_class_f1, plot_loss_curve
+
+# --- đường cong train/val của baseline & final ---
+for label, d in (("baseline", f"results/runs/baseline_{BRANCH}"),
+                 ("final", f"results/runs/final_{BRANCH}")):
+    mp = REPO / d / "metrics.json"
+    if not mp.exists():
+        continue
+    hist = json.loads(mp.read_text(encoding="utf-8")).get("history", [])
+    if hist:
+        p = plot_loss_curve(hist, REPO / f"results/curve_{BRANCH}_{label}.png",
+                            title=f"Training curve — {{label}} ({{best_variant}})")
+        print("  →", p)
+
+# --- F1 từng lớp trên test ---
+mp = REPO / f"results/metrics_{BRANCH}.json"
+if mp.exists():
+    M = json.loads(mp.read_text(encoding="utf-8"))
+    for split, blk in M.get("splits", {{}}).items():
+        pc = blk.get("per_class", [])
+        if pc:
+            p = plot_per_class_f1(
+                pc, REPO / f"results/f1_{BRANCH}_{{split}}.png",
+                title=f"F1 / Precision / Recall theo lớp — {{split.upper()}}")
+            print("  →", p)
+
+# --- so sánh tất cả trial tuning trên 1 biểu đồ ---
+tc = REPO / f"results/tuning/{BRANCH}/trials.csv"
+if tc.exists():
+    import csv as _csv
+    with open(tc, newline="", encoding="utf-8") as f:
+        rows = [r for r in _csv.DictReader(f) if r.get("status") == "ok"]
+    if rows:
+        rows.sort(key=lambda r: float(r["val_f1_macro"]), reverse=True)
+        ids = [int(r["trial_id"]) for r in rows]
+        f1 = [float(r["val_f1_macro"]) for r in rows]
+        fig, ax = plt.subplots(figsize=(11, 4.6))
+        ax.scatter(ids, f1, c="#4C78A8", s=60, alpha=0.8, edgecolors="white")
+        ax.scatter([ids[0]], [f1[0]], c="#E45756", s=190, zorder=5,
+                   edgecolors="black", label=f"BEST trial #{ids[0]}")
+        ax.axhline(float(np.mean(f1)), ls="--", c="gray",
+                   label=f"mean = {{np.mean(f1):.4f}}")
+        ax.set_xlabel("trial id"); ax.set_ylabel("val F1-macro")
+        ax.set_ylim(0, 1.02); ax.grid(alpha=0.3); ax.legend()
+        ax.set_title(f"Tuning trials — {BRANCH}")
+        out = REPO / f"results/trials_{BRANCH}.png"
+        plt.tight_layout(); plt.savefig(out, dpi=120); plt.close()
+        print("  →", out)
+
+# --- baseline vs final ---
+def _best(d):
+    p = REPO / d / "metrics.json"
+    if not p.exists():
+        return None
+    return json.loads(p.read_text(encoding="utf-8")).get("best", {{}})
+
+b, f = _best(f"results/runs/baseline_{BRANCH}"), _best(f"results/runs/final_{BRANCH}")
+if b and f:
+    names = ["baseline", "final"]
+    vals = [[b.get("val_f1_macro", 0), f.get("val_f1_macro", 0)],
+            [b.get("val_accuracy", 0), f.get("val_accuracy", 0)]]
+    x = np.arange(2); w = 0.35
+    fig, ax = plt.subplots(figsize=(7, 4.4))
+    r1 = ax.bar(x - w/2, vals[0], w, label="F1-macro", color="#54A24B")
+    r2 = ax.bar(x + w/2, vals[1], w, label="accuracy", color="#4C78A8")
+    for bars in (r1, r2):
+        for bb in bars:
+            ax.text(bb.get_x()+bb.get_width()/2, bb.get_height()+0.012,
+                    f"{{bb.get_height():.4f}}", ha="center", fontsize=9)
+    ax.set_xticks(x); ax.set_xticklabels(names); ax.set_ylim(0, 1.05)
+    ax.set_ylabel("score"); ax.set_title("Baseline vs Final (val)")
+    ax.legend(); ax.grid(axis="y", alpha=0.3)
+    out = REPO / f"results/compare_{BRANCH}.png"
+    plt.tight_layout(); plt.savefig(out, dpi=120); plt.close()
+    print("  →", out)
+
+print("\\n✅ Hoàn tất biểu đồ")""",
+)
+
+CELL_SAVE_DRIVE = code(
+    """# ============ Lưu lên Drive + tải về máy ============
+if SAVE_TO_DRIVE:
+    from google.colab import drive
+    try:
+        drive.mount('/content/drive')
+    except Exception as exc:
+        print("⚠️ Mount Drive lỗi:", exc)
+
+    DRIVE_OUT = Path("/content/drive/MyDrive") / DRIVE_OUT_DIR
+    DRIVE_OUT.mkdir(parents=True, exist_ok=True)
+    dst = DRIVE_OUT / f"{BRANCH}_{best_variant}"
+    dst.mkdir(parents=True, exist_ok=True)
+
+    # checkpoint
+    for sub in (f"results/runs/final_{BRANCH}/ckpt",
+                f"results/runs/baseline_{BRANCH}/ckpt"):
+        s = REPO / sub
+        if s.exists():
+            for f in s.glob("*.pt"):
+                shutil.copy2(f, dst / f"{Path(sub).parent.name}_{f.name}")
+            print(f"✅ {sub} → {dst}")
+
+    # toàn bộ kết quả
+    for sub in (f"results/runs/final_{BRANCH}",
+                f"results/runs/baseline_{BRANCH}",
+                f"results/runs/eval_{BRANCH}",
+                f"results/tuning/{BRANCH}"):
+        s = REPO / sub
+        if s.exists():
+            shutil.copytree(s, dst / Path(sub).name, dirs_exist_ok=True)
+            print(f"✅ {sub} → {dst / Path(sub).name}")
+
+    print(f"\\n💾 Đã lưu: {{dst}}")
+else:
+    print("⏭ SAVE_TO_DRIVE=False")
+
+# --- tải về máy ---
+from google.colab import files as colab_files
+
+out = REPO / f"results/export_{BRANCH}"
+out.mkdir(parents=True, exist_ok=True)
+
+for src, name in [
+    (REPO / f"results/metrics_{BRANCH}.json", "metrics.json"),
+    (REPO / f"results/runs/eval_{BRANCH}/report.html", "report.html"),
+    (REPO / f"results/tuning/{BRANCH}/tuning_report.html", "tuning_report.html"),
+    (REPO / f"results/tuning/{BRANCH}/trials.csv", "trials.csv"),
+    (REPO / f"results/tuning/{BRANCH}/best_config.json", "best_config.json"),
+]:
+    if src.exists():
+        shutil.copy2(src, out / name)
+
+for p in (REPO / "results").glob(f"*{BRANCH}*.png"):
+    shutil.copy2(p, out / p.name)
+for p in (REPO / f"results/tuning/{BRANCH}/plots").glob("*.png"):
+    shutil.copy2(p, out / f"tuning_{p.name}")
+
+ck = REPO / f"results/runs/final_{BRANCH}/ckpt/best.pt"
+if ck.exists():
+    shutil.copy2(ck, out / "best.pt")
+
+print("\\nFiles:", sorted(f.name for f in out.iterdir()))
+print("\\n⬇️ Đang tải xuống:")
+for f in sorted(out.iterdir()):
+    if f.stat().st_size < 200 * 1024 * 1024:
+        colab_files.download(str(f))
+    else:
+        print(f"  (bỏ qua {f.name} — quá lớn, đã lưu trên Drive)")""",
+)
+
+
+# ---------------------------------------------------------------- builders
+
+def build(branch: str, variant: str, batch: int, n_trials: int,
+          train_csv: str, val_csv: str, test_csv: str,
+          leakage: bool, trial_epochs: int = 20, trial_patience: int = 10,
+          variant_epochs: int = 5, final_epochs: int = 40,
+          final_patience: int = 10) -> list[dict]:
+    leak_block = ""
+    if leakage:
+        leak_block = """
+print("\\n" + "=" * 60)
+print("LEAKAGE SPEAKER (phải bằng 0)")
+print("=" * 60)
+spk = {sp: set(df["speaker"].astype(str)) for sp, df in dfs.items()}
+leak = False
+for a, b in [("train", "val"), ("train", "test"), ("val", "test")]:
+    inter = spk[a] & spk[b]
+    leak |= bool(inter)
+    print(f"  {a} ∩ {b} = {len(inter):>4}  {'✅ OK' if not inter else '❌ RÒ'}")
+    if inter:
+        print(f"     ví dụ: {list(inter)[:5]}")
+if leak:
+    print("⚠️ CÓ LEAKAGE — số liệu đánh giá sẽ ảo")
+"""
+
+    cells = [
+        md(f"# TUNING + BASELINE + TRAIN FINAL — nhánh {branch.upper()}",
+           "",
+           "Notebook chạy đầy đủ: baseline → tìm siêu tham số → chọn model tốt nhất "
+           "→ train 40 epoch.",
+           "",
+           "| Bước | Nội dung |",
+           "|---|---|",
+           "| 1 | Tải `data.7z` từ Google Drive (gdown) + giải nén |",
+           "| 2 | Kiểm tra split" + (" + leakage speaker" if leakage else "") + " |",
+           "| 3 | **Baseline** — cấu hình mặc định, 40 epoch, patience 10 |",
+           "| 4 | **Tuning** — 5 siêu tham số × 5 giá trị, 20 epoch/trial |",
+           "| 5 | Báo cáo tuning (biểu đồ + HTML) |",
+           "| 6 | So sánh model variant → **model tốt nhất** |",
+           "| 7 | **Train final** — 40 epoch, patience 10 |",
+           "| 8 | Đánh giá val/test + report.html + biểu đồ |",
+           "",
+           "> ⚠️ Sửa ô **CẤU HÌNH** (ô 3) trước khi chạy, rồi "
+           "**Runtime → Run all**.",
+           "",
+           f"> 💡 Dữ liệu lấy tự động từ Drive: `data.7z` "
+           f"(ID `{DRIVE_FILE_ID}`)."),
+        md("## Ô 0 — Chuẩn bị môi trường"),
+        CELL_SETUP,
+        md("## Ô 1 — Cài thư viện"),
+        CELL_PIP,
+        md("## Ô 2 — Kiểm tra GPU"),
+        CELL_GPU,
+        md("## Ô 3 — CẤU HÌNH (sửa ở đây)"),
+        CELL_CONFIG,
+        md("## Ô 4 — Clone repo"),
+        CELL_CLONE,
+        md("## Ô 5 — Tải data.7z từ Google Drive + giải nén"),
+        CELL_DOWNLOAD,
+        md("## Ô 6 — Kiểm tra dữ liệu"),
+        CELL_CHECK,
+        md("## Ô 7 — BASELINE (40 epoch, patience 10)"),
+        CELL_BASELINE,
+        md("## Ô 8 — TUNING siêu tham số (20 epoch/trial)",
+           "",
+           "> ⏳ Ô này chạy lâu nhất. Nếu Colab bị ngắt, **chạy lại ô này** — "
+           "những trial đã hoàn thành sẽ được bỏ qua (`--resume-trials`)."),
+        CELL_TUNING,
+        md("## Ô 9 — Báo cáo tuning (biểu đồ)"),
+        CELL_TUNING_REPORT,
+        md("## Ô 10 — So sánh model variant → chọn model tốt nhất"),
+        CELL_VARIANTS,
+        md("## Ô 11 — TRAIN FINAL (40 epoch, patience 10)"),
+        CELL_FINAL,
+        md("## Ô 12 — Đánh giá val/test + report.html"),
+        CELL_EVAL,
+        md("## Ô 13 — Biểu đồ quan sát quá trình train"),
+        CELL_PLOTS,
+        md("## Ô 14 — Lưu Drive + tải về máy"),
+        CELL_SAVE_DRIVE,
+    ]
+
+    out = []
+    for c in cells:
+        src = "".join(c.get("source", []))
+        # 1) bao ve dict literal {{}} -> token rieng (truoc khi unescape)
+        src = src.replace("{{}}", "@@DICT@@")
+        # 2) unescape truoc: cac cell duoc viet nhu f-string nen {{ }} -> { }
+        #    (lam truoc de placeholder trong comment cung duoc replace)
+        src = src.replace("{{", "{").replace("}}", "}")
+        # 3) thay placeholder that
+        src = (src.replace("{BRANCH}", branch)
+                  .replace("{VARIANT}", variant)
+                  .replace("{BATCH_DEFAULT}", str(batch))
+                  .replace("{N_TRIALS}", str(n_trials))
+                  .replace("{TRIAL_EPOCHS}", str(trial_epochs))
+                  .replace("{TRIAL_PATIENCE}", str(trial_patience))
+                  .replace("{VARIANT_EPOCHS}", str(variant_epochs))
+                  .replace("{FINAL_EPOCHS}", str(final_epochs))
+                  .replace("{FINAL_PATIENCE}", str(final_patience))
+                  .replace("{TRAIN_CSV}", train_csv)
+                  .replace("{VAL_CSV}", val_csv)
+                  .replace("{TEST_CSV}", test_csv)
+                  .replace("{DRIVE_FILE_ID}", DRIVE_FILE_ID)
+                  .replace("{LEAKAGE_BLOCK}", leak_block))
+        # 4) tra lai dict literal
+        src = src.replace("@@DICT@@", "{}")
+        c2 = dict(c)
+        c2["source"] = src.splitlines(keepends=True)
+        out.append(c2)
+    return out
+
+
+def main():
+    print("Sinh notebook tuning Colab:")
+
+    face = build(
+        branch="face", variant="resnet50_gray", batch=64, n_trials=30,
+        train_csv="data/splits/face_hq_train.csv",
+        val_csv="data/splits/face_hq_val.csv",
+        test_csv="data/splits/face_hq_test.csv",
+        leakage=False, trial_epochs=20, trial_patience=10,
+        variant_epochs=5, final_epochs=40, final_patience=10)
+    save("tune_face_colab.ipynb", face)
+
+    audio = build(
+        branch="audio", variant="cnn_mel_4blocks", batch=32, n_trials=20,
+        train_csv="data/splits/audio_wav_hq_train.csv",
+        val_csv="data/splits/audio_wav_hq_val.csv",
+        test_csv="data/splits/audio_wav_hq_test.csv",
+        leakage=True, trial_epochs=20, trial_patience=10,
+        variant_epochs=5, final_epochs=40, final_patience=10)
+    save("tune_audio_colab.ipynb", audio)
+
+
+if __name__ == "__main__":
+    main()

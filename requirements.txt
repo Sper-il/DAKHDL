@@ -1,5 +1,6 @@
 torch>=2.2
 torchvision>=0.17
+transformers>=4.40
 albumentations>=1.3
 opencv-python>=4.8
 librosa>=0.10
@@ -15,3 +16,5 @@ tensorboard>=2.15
 kagglehub>=0.3
 huggingface_hub>=0.23
 datasets>=2.14
+# Tai data.7z tu Google Drive trong notebook Colab
+gdown>=5.0

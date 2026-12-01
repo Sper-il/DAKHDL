@@ -1,0 +1,220 @@
+# Đặc tả: Baseline + Tuning (5 siêu tham số × 5 giá trị, 20 epoch) + Train 40 epoch
+
+> Bản nháp để bạn duyệt trước khi code. Sửa trực tiếp file này nếu cần đổi.
+
+## 1. Yêu cầu của bạn (đã chốt)
+
+| # | Yêu cầu | Cách tôi hiểu |
+|---|---|---|
+| 1 | **Có baseline** | Train 1 lần với config mặc định (LR 3e-4, WD 1e-4, BS 64/32, dropout 0.3) → đây là mốc so sánh |
+| 2 | **Tuning 5 siêu tham số × 5 giá trị = 20 epoch** | Mỗi siêu tham số có 5 giá trị. Tổng 5⁵ = 3.125 tổ hợp → random search. **20 epoch** cho mỗi trial |
+| 3 | **Tìm cấu hình tốt nhất + model tốt nhất** | Chọn theo `val_f1_macro`. Train lại model tốt nhất với cấu hình thắng |
+| 4 | **Thêm biểu đồ quan sát quá trình train** | Loss curve, F1/acc curve, confusion matrix, so sánh các trial, learning rate |
+| 5 | **Train 40 epoch, dừng nếu 10 epoch không cải thiện** | `epochs=40`, `patience=10` (early stop theo `val_f1_macro`) |
+| 6 | **Data lấy từ Drive link bạn gửi** | `https://drive.google.com/file/d/1KjE-KHDtUyUiZhSKDv-ULnTWt72LVxCo/view` → dùng `gdown` |
+
+## 2. Kiến trúc đề xuất
+
+```
+src/training/tuner.py        # random search: chạy N trial, ghi trials.csv
+src/training/baseline.py     # train 1 lần với config mặc định
+src/evaluation/tuning_report.py  # render báo cáo tuning (HTML + biểu đồ)
+notebooks/tune_colab.ipynb   # notebook chạy toàn bộ trên Colab T4
+```
+
+### 2.1. 5 siêu tham số × 5 giá trị
+
+**Mặt:**
+
+| # | Siêu tham số | 5 giá trị | Ghi chú |
+|---|---|---|---|
+| 1 | `learning_rate` | `1e-4, 3e-4, 1e-3, 3e-3, 1e-2` | |
+| 2 | `weight_decay` | `1e-5, 1e-4, 1e-3, 1e-2, 5e-4` | |
+| 3 | `dropout` | `0.0, 0.1, 0.2, 0.3, 0.5` | |
+| 4 | `label_smoothing` | `0.0, 0.05, 0.1, 0.15, 0.3` | **cần thêm vào code** |
+| 5 | `class_weight_power` | `0.0, 0.25, 0.5, 0.75, 1.5` | **cần thêm vào code** |
+
+**Tiếng:**
+
+| # | Siêu tham số | 5 giá trị | Ghi chú |
+|---|---|---|---|
+| 1 | `learning_rate` | `1e-4, 3e-4, 1e-3, 3e-3, 1e-2` | |
+| 2 | `weight_decay` | `1e-5, 1e-4, 1e-3, 1e-2, 5e-4` | |
+| 3 | `dropout` | `0.0, 0.1, 0.2, 0.3, 0.5` | |
+| 4 | `label_smoothing` | `0.0, 0.05, 0.1, 0.15, 0.3` | **cần thêm vào code** |
+| 5 | `spec_augment_prob` | `0.0, 0.1, 0.3, 0.5, 0.7` | **cần thêm vào code** |
+
+> `batch_size` **không** đưa vào tuning space (nó ảnh hưởng tốc độ nhiều hơn chất lượng, và trên Colab T4 phải cố định theo VRAM). Giữ `64` (mặt) / `32` (tiếng).
+
+### 2.2. Số trial
+
+| | Tổ hợp lý thuyết | Số trial đề xuất | Lý do |
+|---|---|---|---|
+| Mặt | 5⁵ = 3.125 | **30 trial** | 30 × 20 epoch × 70k mẫu ≈ 20–25 giờ trên T4 |
+| Tiếng | 5⁵ = 3.125 | **20 trial** | Tiếng chậm hơn (Wav2Vec2 nặng) |
+
+> ⚠️ **Về thời gian:** 30 trial × 20 epoch trên T4 là **~1 ngày**. Nếu quota Colab không đủ, giảm còn 15 trial/nhánh (vẫn đủ để random search có ý nghĩa). Có thể chạy 2 nhánh song song bằng 2 notebook.
+
+### 2.3. Model variant trong tuning
+
+Để tuning không tốn thêm 5× thời gian, **mỗi nhánh dùng 1 variant cố định** trong tuning space:
+
+- Mặt: `resnet50_gray` (pretrained) — chọn theo yêu cầu đề tài
+- Tiếng: `cnn_mel_4blocks` (nhẹ, nhanh)
+
+Sau khi tìm được siêu tham số tốt nhất, **thử thêm các variant khác** với cấu hình thắng (ít trial, ~5 epoch mỗi variant để so sánh nhanh) → chọn model tốt nhất.
+
+## 3. Những gì cần thêm vào code (chưa tồn tại)
+
+| # | Hạng mục | File | Ghi chú |
+|---|---|---|---|
+| 1 | `label_smoothing` | `src/training/trainer.py` | CrossEntropyLoss(..., label_smoothing=X) |
+| 2 | `class_weight_power` | `src/training/trainer.py` | Trọng số lớp = `(1/count)^power`, power=0 → không dùng |
+| 3 | `spec_augment_prob` | `src/data/audio_transforms.py` | `SpecAugment(p=prob)` — đã có tham số `p`, chỉ cần truyền vào |
+| 4 | `dropout` theo variant | `src/training/tuner.py` | Truyền vào `build_model(dropout=...)` |
+| 5 | `tuner.py` | `src/training/tuner.py` | Random search + `trials.csv` |
+| 6 | `baseline.py` | `src/training/baseline.py` | Train config mặc định |
+| 7 | Biểu đồ tuning | `src/evaluation/tuning_report.py` | 6 nhóm biểu đồ + HTML report |
+| 8 | Notebook tuning | `notebooks/tune_colab.ipynb` | Chạy baseline → tuning → train final trên Colab |
+
+## 4. Biểu đồ quan sát quá trình train (yêu cầu #4)
+
+Sinh trong `results/tuning/<branch>/plots/`:
+
+| # | Biểu đồ | Nội dung |
+|---|---|---|
+| 1 | `baseline_loss_curve.png` | Loss train/val theo epoch (40 epoch) |
+| 2 | `baseline_metrics_curve.png` | Val accuracy + val F1-macro theo epoch |
+| 3 | `baseline_confusion.png` | Confusion matrix 10×10 |
+| 4 | `trial_f1_scatter.png` | Mỗi trial là 1 điểm (x = trial id, y = val F1-macro), tô đậm điểm thắng |
+| 5 | `trial_f1_histogram.png` | Phân bố val F1-macro của các trial |
+| 6 | `hp_importance.png` | Tầm quan trọng từng siêu tham số (theo độ tương quan với F1) |
+| 7 | `hp_effect.png` | Boxplot F1 theo từng giá trị của mỗi siêu tham số (5 nhóm) |
+| 8 | `best_trial_curves.png` | Loss + F1 của trial thắng, overlay baseline để so sánh |
+| 9 | `final_train_curve.png` | Train 40 epoch của model tốt nhất (loss + F1 + LR) |
+| 10 | `final_confusion.png` | Confusion matrix của model tốt nhất trên test |
+
+> Biểu đồ 4–7 là phần **quan sát quá trình tuning** — giúp thấy siêu tham số nào ảnh hưởng mạnh nhất.
+
+## 5. Quy trình chạy trên Colab (baseline → tuning → train final)
+
+```
+Ô 0  Setup (pip, GPU check)
+Ô 1  CẤU HÌNH: BRANCH, VARIANT, TRIALS, EPOCHS_TRIAL=20, EPOCHS_FINAL=40, PATIENCE=10
+Ô 2  Tải data từ Drive link (gdown) → giải nén 7z → copy vào data/
+Ô 3  Kiểm tra data (số mẫu/lớp, leak speaker)
+Ô 4  BASELINE: train 40 epoch, patience 10 → best.pt + biểu đồ
+Ô 5  TUNING: random search N trial × 20 epoch → trials.csv + biểu đồ
+Ô 6  Báo cáo tuning: đọc trials.csv → 6 biểu đồ + bảng top-10
+Ô 7  Chọn model tốt nhất (cấu hình thắng + so sánh variant)
+Ô 8  TRAIN FINAL: 40 epoch, patience 10 với cấu hình thắng → best.pt
+Ô 9  EVAL val/test → metrics.json + confusion + error analysis
+Ô 10 report.html (offline 100%)
+Ô 11 Biểu đồ tổng hợp (loss curve 40 epoch, so sánh baseline vs final)
+Ô 12 Lưu Drive + tải về máy (checkpoint + trials.csv + report.html + PNG)
+```
+
+## 6. Định dạng `trials.csv`
+
+```
+trial_id,variant,learning_rate,weight_decay,dropout,label_smoothing,
+class_weight_power,spec_augment_prob,batch_size,epochs,
+val_f1_macro,val_acc,val_loss,train_time_s,best_epoch,status,error
+```
+
+Ghi ngay sau mỗi trial → nếu Colab ngắt giữa chừng vẫn còn kết quả tuning.
+
+## 7. Tiêu chí chọn
+
+| Trường hợp | Quy tắc |
+|---|---|
+| Chọn cấu hình | `val_f1_macro` cao nhất (không dùng test) |
+| Chọn model | So sánh variant (5 epoch mỗi variant) theo `val_f1_macro` |
+| Train final | Cấu hình thắng + variant thắng, 40 epoch, patience 10 |
+| Báo cáo | Bảng: baseline vs tuned vs final — accuracy, F1-macro, F1/lớp |
+
+## 8. Xử lý dữ liệu từ Drive
+
+```python
+# gdown tải file 7z
+!pip install -q gdown
+import gdown
+gdown.download(id="1KjE-KHDtUyUiZhSKDv-ULnTWt72LVxCo", output="data/data.7z")
+# giải nén (cần 7z trên Colab)
+!apt-get install -y p7zip-full
+!7z x data/data.7z -o/content/DAKHDL -y
+```
+
+> ⚠️ Cần xác nhận: file 7z chứa `data/processed/` + `data/splits/` hay chứa toàn bộ `data/`? Tôi sẽ viết code tự dò cấu trúc sau khi giải nén (kiểm tra `data/processed/face_10k` + `data/splits/face_hq_train.csv` tồn tại).
+
+## 9. Rủi ro
+
+| Rủi ro | Xử lý |
+|---|---|
+| Colab hết quota GPU giữa tuning | `trials.csv` ghi sau mỗi trial → resume được (tôi thêm `--resume-trials`) |
+| Tuning chạy > 1 ngày | Giảm `TRIALS`; chạy 2 nhánh song song 2 notebook |
+| Wav2Vec2 OOM trên T4 | Không đưa Wav2Vec2 vào tuning space (chỉ CNN+Mel); test riêng sau |
+| Data 7z giải nén lâu | ~27 GB → ~10–20 phút; có `--keep-archive` để giữ file 7z |
+
+## 10. Quyết định đã chốt (2026-12-02)
+
+| # | Câu hỏi | Quyết định |
+|---|---|---|
+| 1 | Số trial mỗi nhánh? | **30 trial mặt / 20 trial tiếng** |
+| 2 | Variant nào cho tuning? | Cố định `resnet50_gray` (mặt), `cnn_mel_4blocks` (tiếng) |
+| 3 | Có thêm bước so sánh variant sau tuning? | **Có** — mỗi variant 5 epoch với cấu hình thắng → chọn model tốt nhất |
+| 4 | Baseline dùng cấu hình nào? | Config mặc định (LR 3e-4, WD 1e-4, dropout 0.3, BS 64/32) |
+| 5 | Baseline chạy bao nhiêu epoch? | **40 epoch, patience 10** — cùng cấu hình với train final để so sánh công bằng |
+| 6 | Tuning train trên subset nhỏ hay full 70k? | **Full 70k** (đúng đề tài), trừ khi thời gian không cho phép |
+| 7 | Báo cáo tuning ra file gì? | `results/tuning/<branch>/tuning_report.html` (offline) + `trials.csv` + 7 PNG |
+| 8 | Notebook tách hay gộp? | **2 notebook tách biệt**: `tune_face_colab.ipynb` + `tune_audio_colab.ipynb` |
+
+## 11. Trạng thái triển khai (2026-12-02)
+
+| Hạng mục | File | Trạng thái |
+|---|---|---|
+| Siêu tham số mới trong Trainer | `src/training/trainer.py` | ✅ `label_smoothing`, `class_weight_power` |
+| Random search | `src/training/tuner.py` | ✅ `trials.csv`, `--resume-trials`, `best_config.json` |
+| Baseline + final train | `src/training/baseline.py` | ✅ `--mode baseline` / `--mode final` |
+| So sánh variant | `src/training/variant_search.py` | ✅ `best_variant.json` |
+| Báo cáo tuning | `src/evaluation/tuning_report.py` | ✅ 7 biểu đồ + `tuning_report.html` offline |
+| Không gian tìm kiếm | `configs/tuning_space.yaml` | ✅ 5 HP × 5 giá trị, 20 epoch, patience 10 |
+| Notebook Colab | `notebooks/tune_{face,audio}_colab.ipynb` | ✅ 31 cell, tải `data.7z` bằng `gdown` |
+| Sinh notebook | `scripts/build_tuning_notebooks.py` | ✅ |
+| Test E2E pipeline | `scripts/check_tuning_e2e.py` | ✅ PASS cả 2 nhánh |
+| Test thực thi notebook | `scripts/check_tuning_notebooks_exec.py` | ✅ mock Colab, chạy tuần tự từng ô |
+| Test syntax notebook | `scripts/check_notebooks.py` | ✅ 4 notebook parse OK |
+| Unit test | `tests/unit` | ✅ 25/25 |
+
+### Lệnh chạy tương đương (ngoài Colab)
+
+```bash
+# 1. Baseline
+python -m src.training.baseline --branch face --mode baseline \
+  --train-csv data/splits/face_hq_train.csv \
+  --val-csv data/splits/face_hq_val.csv --epochs 40 --patience 10
+
+# 2. Tuning
+python -m src.training.tuner --branch face --trials 30 \
+  --train-csv data/splits/face_hq_train.csv \
+  --val-csv data/splits/face_hq_val.csv --epochs 20 --patience 10
+
+# 3. So sánh variant
+python -m src.training.variant_search --branch face \
+  --best-config results/tuning/face/best_config.json \
+  --train-csv data/splits/face_hq_train.csv \
+  --val-csv data/splits/face_hq_val.csv --epochs 5
+
+# 4. Train final
+python -m src.training.baseline --branch face --mode final \
+  --best-config results/tuning/face/best_config.json \
+  --variant <variant thắng> \
+  --train-csv data/splits/face_hq_train.csv \
+  --val-csv data/splits/face_hq_val.csv --epochs 40 --patience 10
+
+# 5. Báo cáo
+python -m src.evaluation.tuning_report --branch face \
+  --trials-csv results/tuning/face/trials.csv \
+  --baseline-dir results/runs/baseline_face \
+  --final-dir results/runs/final_face
+```
