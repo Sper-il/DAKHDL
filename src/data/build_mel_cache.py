@@ -37,9 +37,13 @@ N_FFT = 1024
 
 
 def mel_path_for(wav_path: str, cache_root: str | Path) -> str:
-    """Đường dẫn file .npy cache tương ứng với file WAV."""
+    """Đường dẫn file .npy cache tương ứng với file WAV.
+
+    Luôn trả về đường dẫn **tương đối** theo POSIX để manifest chạy được
+    trên mọi OS (Windows / Linux / Colab). Nếu dùng đường dẫn tuyệt đối,
+    manifest sinh trên Windows sẽ hỏng khi chạy trên Colab (Linux).
+    """
     p = Path(wav_path)
-    rel = p.as_posix()
     # gom theo thư mục cha (train/val/test) để tránh trùng tên
     out = Path(cache_root) / p.parent.name / f"{p.stem}.npy"
     return out.as_posix()

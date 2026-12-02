@@ -256,9 +256,15 @@ def to_channels_last(model, sample: torch.Tensor | None = None):
         return model
 
 
-def report_perf(device: str = "cuda") -> str:
-    """Báo cáo ngắn trạng thái tối ưu (in ra log notebook)."""
+def report_perf(device: str = "cuda", num_workers: int | None = None) -> str:
+    """Báo cáo ngắn trạng thái tối ưu (in ra log notebook).
+
+    `num_workers`: số worker đang dùng thực tế. Nếu None thì lấy theo
+    `optimal_num_workers()` (giá trị khuyến nghị cho máy hiện tại).
+    """
     info = get_device_info()
+    if num_workers is None:
+        num_workers = optimal_num_workers()
     lines = [
         "=== HIỆU NĂNG GPU ===",
         f"GPU            : {info.get('name')}",
@@ -266,7 +272,7 @@ def report_perf(device: str = "cuda") -> str:
         f"Compute cap.   : {info.get('capability')}",
         f"TF32 matmul    : {torch.backends.cuda.matmul.allow_tf32}",
         f"cudnn.benchmark: {torch.backends.cudnn.benchmark}",
-        f"num_workers    : {optimal_num_workers()}",
+        f"num_workers    : {num_workers}",
     ]
     return "\n".join(lines)
 

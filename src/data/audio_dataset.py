@@ -95,6 +95,34 @@ class AudioDataset(Dataset):
         std = float(y.std()) + 1e-6
         return (y / std).astype(np.float32)
 
+    def _resolve_mel_path(self, raw: str) -> str:
+        """Chuẩn hoá đường dẫn mel cache để chạy được trên mọi OS.
+
+        Manifest có thể chứa đường dẫn tuyệt đối (sinh trên Windows, ví dụ
+        ``E:/DAKHDL/data/...``) nhưng lại chạy trên Linux/Colab. Khi đó file
+        không tồn tại -> ta thử lại với đường dẫn tương đối theo gốc dự án.
+        """
+        p = Path(str(raw))
+        if p.exists():
+            return str(p)
+        # 1) thử bỏ phần gốc tuyệt đối, giữ phần sau "data/"
+        posix = str(raw).replace("\\", "/")
+        for marker in ("/data/", "data/"):
+            idx = posix.rfind(marker)
+            if idx >= 0:
+                cand = Path(posix[idx + 1:])
+                if cand.exists():
+                    return str(cand)
+        # 2) thử theo gốc dự án hiện tại
+        try:
+            root = Path.cwd()
+            cand = root / p.name
+            if cand.exists():
+                return str(cand)
+        except Exception:
+            pass
+        return str(p)
+
     def __getitem__(self, idx: int):
         row = self.df.iloc[idx]
         wav_key = ("filepath" if "filepath" in self.df.columns else "path")
@@ -104,13 +132,13 @@ class AudioDataset(Dataset):
         label = int(row[label_col])
 
         if self.mode == "waveform":
-            wav = self._load_waveform(row[wav_key])
+            wav = self._load_waveform(self._resolve_mel_path(row[wav_key]))
             wav_t = torch.from_numpy(wav)
             if self.transform is not None:
                 wav_t = self.transform(wav_t)
             return {"waveform": wav_t, "label": torch.tensor(label, dtype=torch.long)}
 
-        mel = self._load_mel(row[mel_key])
+        mel = self._load_mel(self._resolve_mel_path(row[mel_key]))
         mel_t = torch.from_numpy(mel).unsqueeze(0)
         if self.transform is not None:
             mel_t = self.transform(mel_t)
