@@ -269,3 +269,58 @@ Quy tắc: mỗi mục ghi rõ mục tiêu nhỏ, prompt theo bước, kết qu�
 - **File thay đổi:** `src/*.py`, `train.py`, `evaluate.py`, `fuse_eval.py`, `app_realtime_fusion.py`, `scripts/*.py`
 - **Cách kiểm chứng:** Chạy `../.venv/bin/python -m py_compile train.py evaluate.py fuse_eval.py app_realtime_fusion.py src/*.py scripts/*.py` (pass 100%) và kiểm thử nạp thành công cả 2 checkpoint `best.pt` (Face 7 lớp & Audio 7 lớp) cùng bộ nhãn 4 lớp tiếng Việt.
 - **Vấn đề / chỉnh sửa tay:** không
+
+### P-025 | 2026-12-02 09:47 | Antigravity | PARTIAL
+- **Mục tiêu:** Kiểm tra cấu trúc dữ liệu mới `data.7z` (`4.20 GB`) trên Google Colab trước khi huấn luyện
+- **Prompt:**
+  ```text
+  Kiểm tra link Google Drive chứa file data.7z mới, liệt kê toàn bộ thư mục, số lượng file và phân bố nhãn từng lớp của cả nhánh mặt và nhánh tiếng trên Colab.
+  ```
+- **Kết quả:** Xác định `face_10k` có đủ 10 lớp cân bằng (`70,000 train / 15,000 val / 15,000 test`, khớp 100% nhãn `00_angry..09_excited`); phát hiện `audio_wav_10k/train` bị thiếu hoàn toàn `label 0 (angry)`, `label 1 (disgust)` và chỉ còn `623` mẫu `label 2 (fear)`.
+- **File thay đổi:** (không có code — chỉ chạy kiểm tra trên Colab)
+- **Cách kiểm chứng:** Chạy `7z l -slt /content/data_moi.7z` và đếm phân bố từng lớp bằng Python trên Colab.
+- **Vấn đề / chỉnh sửa tay:** Lệnh `!7z ... | python3 -c "..."` nhiều dòng bị `SyntaxError` trong Colab nên phải viết lại bằng `subprocess.check_output` thuần Python; quyết định không dùng `audio_wav_10k/train` bị cắt cụt.
+
+### P-026 | 2026-12-02 10:10 | Antigravity | OK
+- **Mục tiêu:** Bổ sung hỗ trợ đọc ảnh `.png` trực tiếp (`image_path`) và chuẩn bị cấu hình train bộ `face_10k`
+- **Prompt:**
+  ```text
+  Cập nhật src/data_utils.py và src/datasets.py để đọc trực tiếp ảnh .png từ cột image_path, viết scripts/prepare_data10k.py sinh splits CSV và tạo configs/face_10c.yaml, sau đó push lên nhánh test-demo để kéo về Colab chạy.
+  ```
+- **Kết quả:** Hoàn thiện `src/data_utils.py` (`_doc_anh_tu_duong_dan`), `scripts/prepare_data10k.py`, `configs/face_10c.yaml`; commit `7d755de` và push lên `dakhdl/test-demo`.
+- **File thay đổi:** `src/data_utils.py`, `src/datasets.py`, `scripts/prepare_data10k.py`, `configs/face_10c.yaml`
+- **Cách kiểm chứng:** Chạy thử `prepare_data10k.py` trên dữ liệu mẫu 10 lớp và kiểm tra khớp `120/122` tensor khi nạp `best.pt` 7 lớp lên 10 lớp.
+- **Vấn đề / chỉnh sửa tay:** Khi đổi runtime Colab sang T4 GPU ổ `/content/` bị reset mất file `data_moi.7z`, đã tải lại bằng `gdown` và giải nén `face_10k`.
+
+### P-027 | 2026-12-02 10:58 | Antigravity | PARTIAL
+- **Mục tiêu:** Huấn luyện `FaceCNN` 10 lớp trên `face_10k`, nâng cấp cỡ chữ biểu đồ và phân tích kết quả
+- **Prompt:**
+  ```text
+  Chạy train FaceCNN 10 lớp trên Colab, đồng thời chỉnh scripts/plot_logs.py và src/metrics.py cho chữ và độ nét biểu đồ to rõ hơn rồi vẽ lại biểu đồ.
+  ```
+- **Kết quả:** Đạt `Test Acc = 51.07%`, `Macro-F1 = 49.48%` trên `15,000` ảnh test; tăng cỡ chữ biểu đồ lên `11–15pt` (`dpi=150`), push commit `c53ab84` và chạy `plot_logs.py` trên Colab thành công.
+- **File thay đổi:** `scripts/plot_logs.py`, `src/metrics.py`, `MyDrive/runs_10c/face_resnet18_10c_20261202_032559/`
+- **Cách kiểm chứng:** Kiểm tra file ảnh trong `plots/` và đối chiếu F1 từng lớp trên `train.log`.
+- **Vấn đề / chỉnh sửa tay:** Ba cặp nhãn chồng lấn mạnh trên ảnh tĩnh (`disgust` ↔ `contempt`, `boredom` ↔ `neutral`, `excited` ↔ `happy`) kéo độ chính xác 10 lớp xuống `51.07%`, nên quyết định chuyển sang train 7 lớp chuẩn trên `face_10k`.
+
+### P-028 | 2026-12-02 12:11 | Antigravity | OK
+- **Mục tiêu:** Huấn luyện `FaceCNN` 7 lớp trên `face_10k` (`49,000` ảnh) và đánh giá Geometric Late Fusion với nhánh Audio
+- **Prompt:**
+  ```text
+  Chạy train lại nhánh Mặt với num_classes=7 trên face_10k (dropout=0.25, weight_decay=0.0001), sau đó chạy fuse_eval.py ghép Geometric Late Fusion với AudioCNN 20261117.
+  ```
+- **Kết quả:** Nhánh Mặt mới đạt `Test Acc = 70.57%`, `Macro-F1 = 70.86%` (`disgust` F1 tăng lên `77.0%`); khi ghép `Geometric Fusion (w=0.5)` với `AudioCNN` cũ (`64.80%`), tổng thể đạt **`Test Acc = 82.92% ± 0.47%`**, **`Macro-F1 = 82.58% ± 0.46%`** (+3.63% Macro-F1 so với đợt `20261117`).
+- **File thay đổi:** `MyDrive/runs_10c/face_resnet18_7c_10k_20261202_044024/`, `MyDrive/runs_10c/fusion_new_face_old_audio/`
+- **Cách kiểm chứng:** Đọc kết quả `results.json` và bảng đánh giá `fuse_eval.py` (20 seeds) trực tiếp trên Colab.
+- **Vấn đề / chỉnh sửa tay:** Do đặt `epochs: 40` nên mô hình đạt đỉnh đúng epoch 40/40 (`val_macro_f1 = 0.7016`), có thể fine-tune thêm nếu muốn tối ưu tiếp.
+
+### P-029 | 2026-12-02 12:16 | Antigravity | OK
+- **Mục tiêu:** Đóng gói module suy luận độc lập `emotion_predictor.py` để bàn giao cho thành viên làm giao diện và cập nhật Prompting Log
+- **Prompt:**
+  ```text
+  Viết module suy luận tách biệt khỏi OpenCV imshow để bàn giao mô hình hoàn chỉnh cho thành viên làm giao diện (Web/App), đồng thời cập nhật đầy đủ nhật ký prompting log đến thời điểm hiện tại.
+  ```
+- **Kết quả:** Tạo `emotion_predictor.py` với lớp `BoDuDoanCamXuc` (trả kết quả `dict` chuẩn JSON gồm nhãn, độ tự tin, phân bố xác suất và khung mặt), cập nhật `PROMPTING_LOG.md` (`P-001` → `P-029`) và `PROMPTING_LOG.csv`.
+- **File thay đổi:** `emotion_predictor.py`, `PROMPTING_LOG.md`, `PROMPTING_LOG.csv`
+- **Cách kiểm chứng:** Chạy kiểm thử `BoDuDoanCamXuc.du_doan()` với ảnh + audio mẫu trả về `OK: True Ngạc nhiên 0.9188 len=7`.
+- **Vấn đề / chỉnh sửa tay:** không

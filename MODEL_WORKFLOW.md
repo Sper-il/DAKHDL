@@ -479,3 +479,29 @@ Sự bứt phá tổng thể từ **75.09% lên 82.13% (+7.05% Accuracy trên Te
 
 > [!WARNING]
 > **Lưu ý học thuật khi trình bày báo cáo đồ án:** Do dữ liệu ảnh mặt và dữ liệu giọng nói đến từ các bộ dữ liệu gốc độc lập (không trích từ cùng một đoạn video của cùng một người), bước đánh giá Fusion ghép cặp ngẫu nhiên các mẫu cùng nhãn cảm xúc. Vì vậy, sai số của hai nhánh mang tính **độc lập thống kê**, giúp lợi ích của Late Fusion trên tập Test cao hơn một chút so với kịch bản ngoài đời thực (nơi khuôn mặt và giọng nói của cùng một người khi biểu đạt mơ hồ thường có xu hướng nhầm lẫn tương quan với nhau)..
+
+
+---
+
+## 7. Cập Nhật Thực Nghiệm Đợt 3 (`02/12/2026`) & Đóng Gói Bàn Giao Giao Diện (UI)
+
+### 7.1. Kiểm tra & Mở rộng Dữ liệu Mới (`data.7z` — `face_10k` & `audio_wav_10k`)
+- **Nhánh Khuôn mặt (`face_10k`):** Gồm `100,000` ảnh `.png` cân bằng tuyệt đối **10 lớp** (`7,000 train / 1,500 val / 1,500 test` mỗi lớp), khớp 100% thứ tự nhãn `00_angry .. 09_excited`. Hỗ trợ đọc trực tiếp qua cột `image_path` (`src/data_utils.py`, `scripts/prepare_data10k.py`).
+- **Nhánh Giọng nói (`audio_wav_10k`):** Sau khi kiểm tra toàn bộ tệp `.wav` trong `train/`, phát hiện tập `train` **bị cắt cụt dữ liệu** (`label 0 angry = 0`, `label 1 disgust = 0`, `label 2 fear = 623`), trong khi `val` vẫn đủ 10 lớp. Vì vậy **không sử dụng `audio_wav_10k/train`** để tránh mô hình mất hoàn toàn khả năng nhận diện `angry` và `disgust`, mà **giữ nguyên nhánh Tiếng `AudioCNN` ổn định từ Đợt 2 (`20261117`, `Test Acc = 64.80%`)**.
+
+### 7.2. Kết quả Huấn luyện & Đánh giá Mới Nhất (`02/12/2026`)
+
+| Mô hình / Cấu hình | Số lớp | Tập dữ liệu | Test Acc | Test Macro-F1 | Test Loss | Ghi chú |
+|---|---:|---|---:|---:|---:|---|
+| `face_resnet18_10c` (`20261202_032559`) | 10 | `face_10k` (70k train / 15k test) | 51.07% | 49.48% | 1.2422 | Chồng lấn mạnh ở 3 cặp: `disgust↔contempt`, `boredom↔neutral`, `excited↔happy` |
+| `face_resnet18_7c_10k` (`20261202_044024`) | 7 | `face_10k` (49k train / 10.5k test) | 70.57% | 70.86% | 0.9875 | Đạt đỉnh tại epoch 40/40 (`disgust` F1 tăng lên `77.0%`) |
+| **`face_resnet18_7c_10k_ft` (`20261202_055803`)** | **7** | `face_10k` (fine-tune +20 epoch, `lr=1e-4`) | **71.21%** | **71.40%** | **0.9753** | **Bản Face tốt nhất** (`surprise 85.8%`, `happy 83.6%`, `disgust 77.3%`, `angry 65.3%`) |
+| **Late Fusion Đợt 3 (`geometric`, $w=0.5$)** | **7** | `face_resnet18_7c_10k` + `audio_cnn_20261117` | **82.92% ± 0.47%** | **82.58% ± 0.46%** | — | Tăng **+3.63% Macro-F1** so với Fusion Đợt 2 (`78.95%`) |
+
+### 7.3. Chuẩn hóa & Việt hóa Mã nguồn + API cho Giao diện (`emotion_predictor.py`)
+1. **Việt hóa toàn diện:** Toàn bộ tên hàm, lớp, biến nội bộ trong `src/*.py`, `scripts/*.py`, `train.py`, `evaluate.py`, `fuse_eval.py`, `app_realtime_fusion.py` được chuyển sang tiếng Việt kèm chú thích và bí danh tương thích ngược; giao diện video hiển thị **tiếng Việt có dấu** qua `Pillow` (`PIL`).
+2. **Module tích hợp giao diện độc lập ([emotion_predictor.py](file:///Users/minhhoa/Downloads/Project%20%C4%91%E1%BB%93%20%C3%A1n/Model-face-audio-test/emotion_predictor.py)):**
+   - Cung cấp lớp `BoDuDoanCamXuc(face_ckpt, audio_ckpt, phuong_phap="geometric", trong_so_mat=0.5)` tách biệt hoàn toàn khỏi OpenCV `imshow` và `sounddevice`, giúp nhóm giao diện (Web FastAPI/Streamlit hoặc Desktop PyQt/Tkinter) gọi trực tiếp `bo_du_doan.du_doan(anh_bgr=..., song_am_16k=...)` để nhận từ điển JSON (`nhan_vi`, `do_tu_tin`, `xac_suat`, `khung_mat`).
+3. **Bộ trọng số hoàn chỉnh để bàn giao (2 tệp `best.pt`):**
+   - **Nhánh Mặt:** `face_resnet18_7c_10k_ft_20261202_055803/best.pt`
+   - **Nhánh Tiếng:** `audio_cnn_20261117_063812/best.pt`
