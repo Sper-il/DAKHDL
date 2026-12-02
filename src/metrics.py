@@ -71,19 +71,21 @@ def ve_ma_tran_nham_lan(ma_tran_cm: np.ndarray, danh_sach_ten_lop, duong_dan_luu
     ma_tran_cm = np.asarray(ma_tran_cm, dtype=np.float64)
     ma_tran_hien_thi = ma_tran_cm / np.clip(ma_tran_cm.sum(1, keepdims=True), 1, None) if chuan_hoa else ma_tran_cm
     so_lop = len(danh_sach_ten_lop)
-    hinh, truc = plt.subplots(figsize=(0.8 * so_lop + 3, 0.8 * so_lop + 2.5))
+    hinh, truc = plt.subplots(figsize=(1.0 * so_lop + 4, 1.0 * so_lop + 3.5))
     anh_nhiet = truc.imshow(ma_tran_hien_thi, cmap="Blues", vmin=0, vmax=1 if chuan_hoa else None)
-    truc.set_xticks(range(so_lop)); truc.set_xticklabels(danh_sach_ten_lop, rotation=45, ha="right")
-    truc.set_yticks(range(so_lop)); truc.set_yticklabels(danh_sach_ten_lop)
-    truc.set_xlabel("Dự đoán"); truc.set_ylabel("Thật"); truc.set_title(tieu_de)
+    truc.set_xticks(range(so_lop)); truc.set_xticklabels(danh_sach_ten_lop, rotation=45, ha="right", fontsize=11)
+    truc.set_yticks(range(so_lop)); truc.set_yticklabels(danh_sach_ten_lop, fontsize=11)
+    truc.set_xlabel("Dự đoán", fontsize=13); truc.set_ylabel("Thật", fontsize=13)
+    truc.set_title(tieu_de, fontsize=15, fontweight="bold", pad=12)
     for hang in range(so_lop):
         for cot in range(so_lop):
             chuoi_so = f"{ma_tran_hien_thi[hang, cot]:.2f}" if chuan_hoa else f"{int(ma_tran_cm[hang, cot])}"
-            truc.text(cot, hang, chuoi_so, ha="center", va="center", fontsize=7,
+            truc.text(cot, hang, chuoi_so, ha="center", va="center", fontsize=11, fontweight="bold",
                       color="white" if ma_tran_hien_thi[hang, cot] > 0.5 else "black")
-    hinh.colorbar(anh_nhiet, ax=truc, fraction=0.046)
+    thanh_mau = hinh.colorbar(anh_nhiet, ax=truc, fraction=0.046)
+    thanh_mau.ax.tick_params(labelsize=11)
     hinh.tight_layout()
-    hinh.savefig(duong_dan_luu, dpi=130)
+    hinh.savefig(duong_dan_luu, dpi=150)
     plt.close(hinh)
 
 
