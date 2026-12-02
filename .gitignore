@@ -1,0 +1,5 @@
+node_modules
+dist
+public/wasm
+public/models/*.onnx
+public/models/*.tflite
