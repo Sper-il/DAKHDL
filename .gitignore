@@ -14,6 +14,7 @@ data/processed/face/
 data/processed/audio/
 data/processed/face_10k/
 data/processed/audio_wav_10k/
+data/processed/audio_mel_cache/
 data/splits/
 data/data/
 data/*.7z
@@ -29,12 +30,16 @@ models/trained/
 # Results
 results/runs/*/
 results/demo/*/
+results/export_*/
 
 # Test artifacts (scripts/check_*)
 _fake_drive/
 results/_e2e_both/
 results/_e2e_check/
 results/_e2e_tuning/
+results/_bench/
+results/_fusion_test/
+results/_mel_test_cache/
 results/tuning/
 results/metrics_*.json
 results/_nb_exec.log

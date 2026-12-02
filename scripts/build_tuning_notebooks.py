@@ -115,7 +115,7 @@ if "BATCH_SIZE" not in globals() or not BATCH_SIZE:
 if "NUM_WORKERS" not in globals() or not NUM_WORKERS:
     NUM_WORKERS = optimal_num_workers()
 
-print(report_perf())
+print(report_perf(num_workers=NUM_WORKERS))
 print(f"\\n=> BATCH_SIZE = {{BATCH_SIZE}}")
 print(f"=> NUM_WORKERS = {{NUM_WORKERS}}")
 print("=> Moi lenh train phia sau deu tu bat --optimize-perf")""",
@@ -340,7 +340,9 @@ else:
     TRAIN_CSV = MEL_MANIFESTS["train"]
     VAL_CSV = MEL_MANIFESTS["val"]
     TEST_CSV = MEL_MANIFESTS["test"]
-    print(f"✅ Sẽ train với manifest có cache: {{TRAIN_CSV}}")""",
+    print("✅ Sẽ train với manifest có cache:")
+    for tag, p in MEL_MANIFESTS.items():
+        print(f"   {{tag}}: {{p}}")""",
 )
 
 CELL_BASELINE = code(

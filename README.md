@@ -9,7 +9,7 @@ Project nghiên cứu và xây dựng hệ thống nhận diện cảm xúc đa 
 
 > 📋 **Trạng thái hiện tại:** DATA ✅ · MODELS ✅ · TRAINING (code ✅, chờ train full trên Colab T4) · EVALUATION ✅ (code triển khai, chờ số liệu) · VISUALIZE ✅ · DEMO ⏳
 > Plan công việc còn lại theo từng bước + phân công cho thành viên: **`docs/plan_remaining.md`**.
-> 🚀 **Train trên Google Colab:** 2 notebook sẵn — `notebooks/train_face_colab.ipynb`, `notebooks/train_audio_colab.ipynb` (hướng dẫn: `docs/colab_notebook.md`).
+> 🚀 **Train trên Google Colab:** 2 notebook sẵn — `notebooks/tune_face_colab.ipynb`, `notebooks/tune_audio_colab.ipynb` (baseline → tuning → chọn model tốt nhất → train final; hướng dẫn & tối ưu T4: `docs/colab_t4.md`).
 
 ## 2. Problem Statement
 Nhận diện cảm xúc từ khuôn mặt và giọng nói, cả 2 nhánh dùng thang 10 lớp: 7 lớp cơ bản (angry, disgust, fear, happy, sad, surprise, neutral) cộng 3 lớp mới (contempt, boredom, excited). Bài toán khó vì FER2013 mất cân bằng lớp, ảnh nhỏ 48x48, âm thanh nhiễu nền và khác speaker, 3 lớp mới ít mẫu (mặt boredom 358, excited 600; tiếng excited 401). Mục tiêu MVP: mặt ≥ 0,65, tiếng ≥ 0,70, fusion 10 lớp ≥ 0,70 và hơn nhánh đơn tốt nhất ≥ 3 điểm, latency end-to-end ≤ 200 ms/mẫu trên GPU.
@@ -46,7 +46,7 @@ emotion-fusion/
 ├── tests/         # unit + integration (test_pending_modules.py kiểm tra module chưa làm luôn trống)
 ├── docs/          # mục lục xem docs/README.md: architecture, data-flow, api, description, data, models, training, evaluation, visualization, demo, setup, runbook, decisions, progress_status, plan_remaining, colab_notebook, AI_Usage, CHANGELOG
 ├── configs/       # data/model/train/eval yaml
-├── scripts/       # check_pending_modules.py (canh gác trạng thái module) + build_colab_notebooks.py + các script kiểm tra
+├── scripts/       # check_pending_modules.py (canh gác trạng thái module) + build_tuning_notebooks.py + các script kiểm tra
 └── results/{runs/<ts>/{metrics.json, report.html}, demo/<ts>/}
 ```
 
