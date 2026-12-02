@@ -22,20 +22,17 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 
 # Module CHƯA triển khai: file .py được phép rỗng, nhưng nếu có code thì
 # phải là placeholder (chỉ docstring + import + comment), không có logic.
-PENDING_MODULES: dict[str, list[str]] = {
-    "src/demo": [
-        "__init__.py",
-        "__main__.py",
-    ],
-}
+PENDING_MODULES: dict[str, list[str]] = {}
 
 # Module ĐÃ triển khai: file bắt buộc phải có code thật.
 IMPLEMENTED_MODULES: dict[str, list[str]] = {
     "src/data": [
         "__main__.py",
         "audio_dataset.py",
+        "build_mel_cache.py",
         "dataloaders.py",
         "face_dataset.py",
+        "make_demo.py",
         "make_processed.py",
         "make_splits.py",
         "split.py",
@@ -54,14 +51,24 @@ IMPLEMENTED_MODULES: dict[str, list[str]] = {
     ],
     "src/training": [
         "__main__.py",
+        "baseline.py",
+        "colab_perf.py",
         "trainer.py",
+        "tuner.py",
+        "variant_search.py",
     ],
     "src/evaluation": [
         "__init__.py",
         "__main__.py",
+        "fusion_eval.py",
         "metrics.py",
+        "tuning_report.py",
         "visualize.py",
         "visualize_html.py",
+    ],
+    "src/demo": [
+        "__init__.py",
+        "__main__.py",
     ],
 }
 
@@ -165,4 +172,35 @@ def test_pending_modules_have_no_stale_imports():
                 offenders.append(f"{rel} -> {module_name}")
     assert not offenders, (
         "Các file sau import tới module chưa triển khai: " + ", ".join(offenders)
+    )
+
+
+def test_all_src_python_files_are_tracked_by_git():
+    """Mọi file .py trong src/ phải được commit — nếu quên, Colab clone về thiếu module.
+
+    Lỗi thực tế: `src/training/colab_perf.py` tồn tại local nhưng chưa được
+    `git add` → trên Colab `from src.training.colab_perf import ...` báo
+    `ModuleNotFoundError: No module named 'src.training.colab_perf'`.
+    """
+    import subprocess
+
+    tracked = subprocess.run(
+        ["git", "ls-files", "src"],
+        cwd=REPO_ROOT, capture_output=True, text=True, check=True,
+    ).stdout.split()
+
+    tracked_set = {p.replace("\\", "/") for p in tracked}
+
+    untracked: list[str] = []
+    for py_file in sorted((REPO_ROOT / "src").rglob("*.py")):
+        if "__pycache__" in py_file.parts:
+            continue
+        rel = py_file.relative_to(REPO_ROOT).as_posix()
+        if rel not in tracked_set:
+            untracked.append(rel)
+
+    assert not untracked, (
+        "Các file sau chưa được git add — Colab sẽ không có khi clone:\n  "
+        + "\n  ".join(untracked)
+        + "\n\nChạy: git add <file> && git commit && git push"
     )

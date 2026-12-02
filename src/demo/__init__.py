@@ -1,10 +1,18 @@
-"""Module DEMO — chưa triển khai.
+"""Module DEMO — dự đoán cảm xúc đa phương tiện (mặt + tiếng).
 
-File này là placeholder, giữ nguyên trạng thái "chưa có code".
-Toàn bộ nội dung module sẽ viết trong file con:
+CLI 1 lệnh:
 
-  - __main__.py : CLI 1 lệnh, sinh result.json + index.html
+    python -m src.demo \
+      --image data/processed/demo/face_04_label3_happy.png \
+      --audio data/processed/demo/voice_04_label3_happy.wav \
+      --face-ckpt results/runs/final_face/ckpt/best.pt \
+      --audio-ckpt results/runs/final_audio/ckpt/best.pt \
+      --w-face 0.5 --w-audio 0.5
+
+Đầu ra: `results/demo/<ts>/result.json` + `index.html` (mở offline 100%).
 
 Đặc tả chi tiết: docs/demo.md
-Kế hoạch triển khai: docs/plan_remaining.md (bước D1 → D2)
+Kế hoạch triển khai: docs/plan_remaining.md (bước 4.1 → 4.2)
 """
+
+__all__ = ["__main__"]

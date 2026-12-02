@@ -82,7 +82,8 @@ def run_training(branch: str, mode: str, train_csv: str, val_csv: str,
                  num_workers: int = 4,
                  model_config: str = "configs/model_config.yaml",
                  data_config: str = "configs/data_config.yaml",
-                 batch_size: int | None = None) -> Path:
+                 batch_size: int | None = None,
+                 optimize_perf: bool = False) -> Path:
     """Train 1 lần và trả về đường dẫn checkpoint tốt nhất."""
     import torch
     from src.data.dataloaders import build_face_loader, build_audio_loader
@@ -148,6 +149,17 @@ def run_training(branch: str, mode: str, train_csv: str, val_csv: str,
     fh.setFormatter(logging.Formatter("%(asctime)s | %(levelname)s | %(message)s"))
     logging.getLogger().addHandler(fh)
 
+    # --- tối ưu công suất Colab T4 ---
+    optimize = bool(optimize_perf)
+    if optimize:
+        from src.training.colab_perf import (compile_model, setup_colab_perf,
+                                            to_channels_last)
+        setup_colab_perf(enable_compile=False)
+        # compile chi o FINAL train (chay 1 lan) -> khong lai phi
+        if mode == "final":
+            model = compile_model(model, branch)
+        model = to_channels_last(model)
+
     trainer = Trainer(
         model, train_loader, val_loader,
         lr=float(hp["learning_rate"]),
@@ -158,7 +170,8 @@ def run_training(branch: str, mode: str, train_csv: str, val_csv: str,
         mixed_precision=True,
         label_smoothing=float(hp.get("label_smoothing", 0.0)),
         class_weight_power=float(hp.get("class_weight_power", 0.0)),
-        class_counts=class_counts)
+        class_counts=class_counts,
+        channels_last=optimize)
 
     (out_dir / "config.yaml").write_text(
         yaml.safe_dump({
@@ -197,6 +210,9 @@ def main():
     p.add_argument("--batch-size", type=int, default=None)
     p.add_argument("--num-workers", type=int, default=4)
     p.add_argument("--seed", type=int, default=42)
+    p.add_argument("--optimize-perf", action="store_true",
+                   help="Bật tối ưu công suất Colab T4 (TF32, channels_last, "
+                        "torch.compile cho final train, persistent_workers)")
     args = p.parse_args()
 
     cfg = resolve_config(args.branch, args.mode, args.best_config,
@@ -208,7 +224,8 @@ def main():
                  hp=cfg["hp"], epochs=args.epochs, patience=args.patience,
                  out_dir=out_dir, seed=args.seed,
                  num_workers=args.num_workers,
-                 batch_size=args.batch_size)
+                 batch_size=args.batch_size,
+                 optimize_perf=args.optimize_perf)
 
 
 if __name__ == "__main__":

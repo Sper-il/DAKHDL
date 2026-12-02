@@ -55,6 +55,8 @@ def main():
     p.add_argument("--out-dir", default=None)
     p.add_argument("--only", default=None,
                    help="Chỉ thử các variant cách nhau bằng dấu phẩy")
+    p.add_argument("--optimize-perf", action="store_true",
+                   help="Bật tối ưu công suất Colab T4")
     args = p.parse_args()
 
     space = load_yaml(args.space)[args.branch]
@@ -93,7 +95,8 @@ def main():
                          patience=args.patience,
                          out_dir=out_dir / variant, seed=args.seed,
                          num_workers=args.num_workers,
-                         batch_size=args.batch_size)
+                         batch_size=args.batch_size,
+                         optimize_perf=args.optimize_perf)
             m = json.loads((out_dir / variant / "metrics.json")
                            .read_text(encoding="utf-8"))
             best = m.get("best", {})

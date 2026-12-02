@@ -149,6 +149,12 @@ def run_trial(branch: str, hp: dict, space: dict, args, run_root: Path,
     hp_names = BRANCH_HP[branch]
     trial_id = hp["_trial_id"]
 
+    # ---- tối ưu công suất (TF32, cudnn.benchmark) ----
+    optimize = bool(getattr(args, "optimize_perf", False))
+    if optimize:
+        from src.training.colab_perf import setup_colab_perf
+        setup_colab_perf(enable_compile=False)   # compile xử lý riêng
+
     # ---- model ----
     model_cfg = load_yaml(args.model_config)
     branch_cfg = model_cfg[branch]
@@ -190,6 +196,10 @@ def run_trial(branch: str, hp: dict, space: dict, args, run_root: Path,
     run_dir = run_root / f"trial_{trial_id:03d}"
     run_dir.mkdir(parents=True, exist_ok=True)
     ckpt_dir = run_dir / "ckpt"
+
+    # KHONG dung torch.compile o day: compile mat 1-2 phut/lan, lai chay
+    # 30 trial -> lai phi ~60 phut ma khong hieu loi. Compile chi ap dung
+    # cho FINAL train (chay 1 lan) trong src/training/baseline.py.
     trainer = Trainer(
         model, train_loader, val_loader,
         lr=float(hp["learning_rate"]),
@@ -201,7 +211,8 @@ def run_trial(branch: str, hp: dict, space: dict, args, run_root: Path,
         mixed_precision=True,
         label_smoothing=float(hp.get("label_smoothing", 0.0)),
         class_weight_power=float(hp.get("class_weight_power", 0.0)),
-        class_counts=class_counts)
+        class_counts=class_counts,
+        channels_last=optimize)
 
     t0 = time.time()
     trainer.fit()
@@ -256,6 +267,10 @@ def main():
                    help="Thư mục lưu trials.csv + plots (mặc định results/tuning/<branch>)")
     p.add_argument("--resume-trials", action="store_true",
                    help="Bỏ qua các trial đã chạy xong (đọc trials.csv)")
+    p.add_argument("--optimize-perf", action="store_true",
+                   help="Bật tối ưu công suất Colab T4 "
+                        "(TF32, channels_last, torch.compile, "
+                        "persistent_workers)")
     args = p.parse_args()
 
     space = load_yaml(args.space)

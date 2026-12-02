@@ -50,9 +50,14 @@ class Trainer:
                  seed: int = 42, mixed_precision: bool = True,
                  label_smoothing: float = 0.0,
                  class_weight_power: float = 0.0,
-                 class_counts: list[int] | None = None):
+                 class_counts: list[int] | None = None,
+                 channels_last: bool = False):
         self.device = device or ("cuda" if torch.cuda.is_available() else "cpu")
         self.model = model.to(self.device)
+        # channels_last: T4 tensor core chi hoat dong voi layout NHWC
+        self.channels_last = bool(channels_last and self.device == "cuda")
+        if self.channels_last:
+            self.model = self.model.to(memory_format=torch.channels_last)
         self.train_loader = train_loader
         self.val_loader = val_loader
         self.epochs = epochs
@@ -169,6 +174,8 @@ class Trainer:
             y = batch["label"]
             x, y = x.to(self.device, non_blocking=True), y.to(self.device,
                                                               non_blocking=True)
+            if self.channels_last:
+                x = x.contiguous(memory_format=torch.channels_last)
             self.opt.zero_grad(set_to_none=True)
             with self._autocast():
                 logits = self.model(x)
@@ -205,6 +212,8 @@ class Trainer:
             x = self._get_x(batch)
             y = batch["label"]
             x = x.to(self.device, non_blocking=True)
+            if self.channels_last:
+                x = x.contiguous(memory_format=torch.channels_last)
             with self._autocast():
                 logits = self.model(x)
                 loss = self.criterion(logits, y.to(self.device))

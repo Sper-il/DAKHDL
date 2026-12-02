@@ -92,6 +92,35 @@ else:
     print("   Bật GPU: Runtime → Change runtime type → T4 GPU")""",
 )
 
+CELL_PERF = code(
+    """# ============ TỐI ƯU CÔNG SUẤT CHO COLAB T4 ============
+# T4 (Turing, 16 GB, 2 vCPU) bị giới hạn bởi bandwidth bộ nhớ + CUDA core.
+# Module src/training/colab_perf.py bật:
+#   - TF32 matmul              : +15-25% ở FC/attention
+#   - cudnn.benchmark           : +5-15%  (chọn thuật toán conv tối ưu)
+#   - AMP FP16 (tensor core)   : +1.5-2 lần
+#   - channels_last (NHWC)     : +10-30% ở CNN (tensor core chỉ chạy NHWC)
+#   - persistent_workers        : tiết kiệm ~2-5 s/epoch
+#   - prefetch_factor=4        : GPU ít khi đứng chờ
+#   - pin_memory + non_blocking : chuyển CPU->GPU không chờ
+from src.training.colab_perf import (setup_colab_perf, tune_batch_size,
+                                     optimal_num_workers, report_perf)
+
+PERF = setup_colab_perf(enable_compile=True)
+
+# --- batch size tu chon theo VRAM thuc te ---
+# Neu nguoi dung da sua BATCH_SIZE trong o CAU HINHH thi giu nguyen.
+if "BATCH_SIZE" not in globals() or not BATCH_SIZE:
+    BATCH_SIZE = tune_batch_size(BRANCH)
+if "NUM_WORKERS" not in globals() or not NUM_WORKERS:
+    NUM_WORKERS = optimal_num_workers()
+
+print(report_perf())
+print(f"\\n=> BATCH_SIZE = {{BATCH_SIZE}}")
+print(f"=> NUM_WORKERS = {{NUM_WORKERS}}")
+print("=> Moi lenh train phia sau deu tu bat --optimize-perf")""",
+)
+
 CELL_CLONE = code(
     """# Clone repo (hoặc pull nếu đã có)
 if (REPO / "src").exists():
@@ -107,6 +136,22 @@ assert (REPO / "src").exists(), "❌ Clone repo thất bại — kiểm tra mạ
 assert (REPO / "src/training/tuner.py").exists(), \\
     "❌ Repo chưa có tuner.py — hãy pull bản mới nhất"
 print("✅ Repo sẵn sàng")""",
+)
+
+# Khối tự tìm thư mục cha (repo) và thêm vào sys.path.
+# Chèn vào đầu mọi cell có `from src.` để chạy cell lẻ cũng không bị
+# ModuleNotFoundError: No module named 'src'.
+CELL_PATHFIX = code(
+    """# --- chống "No module named 'src'" khi chạy cell lẻ ---
+import os as _os, sys as _sys
+_here = _os.getcwd()
+_cands = [_os.path.join(_here, '..'), _here,
+           '/content/DAKHDL', '/content/e-DAKHDL', '/content/emotion-fusion']
+for _c in _cands:
+    if _os.path.isdir(_os.path.join(_c, 'src')):
+        if _c not in _sys.path:
+            _sys.path.insert(0, _c)
+        break""",
 )
 
 CELL_CONFIG = code(
@@ -258,6 +303,46 @@ for name, path in (("train", TRAIN_CSV), ("val", VAL_CSV), ("test", TEST_CSV)):
 print("\\n✅ Dữ liệu sẵn sàng")""",
 )
 
+CELL_MEL_CACHE = code(
+    """# ============ [TIẾNG] Cache mel-spectrogram .npy ============
+# Mỗi epoch đọc WAV + tính lại mel tốn ~70 ms/mẫu (12 giờ cho 70k mẫu).
+# Tính mel 1 lần rồi lưu .npy -> đọc ~1 ms/mẫu (nhanh gấp ~60 lần).
+# Trên Colab: ~20-30 phút, đổi lại tiết kiệm hàng giờ mỗi epoch.
+import time
+
+CACHE_ROOT = REPO / "data/processed/audio_mel_cache"
+MEL_MANIFESTS = {{
+    "train": "{TRAIN_CSV}",
+    "val": "{VAL_CSV}",
+    "test": "{TEST_CSV}",
+}}
+
+if BRANCH != "audio":
+    print("⏭️ Nhánh mặt — không cần cache mel")
+else:
+    t0 = time.time()
+    cmd = [sys.executable, "-u", "-m", "src.data.build_mel_cache",
+           "--cache-root", str(CACHE_ROOT), "--workers", "4"]
+    for tag, csv_path in MEL_MANIFESTS.items():
+        cmd += [f"--{tag}-csv", csv_path]
+    print("→ Lệnh:", " ".join(cmd))
+    subprocess.run(cmd, cwd=str(REPO))
+    print(f"⏱️  Cache mel xong sau {{(time.time()-t0)/60:.1f}} phút")
+
+    # dùng manifest có cột mel_path từ đây trở đi
+    for tag, csv_path in MEL_MANIFESTS.items():
+        mel_csv = Path(csv_path).with_name(
+            Path(csv_path).stem + "_mel" + Path(csv_path).suffix)
+        if mel_csv.exists():
+            MEL_MANIFESTS[tag] = str(mel_csv)
+            print(f"  {{tag}}: {{mel_csv}}")
+
+    TRAIN_CSV = MEL_MANIFESTS["train"]
+    VAL_CSV = MEL_MANIFESTS["val"]
+    TEST_CSV = MEL_MANIFESTS["test"]
+    print(f"✅ Sẽ train với manifest có cache: {{TRAIN_CSV}}")""",
+)
+
 CELL_BASELINE = code(
     """# ============ BASELINE: train {FINAL_EPOCHS} epoch, patience {FINAL_PATIENCE} ============
 # Cấu hình mặc định (LR 3e-4, WD 1e-4, dropout 0.3) -> mốc so sánh
@@ -275,6 +360,7 @@ cmd = [
     "--batch-size", str(BATCH_SIZE),
     "--num-workers", str(NUM_WORKERS),
     "--seed", str(SEED),
+    "--optimize-perf",
     "--out-dir", baseline_dir,
 ]
 print("$ " + " ".join(cmd))
@@ -308,6 +394,7 @@ cmd = [
     "--variant", TUNING_VARIANT,
     "--out-dir", tuning_dir,
     "--resume-trials",       # bỏ qua trial đã chạy (an toàn khi bị ngắt)
+    "--optimize-perf",       # TF32 + channels_last + persistent_workers
 ]
 print("$ " + " ".join(cmd))
 print(f"⚠️ Có thể mất nhiều giờ. Nếu bị ngắt, chạy lại ô này — "
@@ -377,6 +464,7 @@ if COMPARE_VARIANTS:
         "--batch-size", str(BATCH_SIZE),
         "--num-workers", str(NUM_WORKERS),
         "--seed", str(SEED),
+        "--optimize-perf",
         "--out-dir", f"results/tuning/{BRANCH}/variants",
     ]
     print("$ " + " ".join(cmd))
@@ -416,6 +504,7 @@ cmd = [
     "--batch-size", str(BATCH_SIZE),
     "--num-workers", str(NUM_WORKERS),
     "--seed", str(SEED),
+    "--optimize-perf",       # + torch.compile (final train chỉ chạy 1 lần)
     "--out-dir", final_dir,
 ]
 print("$ " + " ".join(cmd))
@@ -677,50 +766,63 @@ if leak:
            "|---|---|",
            "| 1 | Tải `data.7z` từ Google Drive (gdown) + giải nén |",
            "| 2 | Kiểm tra split" + (" + leakage speaker" if leakage else "") + " |",
-           "| 3 | **Baseline** — cấu hình mặc định, 40 epoch, patience 10 |",
-           "| 4 | **Tuning** — 5 siêu tham số × 5 giá trị, 20 epoch/trial |",
-           "| 5 | Báo cáo tuning (biểu đồ + HTML) |",
-           "| 6 | So sánh model variant → **model tốt nhất** |",
-           "| 7 | **Train final** — 40 epoch, patience 10 |",
-           "| 8 | Đánh giá val/test + report.html + biểu đồ |",
+           "| 3 | [Tiếng] Cache mel `.npy` — tăng tốc data ~60 lần |",
+           "| 4 | **Baseline** — cấu hình mặc định, 40 epoch, patience 10 |",
+           "| 5 | **Tuning** — 5 siêu tham số × 5 giá trị, 20 epoch/trial |",
+           "| 6 | Báo cáo tuning (biểu đồ + HTML) |",
+           "| 7 | So sánh model variant → **model tốt nhất** |",
+           "| 8 | **Train final** — 40 epoch, patience 10 |",
+           "| 9 | Đánh giá val/test + report.html + biểu đồ |",
            "",
-           "> ⚠️ Sửa ô **CẤU HÌNH** (ô 3) trước khi chạy, rồi "
+           "> ⚠️ Sửa ô **CẤU HÌNH** (ô 4) trước khi chạy, rồi "
            "**Runtime → Run all**.",
            "",
            f"> 💡 Dữ liệu lấy tự động từ Drive: `data.7z` "
            f"(ID `{DRIVE_FILE_ID}`)."),
         md("## Ô 0 — Chuẩn bị môi trường"),
         CELL_SETUP,
-        md("## Ô 1 — Cài thư viện"),
-        CELL_PIP,
-        md("## Ô 2 — Kiểm tra GPU"),
-        CELL_GPU,
-        md("## Ô 3 — CẤU HÌNH (sửa ở đây)"),
-        CELL_CONFIG,
-        md("## Ô 4 — Clone repo"),
+        md("## Ô 1 — Clone repo"),
         CELL_CLONE,
-        md("## Ô 5 — Tải data.7z từ Google Drive + giải nén"),
+        md("## Ô 2 — Cài thư viện"),
+        CELL_PIP,
+        md("## Ô 3 — Kiểm tra GPU"),
+        CELL_GPU,
+        md("## Ô 4 — CẤU HÌNH (sửa ở đây)"),
+        CELL_CONFIG,
+        md("## Ô 5 — TỐI ƯU CÔNG SUẤT cho T4 (TF32 + channels_last + AMP + compile)",
+           "",
+           "> Tự chọn `BATCH_SIZE` theo VRAM thật và `NUM_WORKERS` theo số vCPU "
+           "của Colab. Nếu đã sửa 2 giá trị này ở ô CẤU HÌNH thì giữ nguyên. "
+           "Mọi lệnh train phía sau đều tự bật `--optimize-perf`."),
+        CELL_PERF,
+        md("## Ô 6 — Tải data.7z tở Google Drive + giải nén"),
         CELL_DOWNLOAD,
-        md("## Ô 6 — Kiểm tra dữ liệu"),
+        md("## Ô 7 — Kiểm tra dữ liệu"),
         CELL_CHECK,
-        md("## Ô 7 — BASELINE (40 epoch, patience 10)"),
+        md("## Ô 8 — [Tiếng] Cache mel-spectrogram (tăng tốc ~60 lần)",
+           "",
+           "> Chỉ áp dụng cho nhánh **tiếng**. Tính mel 1 lần rồi lưu `.npy` — "
+           "mỗi epoch sau đọc cache thay vì tính lại từ WAV. "
+           "Tự bỏ qua với nhánh mặt."),
+        CELL_MEL_CACHE,
+        md("## Ô 9 — BASELINE (40 epoch, patience 10)"),
         CELL_BASELINE,
-        md("## Ô 8 — TUNING siêu tham số (20 epoch/trial)",
+        md("## Ô 10 — TUNING siêu tham số (20 epoch/trial)",
            "",
            "> ⏳ Ô này chạy lâu nhất. Nếu Colab bị ngắt, **chạy lại ô này** — "
            "những trial đã hoàn thành sẽ được bỏ qua (`--resume-trials`)."),
         CELL_TUNING,
-        md("## Ô 9 — Báo cáo tuning (biểu đồ)"),
+        md("## Ô 11 — Báo cáo tuning (biểu đồ)"),
         CELL_TUNING_REPORT,
-        md("## Ô 10 — So sánh model variant → chọn model tốt nhất"),
+        md("## Ô 12 — So sánh model variant → chọn model tốt nhất"),
         CELL_VARIANTS,
-        md("## Ô 11 — TRAIN FINAL (40 epoch, patience 10)"),
+        md("## Ô 13 — TRAIN FINAL (40 epoch, patience 10)"),
         CELL_FINAL,
-        md("## Ô 12 — Đánh giá val/test + report.html"),
+        md("## Ô 14 — Đánh giá val/test + report.html"),
         CELL_EVAL,
-        md("## Ô 13 — Biểu đồ quan sát quá trình train"),
+        md("## Ô 15 — Biểu đồ quan sát quá trình train"),
         CELL_PLOTS,
-        md("## Ô 14 — Lưu Drive + tải về máy"),
+        md("## Ô 16 — Lưu Drive + tải về máy"),
         CELL_SAVE_DRIVE,
     ]
 
@@ -752,6 +854,36 @@ if leak:
         c2 = dict(c)
         c2["source"] = src.splitlines(keepends=True)
         out.append(c2)
+
+    out = inject_pathfix(out)
+    return out
+
+
+def inject_pathfix(cells: list[dict]) -> list[dict]:
+    """Chen khoi chong loi 'No module named src' vao dau cell co `from src.`.
+
+    Cell nao da co `_cands` thi bo qua (idempotent).
+    """
+    fix_src = "".join(CELL_PATHFIX["source"]).rstrip("\n")
+    fix_lines = fix_src.split("\n")
+
+    out = []
+    for c in cells:
+        if c.get("cell_type") == "code":
+            src = "".join(c.get("source", []))
+            if ("from src." in src or "import src." in src) and "_cands" not in src:
+                lines = src.split("\n")
+                ins_at = None
+                for li, ln in enumerate(lines):
+                    s = ln.strip()
+                    if s.startswith("import ") or s.startswith("from "):
+                        ins_at = li
+                        break
+                if ins_at is not None:
+                    new_text = "\n".join(lines[:ins_at] + fix_lines + lines[ins_at:])
+                    c = dict(c)
+                    c["source"] = new_text.splitlines(keepends=True)
+        out.append(c)
     return out
 
 

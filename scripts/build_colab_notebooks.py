@@ -88,6 +88,22 @@ assert (REPO / "src").exists(), "❌ Clone repo thất bại — kiểm tra mạ
 print("✅ Repo sẵn sàng")""",
 )
 
+# Khối tự tìm thư mục cha (repo) và thêm vào sys.path.
+# Chèn vào đầu mọi cell có `from src.` để chạy cell lẻ cũng không bị
+# ModuleNotFoundError: No module named 'src'.
+CELL_PATHFIX = code(
+    """# --- chống "No module named 'src'" khi chạy cell lẻ ---
+import os as _os, sys as _sys
+_here = _os.getcwd()
+_cands = [_os.path.join(_here, '..'), _here,
+           '/content/DAKHDL', '/content/e-DAKHDL', '/content/emotion-fusion']
+for _c in _cands:
+    if _os.path.isdir(_os.path.join(_c, 'src')):
+        if _c not in _sys.path:
+            _sys.path.insert(0, _c)
+        break""",
+)
+
 CELL_DRIVE = code(
     """# Mount Google Drive
 from google.colab import drive
@@ -374,16 +390,16 @@ FACE_CELLS = [
        "`MODE=\"drive\"`."),
     md("## Ô 0 — Chuẩn bị môi trường"),
     CELL_SETUP,
-    md("## Ô 1 — Cài thư viện"),
-    CELL_PIP,
-    md("## Ô 2 — Kiểm tra GPU"),
-    CELL_GPU,
-    md("## Ô 3 — CẤU HÌNH (sửa ở đây)"),
-    CELL_CONFIG,
-    md("## Ô 4 — Clone repo + mount Drive"),
+    md("## Ô 1 — Clone repo + mount Drive"),
     CELL_CLONE,
     CELL_DRIVE,
     CELL_COPY,
+    md("## Ô 2 — Cài thư viện"),
+    CELL_PIP,
+    md("## Ô 3 — Kiểm tra GPU"),
+    CELL_GPU,
+    md("## Ô 4 — CẤU HÌNH (sửa ở đây)"),
+    CELL_CONFIG,
     md("## Ô 5 — Chuẩn bị dữ liệu",
        "",
        "| MODE | Cách hoạt động |",
@@ -528,16 +544,16 @@ AUDIO_CELLS = [
        "MEAD — lâu và dễ lỗi hơn nhiều."),
     md("## Ô 0 — Chuẩn bị môi trường"),
     CELL_SETUP,
-    md("## Ô 1 — Cài thư viện"),
-    CELL_PIP,
-    md("## Ô 2 — Kiểm tra GPU"),
-    CELL_GPU,
-    md("## Ô 3 — CẤU HÌNH (sửa ở đây)"),
-    CELL_CONFIG,
-    md("## Ô 4 — Clone repo + mount Drive"),
+    md("## Ô 1 — Clone repo + mount Drive"),
     CELL_CLONE,
     CELL_DRIVE,
     CELL_COPY,
+    md("## Ô 2 — Cài thư viện"),
+    CELL_PIP,
+    md("## Ô 3 — Kiểm tra GPU"),
+    CELL_GPU,
+    md("## Ô 4 — CẤU HÌNH (sửa ở đây)"),
+    CELL_CONFIG,
     md("## Ô 5 — Chuẩn bị dữ liệu"),
     code(
         """if MODE in ("auto", "drive"):
@@ -711,6 +727,34 @@ def fill(tpl: str, branch: str, variant: str, batch: int,
                 "DATA_READY_FILES",
                 json.dumps(ready_files)
             ).splitlines(keepends=True)
+    return inject_pathfix(out)
+
+
+def inject_pathfix(cells: list[dict]) -> list[dict]:
+    """Chen khoi chong loi 'No module named src' vao dau cell co `from src.`.
+
+    Cell nao da co `_cands` thi bo qua (idempotent).
+    """
+    fix_src = "".join(CELL_PATHFIX["source"]).rstrip("\n")
+    fix_lines = fix_src.split("\n")
+
+    out = []
+    for c in cells:
+        if c.get("cell_type") == "code":
+            src = "".join(c.get("source", []))
+            if ("from src." in src or "import src." in src) and "_cands" not in src:
+                lines = src.split("\n")
+                ins_at = None
+                for li, ln in enumerate(lines):
+                    s = ln.strip()
+                    if s.startswith("import ") or s.startswith("from "):
+                        ins_at = li
+                        break
+                if ins_at is not None:
+                    new_text = "\n".join(lines[:ins_at] + fix_lines + lines[ins_at:])
+                    c = dict(c)
+                    c["source"] = new_text.splitlines(keepends=True)
+        out.append(c)
     return out
 
 

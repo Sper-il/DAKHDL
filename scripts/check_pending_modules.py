@@ -16,20 +16,17 @@ from pathlib import Path
 REPO_ROOT = Path(__file__).resolve().parents[1]
 
 # Module CHƯA triển khai: file .py tồn tại nhưng phải rỗng hoặc chỉ là placeholder.
-PENDING_MODULES: dict[str, list[str]] = {
-    "src/demo": [
-        "__init__.py",
-        "__main__.py",
-    ],
-}
+PENDING_MODULES: dict[str, list[str]] = {}
 
 # Module ĐÃ triển khai: file bắt buộc có code thật.
 IMPLEMENTED_MODULES: dict[str, list[str]] = {
     "src/data": [
         "__main__.py",
         "audio_dataset.py",
+        "build_mel_cache.py",
         "dataloaders.py",
         "face_dataset.py",
+        "make_demo.py",
         "make_processed.py",
         "make_splits.py",
         "split.py",
@@ -39,19 +36,33 @@ IMPLEMENTED_MODULES: dict[str, list[str]] = {
         "__main__.py",
         "architecture.py",
         "audio_cnn.py",
+        "audio_lstm.py",
+        "audio_wav2vec.py",
         "face_cnn.py",
+        "face_efficientnet.py",
+        "face_vit.py",
         "fusion.py",
     ],
     "src/training": [
         "__main__.py",
+        "baseline.py",
+        "colab_perf.py",
         "trainer.py",
+        "tuner.py",
+        "variant_search.py",
     ],
     "src/evaluation": [
         "__init__.py",
         "__main__.py",
+        "fusion_eval.py",
         "metrics.py",
+        "tuning_report.py",
         "visualize.py",
         "visualize_html.py",
+    ],
+    "src/demo": [
+        "__init__.py",
+        "__main__.py",
     ],
 }
 

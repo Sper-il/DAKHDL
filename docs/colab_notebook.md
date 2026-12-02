@@ -55,10 +55,10 @@ RESUME = False          # True nếu session trước bị ngắt
 | Ô | Nội dung |
 |---|---|
 | 0 | Chuẩn bị môi trường (import, `PYTHONPATH`) |
-| 1 | Cài thư viện |
-| 2 | Kiểm tra GPU (tên GPU, VRAM) |
-| 3 | **CẤU HÌNH** — sửa ở đây |
-| 4 | Clone repo + mount Drive + hàm copy dữ liệu |
+| 1 | Clone repo + mount Drive + hàm copy dữ liệu |
+| 2 | Cài thư viện |
+| 3 | Kiểm tra GPU (tên GPU, VRAM) |
+| 4 | **CẤU HÌNH** — sửa ở đây |
 | 5 | Chuẩn bị dữ liệu (theo `MODE`) |
 | 6 | Kiểm tra split (số mẫu/lớp + file tồn tại; audio thêm check leak speaker) |
 | 7 | Train (30 epoch, early stopping patience 7) |
@@ -131,6 +131,7 @@ python scripts/check_e2e_both.py           # train 1 epoch → eval → report.h
 | Tải dữ liệu lâu | `MODE="kaggle"` | Chuyển `MODE="drive"` |
 | Colab ngắt giữa chừng | Hết quota GPU | `RESUME=True` ở lần chạy sau |
 | `No such file: models/checkpoints/.../best.pt` | Train chưa xong | Kiểm tra ô 7 đã chạy chưa |
+| `ModuleNotFoundError: No module named 'src'` | Ô import `src.*` chạy **trước** ô clone repo → thư mục repo chưa có trong `sys.path` | Đã sửa: ô clone repo nằm ngay sau ô 0 (setup), và mọi ô import `src.*` đều có khối tự thêm repo vào `sys.path`. Nếu tự chạy lẻ: chạy ô 0 + ô 1 trước, hoặc chạy `%cd /content/DAKHDL` |
 
 ## 9. Sinh lại notebook sau khi sửa code
 
