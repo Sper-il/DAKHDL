@@ -1,5 +1,6 @@
 #!/usr/bin/env python
-"""Kiểm tra data trước khi train (chỉ cần numpy + pandas).
+"""Kiểm tra tính toàn vẹn của dữ liệu trước khi huấn luyện (chỉ cần NumPy + Pandas).
+Cách chạy:
     python scripts/check_data.py --data-root /content/data
 """
 import argparse
@@ -11,53 +12,71 @@ import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from src import data_utils as du  # noqa: E402
-from src.labels import EMOTIONS  # noqa: E402
+from src.labels import DANH_SACH_CAM_XUC_EN  # noqa: E402
 
 
-def main():
-    ap = argparse.ArgumentParser()
-    ap.add_argument("--data-root", required=True)
-    a = ap.parse_args()
-    splits_dir = du.default_splits_dir(a.data_root)
-    print(f"splits_dir = {splits_dir}\n")
-    for branch in ("face", "audio"):
-        print(f"===== {branch} =====")
-        ok = True
-        for sp in ("train", "val", "test"):
+def kiem_tra_du_lieu():
+    bo_phan_tich = argparse.ArgumentParser(description=__doc__)
+    bo_phan_tich.add_argument("--data-root", required=True, help="Thư mục gốc chứa data/splits")
+    tham_so = bo_phan_tich.parse_args()
+
+    thu_muc_splits = du.tim_thu_muc_splits(tham_so.data_root)
+    print(f"splits_dir = {thu_muc_splits}\n")
+    for nhanh in ("face", "audio"):
+        print(f"===== {nhanh} =====")
+        hop_le = True
+        for tap_chia in ("train", "val", "test"):
             try:
-                p = du.split_csv_path(splits_dir, branch, sp)
-            except FileNotFoundError as e:
-                print(f"  THIẾU: {e}")
-                ok = False
+                duong_dan_csv = du.duong_dan_csv_split(thu_muc_splits, nhanh, tap_chia)
+            except FileNotFoundError as loi:
+                print(f"  THIẾU: {loi}")
+                hop_le = False
                 continue
-            df = pd.read_csv(p, usecols=lambda c: c != "pixels")
-            lab = "label" if "label" in df.columns else "emotion"
-            cnt = df[lab].value_counts().sort_index()
-            print(f"  {sp:<5} {len(df):>6} mẫu | "
-                  + ", ".join(f"{EMOTIONS[int(k)]}={v}" for k, v in cnt.items() if int(k) < len(EMOTIONS)))
-            if branch == "audio":
-                if "speaker" in df.columns:
-                    print(f"        {df['speaker'].nunique()} người nói")
-                if "source" in df.columns:
-                    print("        nguồn x nhãn:\n" + pd.crosstab(df["source"], df[lab]).to_string().replace("\n", "\n          "))
+            bang_df = pd.read_csv(duong_dan_csv, usecols=lambda cot: cot != "pixels")
+            cot_nhan = "label" if "label" in bang_df.columns else "emotion"
+            dem_lop = bang_df[cot_nhan].value_counts().sort_index()
+            print(
+                f"  {tap_chia:<5} {len(bang_df):>6} mẫu | "
+                + ", ".join(
+                    f"{DANH_SACH_CAM_XUC_EN[int(k)]}={v}"
+                    for k, v in dem_lop.items() if int(k) < len(DANH_SACH_CAM_XUC_EN)
+                )
+            )
+            if nhanh == "audio":
+                if "speaker" in bang_df.columns:
+                    print(f"        {bang_df['speaker'].nunique()} người nói")
+                if "source" in bang_df.columns:
+                    bang_cheo = pd.crosstab(bang_df["source"], bang_df[cot_nhan]).to_string().replace("\n", "\n          ")
+                    print("        nguồn x nhãn:\n" + bang_cheo)
                 try:
-                    paths = du.resolve_paths(a.data_root, df["mel_path"].tolist())
-                    rng = np.random.default_rng(0)
-                    for i in rng.choice(len(paths), size=min(3, len(paths)), replace=False):
-                        x = np.load(paths[i])
-                        print(f"        mẫu {paths[i].name}: shape={x.shape} min={x.min():.1f} max={x.max():.1f} mean={x.mean():.1f}")
-                except Exception as e:
-                    print(f"  LỖI đường dẫn mel: {e}")
-                    ok = False
-        if branch == "audio":
+                    danh_sach_file = du.giai_quyet_duong_dan(tham_so.data_root, bang_df["mel_path"].tolist())
+                    bo_ngau_nhien = np.random.default_rng(0)
+                    for vi_tri in bo_ngau_nhien.choice(len(danh_sach_file), size=min(3, len(danh_sach_file)), replace=False):
+                        pho_mel = np.load(danh_sach_file[vi_tri])
+                        print(
+                            f"        mẫu {danh_sach_file[vi_tri].name}: shape={pho_mel.shape} "
+                            f"min={pho_mel.min():.1f} max={pho_mel.max():.1f} mean={pho_mel.mean():.1f}"
+                        )
+                except Exception as loi:
+                    print(f"  LỖI đường dẫn mel: {loi}")
+                    hop_le = False
+        if nhanh == "audio":
             try:
-                spk = {sp: set(pd.read_csv(du.split_csv_path(splits_dir, "audio", sp))["speaker"]) for sp in ("train", "val", "test")}
-                print(f"  người nói trùng giữa các tập: train∩val={len(spk['train'] & spk['val'])}, "
-                      f"train∩test={len(spk['train'] & spk['test'])}, val∩test={len(spk['val'] & spk['test'])} (nên = 0)")
+                tap_nguoi_noi = {
+                    tap: set(pd.read_csv(du.duong_dan_csv_split(thu_muc_splits, "audio", tap))["speaker"])
+                    for tap in ("train", "val", "test")
+                }
+                print(
+                    f"  người nói trùng giữa các tập: train∩val={len(tap_nguoi_noi['train'] & tap_nguoi_noi['val'])}, "
+                    f"train∩test={len(tap_nguoi_noi['train'] & tap_nguoi_noi['test'])}, "
+                    f"val∩test={len(tap_nguoi_noi['val'] & tap_nguoi_noi['test'])} (nên = 0)"
+                )
             except Exception:
                 pass
-        print(f"  => {'OK' if ok else 'CÓ VẤN ĐỀ'}\n")
+        print(f"  => {'OK' if hop_le else 'CÓ VẤN ĐỀ'}\n")
 
+
+main = kiem_tra_du_lieu
 
 if __name__ == "__main__":
-    main()
+    kiem_tra_du_lieu()

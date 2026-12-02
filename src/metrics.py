@@ -1,80 +1,95 @@
-"""Chỉ số đánh giá thuần numpy (không cần torch)."""
+"""Các hàm tính chỉ số đánh giá mô hình thuần NumPy (không phụ thuộc PyTorch)."""
 from __future__ import annotations
 
 import numpy as np
 
 
-def confusion_matrix(y_true, y_pred, n: int) -> np.ndarray:
-    y_true = np.asarray(y_true, dtype=np.int64)
-    y_pred = np.asarray(y_pred, dtype=np.int64)
-    return np.bincount(y_true * n + y_pred, minlength=n * n).reshape(n, n)
+def tinh_ma_tran_nham_lan(nhan_that, nhan_du_doan, so_lop: int) -> np.ndarray:
+    """Tính ma trận nhầm lẫn (Confusion Matrix) kích thước [so_lop, so_lop]: hàng = nhãn thật, cột = dự đoán."""
+    nhan_that = np.asarray(nhan_that, dtype=np.int64)
+    nhan_du_doan = np.asarray(nhan_du_doan, dtype=np.int64)
+    return np.bincount(nhan_that * so_lop + nhan_du_doan, minlength=so_lop * so_lop).reshape(so_lop, so_lop)
 
 
-def per_class(cm: np.ndarray):
-    """Trả về precision, recall, f1, support cho từng lớp (hàng = thật, cột = dự đoán)."""
-    tp = np.diag(cm).astype(np.float64)
-    support = cm.sum(1).astype(np.float64)
-    predicted = cm.sum(0).astype(np.float64)
-    prec = np.divide(tp, predicted, out=np.zeros_like(tp), where=predicted > 0)
-    rec = np.divide(tp, support, out=np.zeros_like(tp), where=support > 0)
-    denom = prec + rec
-    f1 = np.divide(2 * prec * rec, denom, out=np.zeros_like(tp), where=denom > 0)
-    return prec, rec, f1, support
+def chi_so_tung_lop(ma_tran_cm: np.ndarray):
+    """Trả về (precision, recall, f1, support) cho từng lớp cảm xúc từ ma trận nhầm lẫn `ma_tran_cm`."""
+    duong_tinh_that = np.diag(ma_tran_cm).astype(np.float64)         # Số mẫu đoán đúng trên đường chéo (True Positives)
+    so_mau_that = ma_tran_cm.sum(1).astype(np.float64)               # Tổng số mẫu thực tế của từng lớp (Support)
+    so_mau_du_doan = ma_tran_cm.sum(0).astype(np.float64)            # Tổng số mẫu mô hình dự đoán vào từng lớp
+    do_chinh_xac_prec = np.divide(duong_tinh_that, so_mau_du_doan, out=np.zeros_like(duong_tinh_that), where=so_mau_du_doan > 0)
+    do_phu_rec = np.divide(duong_tinh_that, so_mau_that, out=np.zeros_like(duong_tinh_that), where=so_mau_that > 0)
+    mau_so = do_chinh_xac_prec + do_phu_rec
+    diem_f1 = np.divide(2 * do_chinh_xac_prec * do_phu_rec, mau_so, out=np.zeros_like(duong_tinh_that), where=mau_so > 0)
+    return do_chinh_xac_prec, do_phu_rec, diem_f1, so_mau_that
 
 
-def summarize(y_true, probs, n: int) -> dict:
-    """acc, macro_f1, bal_acc (trung bình recall), loss (NLL) và báo cáo từng lớp.
-    macro_f1 và bal_acc chỉ lấy trung bình trên các lớp có mặt trong y_true."""
-    probs = np.asarray(probs, dtype=np.float64)
-    y_true = np.asarray(y_true, dtype=np.int64)
-    pred = probs.argmax(1)
-    cm = confusion_matrix(y_true, pred, n)
-    prec, rec, f1, sup = per_class(cm)
-    present = sup > 0
-    p_true = np.clip(probs[np.arange(len(y_true)), y_true], 1e-12, 1.0)
+def tom_tat_ket_qua(nhan_that, xac_suat, so_lop: int) -> dict:
+    """Tính toàn bộ chỉ số: acc, macro_f1, bal_acc (trung bình recall), loss (NLL) và chỉ số từng lớp.
+    macro_f1 và bal_acc chỉ lấy trung bình trên các lớp thực sự có mặt trong `nhan_that`.
+    """
+    xac_suat = np.asarray(xac_suat, dtype=np.float64)
+    nhan_that = np.asarray(nhan_that, dtype=np.int64)
+    nhan_du_doan = xac_suat.argmax(1)                                # Chọn lớp có xác suất cao nhất
+    ma_tran_cm = tinh_ma_tran_nham_lan(nhan_that, nhan_du_doan, so_lop)
+    prec, rec, f1, sup = chi_so_tung_lop(ma_tran_cm)
+    lop_co_mat = sup > 0
+    xac_suat_lop_dung = np.clip(xac_suat[np.arange(len(nhan_that)), nhan_that], 1e-12, 1.0)
     return {
-        "acc": float((pred == y_true).mean()),
-        "macro_f1": float(f1[present].mean()),
-        "bal_acc": float(rec[present].mean()),
-        "loss": float(-np.log(p_true).mean()),
-        "cm": cm,
+        "acc": float((nhan_du_doan == nhan_that).mean()),
+        "macro_f1": float(f1[lop_co_mat].mean()),
+        "bal_acc": float(rec[lop_co_mat].mean()),
+        "loss": float(-np.log(xac_suat_lop_dung).mean()),
+        "cm": ma_tran_cm,
         "precision": prec, "recall": rec, "f1": f1, "support": sup.astype(int),
     }
 
 
-def by_group(y_true, probs, groups, n: int) -> dict:
-    """Kết quả tách theo nhóm (vd theo nguồn data: asvp / crema / ravdess)."""
-    y_true = np.asarray(y_true)
-    probs = np.asarray(probs)
-    groups = np.asarray(groups)
-    out = {}
-    for g in sorted(set(groups.tolist())):
-        m = groups == g
-        s = summarize(y_true[m], probs[m], n)
-        out[str(g)] = {"n": int(m.sum()), "acc": s["acc"], "macro_f1": s["macro_f1"],
-                       "bal_acc": s["bal_acc"]}
-    return out
+def thong_ke_theo_nhom(nhan_that, xac_suat, danh_sach_nhom, so_lop: int) -> dict:
+    """Tính kết quả tách riêng theo từng nhóm (ví dụ theo nguồn thu âm: asvp / crema / ravdess / datviet)."""
+    nhan_that = np.asarray(nhan_that)
+    xac_suat = np.asarray(xac_suat)
+    danh_sach_nhom = np.asarray(danh_sach_nhom)
+    ket_qua_nhom = {}
+    for ten_nhom in sorted(set(danh_sach_nhom.tolist())):
+        mat_na = danh_sach_nhom == ten_nhom
+        thong_ke = tom_tat_ket_qua(nhan_that[mat_na], xac_suat[mat_na], so_lop)
+        ket_qua_nhom[str(ten_nhom)] = {
+            "n": int(mat_na.sum()),
+            "acc": thong_ke["acc"],
+            "macro_f1": thong_ke["macro_f1"],
+            "bal_acc": thong_ke["bal_acc"],
+        }
+    return ket_qua_nhom
 
 
-def plot_confusion(cm: np.ndarray, names, path, title: str = "", normalize: bool = True) -> None:
+def ve_ma_tran_nham_lan(ma_tran_cm: np.ndarray, danh_sach_ten_lop, duong_dan_luu, tieu_de: str = "", chuan_hoa: bool = True) -> None:
+    """Vẽ và lưu ảnh ma trận nhầm lẫn (Confusion Matrix) dưới dạng file PNG."""
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
 
-    cm = np.asarray(cm, dtype=np.float64)
-    shown = cm / np.clip(cm.sum(1, keepdims=True), 1, None) if normalize else cm
-    n = len(names)
-    fig, ax = plt.subplots(figsize=(0.8 * n + 3, 0.8 * n + 2.5))
-    im = ax.imshow(shown, cmap="Blues", vmin=0, vmax=1 if normalize else None)
-    ax.set_xticks(range(n)); ax.set_xticklabels(names, rotation=45, ha="right")
-    ax.set_yticks(range(n)); ax.set_yticklabels(names)
-    ax.set_xlabel("Dự đoán"); ax.set_ylabel("Thật"); ax.set_title(title)
-    for i in range(n):
-        for j in range(n):
-            txt = f"{shown[i, j]:.2f}" if normalize else f"{int(cm[i, j])}"
-            ax.text(j, i, txt, ha="center", va="center", fontsize=7,
-                    color="white" if shown[i, j] > 0.5 else "black")
-    fig.colorbar(im, ax=ax, fraction=0.046)
-    fig.tight_layout()
-    fig.savefig(path, dpi=130)
-    plt.close(fig)
+    ma_tran_cm = np.asarray(ma_tran_cm, dtype=np.float64)
+    ma_tran_hien_thi = ma_tran_cm / np.clip(ma_tran_cm.sum(1, keepdims=True), 1, None) if chuan_hoa else ma_tran_cm
+    so_lop = len(danh_sach_ten_lop)
+    hinh, truc = plt.subplots(figsize=(0.8 * so_lop + 3, 0.8 * so_lop + 2.5))
+    anh_nhiet = truc.imshow(ma_tran_hien_thi, cmap="Blues", vmin=0, vmax=1 if chuan_hoa else None)
+    truc.set_xticks(range(so_lop)); truc.set_xticklabels(danh_sach_ten_lop, rotation=45, ha="right")
+    truc.set_yticks(range(so_lop)); truc.set_yticklabels(danh_sach_ten_lop)
+    truc.set_xlabel("Dự đoán"); truc.set_ylabel("Thật"); truc.set_title(tieu_de)
+    for hang in range(so_lop):
+        for cot in range(so_lop):
+            chuoi_so = f"{ma_tran_hien_thi[hang, cot]:.2f}" if chuan_hoa else f"{int(ma_tran_cm[hang, cot])}"
+            truc.text(cot, hang, chuoi_so, ha="center", va="center", fontsize=7,
+                      color="white" if ma_tran_hien_thi[hang, cot] > 0.5 else "black")
+    hinh.colorbar(anh_nhiet, ax=truc, fraction=0.046)
+    hinh.tight_layout()
+    hinh.savefig(duong_dan_luu, dpi=130)
+    plt.close(hinh)
+
+
+# Bí danh tiếng Anh giữ tương thích ngược
+confusion_matrix = tinh_ma_tran_nham_lan
+per_class = chi_so_tung_lop
+summarize = tom_tat_ket_qua
+by_group = thong_ke_theo_nhom
+plot_confusion = ve_ma_tran_nham_lan

@@ -1,9 +1,9 @@
 #!/usr/bin/env python
-"""Đánh giá late fusion mặt + tiếng từ xác suất đã lưu (chỉ cần numpy).
+"""Đánh giá kết hợp đa phương thức (Late Fusion: khuôn mặt + giọng nói) từ xác suất đã lưu (chỉ cần NumPy).
 
-Vì ảnh mặt và âm thanh KHÔNG thuộc cùng một clip, ta ghép cặp ngẫu nhiên một mẫu mặt và một mẫu
-tiếng CÙNG NHÃN (lặp nhiều seed). Trọng số fusion chọn trên val, báo cáo trên test.
-  python fuse_eval.py --face-run runs/face_... --audio-run runs/audio_...
+Vì ảnh mặt và âm thanh KHÔNG thuộc cùng một video clip gốc, ta ghép cặp ngẫu nhiên một mẫu mặt và một mẫu
+tiếng CÙNG NHÃN CẢM XÚC (lặp qua nhiều hạt giống ngẫu nhiên). Trọng số kết hợp chọn trên tập val, báo cáo trên test:
+    python fuse_eval.py --face-run runs/face_... --audio-run runs/audio_... --method geometric
 """
 import argparse
 import csv
@@ -13,106 +13,165 @@ from pathlib import Path
 
 import numpy as np
 
-from src.labels import class_names
-from src.metrics import summarize
+from src.labels import lay_ten_lop
+from src.metrics import tom_tat_ket_qua
 
-NOTE = ("LƯU Ý HẠN CHẾ: mặt và tiếng đến từ các bộ data khác nhau nên cặp được ghép nhân tạo theo nhãn. "
-        "Hai nhánh mắc lỗi ĐỘC LẬP, vì vậy lợi ích của fusion ở đây có thể cao hơn so với data thật "
-        "(cùng một người, lỗi thường tương quan). Hãy ghi rõ điều này trong báo cáo.")
-
-
-def load_run(run):
-    d = Path(run)
-    return {sp: (np.load(d / f"probs_{sp}.npy"), np.load(d / f"labels_{sp}.npy")) for sp in ("val", "test")}
+GHI_CHU_HAN_CHE = (
+    "LƯU Ý HẠN CHẾ: mặt và tiếng đến từ các bộ data khác nhau nên cặp được ghép nhân tạo theo nhãn. "
+    "Hai nhánh mắc lỗi ĐỘC LẬP, vì vậy lợi ích của fusion ở đây có thể cao hơn so với data thật "
+    "(cùng một người, lỗi thường tương quan). Hãy ghi rõ điều này trong báo cáo."
+)
+NOTE = GHI_CHU_HAN_CHE
 
 
-def make_pairs(yf, ya, rng):
-    """Với mỗi lớp có ở cả hai bên, lấy n = min(số mẫu mặt, số mẫu tiếng) mẫu không lặp ở mỗi bên."""
-    fi, ai = [], []
-    for c in np.intersect1d(np.unique(yf), np.unique(ya)):
-        i, j = np.where(yf == c)[0], np.where(ya == c)[0]
-        n = min(len(i), len(j))
-        fi.append(rng.choice(i, n, replace=False))
-        ai.append(rng.choice(j, n, replace=False))
-    return np.concatenate(fi), np.concatenate(ai)
+def tai_xac_suat_run(thu_muc_run):
+    """Đọc các mảng probs_{val,test}.npy và labels_{val,test}.npy từ thư mục kết quả `thu_muc_run`."""
+    thu_muc = Path(thu_muc_run)
+    return {
+        tap: (np.load(thu_muc / f"probs_{tap}.npy"), np.load(thu_muc / f"labels_{tap}.npy"))
+        for tap in ("val", "test")
+    }
 
 
-def fuse(pf, pa, w, method):
-    if method == "arithmetic":
-        return w * pf + (1 - w) * pa
-    lp = w * np.log(np.clip(pf, 1e-9, 1)) + (1 - w) * np.log(np.clip(pa, 1e-9, 1))
-    lp -= lp.max(1, keepdims=True)
-    p = np.exp(lp)
-    return p / p.sum(1, keepdims=True)
+def tao_cap_cung_nhan(nhan_mat, nhan_tieng, bo_ngau_nhien):
+    """Với mỗi lớp xuất hiện ở cả 2 nhánh, lấy ngẫu nhiên không lặp n = min(số mẫu mặt, số mẫu tiếng) cặp."""
+    chi_so_mat, chi_so_tieng = [], []
+    for lop in np.intersect1d(np.unique(nhan_mat), np.unique(nhan_tieng)):
+        ds_mat, ds_tieng = np.where(nhan_mat == lop)[0], np.where(nhan_tieng == lop)[0]
+        so_cap = min(len(ds_mat), len(ds_tieng))
+        chi_so_mat.append(bo_ngau_nhien.choice(ds_mat, so_cap, replace=False))
+        chi_so_tieng.append(bo_ngau_nhien.choice(ds_tieng, so_cap, replace=False))
+    return np.concatenate(chi_so_mat), np.concatenate(chi_so_tieng)
 
 
-def evaluate(face, audio, weights, method, seeds, base_seed, n):
-    """Trả về acc, f1 mỗi cái shape [len(weights), seeds] và f1 từng lớp [len(weights), seeds, n]."""
-    (pf, yf), (pa, ya) = face, audio
-    acc = np.zeros((len(weights), seeds))
-    f1 = np.zeros((len(weights), seeds))
-    f1c = np.zeros((len(weights), seeds, n))
-    for s in range(seeds):
-        rng = np.random.default_rng(base_seed + s)
-        fi, ai = make_pairs(yf, ya, rng)
-        y = yf[fi]
-        for k, w in enumerate(weights):
-            r = summarize(y, fuse(pf[fi], pa[ai], w, method), n)
-            acc[k, s], f1[k, s], f1c[k, s] = r["acc"], r["macro_f1"], r["f1"]
-    return acc, f1, f1c
+def ket_hop_xac_suat(xac_suat_mat, xac_suat_tieng, trong_so_mat, phuong_phap):
+    """Kết hợp hai phân bố xác suất bằng trung bình cộng ('arithmetic') hoặc trung bình nhân ('geometric')."""
+    if phuong_phap == "arithmetic":
+        return trong_so_mat * xac_suat_mat + (1 - trong_so_mat) * xac_suat_tieng
+    log_xac_suat = (
+        trong_so_mat * np.log(np.clip(xac_suat_mat, 1e-9, 1))
+        + (1 - trong_so_mat) * np.log(np.clip(xac_suat_tieng, 1e-9, 1))
+    )
+    log_xac_suat -= log_xac_suat.max(1, keepdims=True)
+    xac_suat = np.exp(log_xac_suat)
+    return xac_suat / xac_suat.sum(1, keepdims=True)
 
 
-def main():
-    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--face-run", required=True)
-    ap.add_argument("--audio-run", required=True)
-    ap.add_argument("--method", choices=["arithmetic", "geometric"], default="arithmetic")
-    ap.add_argument("--seeds", type=int, default=20)
-    ap.add_argument("--seed", type=int, default=0)
-    ap.add_argument("--out", help="thư mục ghi kết quả (mặc định <audio-run>/../fusion_<thời gian>)")
-    a = ap.parse_args()
+def danh_gia_tren_luoi_trong_so(du_lieu_mat, du_lieu_tieng, danh_sach_trong_so, phuong_phap, so_seed, seed_goc, so_lop):
+    """Trả về mảng acc, macro_f1 kích thước [so_trong_so, so_seed] và f1 từng lớp [so_trong_so, so_seed, so_lop]."""
+    (xs_mat, nhan_mat), (xs_tieng, nhan_tieng) = du_lieu_mat, du_lieu_tieng
+    mang_acc = np.zeros((len(danh_sach_trong_so), so_seed))
+    mang_f1 = np.zeros((len(danh_sach_trong_so), so_seed))
+    mang_f1_lop = np.zeros((len(danh_sach_trong_so), so_seed, so_lop))
+    for chi_so_seed in range(so_seed):
+        bo_ngau_nhien = np.random.default_rng(seed_goc + chi_so_seed)
+        idx_mat, idx_tieng = tao_cap_cung_nhan(nhan_mat, nhan_tieng, bo_ngau_nhien)
+        nhan_chung = nhan_mat[idx_mat]
+        for vi_tri_w, trong_so in enumerate(danh_sach_trong_so):
+            xs_gop = ket_hop_xac_suat(xs_mat[idx_mat], xs_tieng[idx_tieng], trong_so, phuong_phap)
+            thong_ke = tom_tat_ket_qua(nhan_chung, xs_gop, so_lop)
+            mang_acc[vi_tri_w, chi_so_seed] = thong_ke["acc"]
+            mang_f1[vi_tri_w, chi_so_seed] = thong_ke["macro_f1"]
+            mang_f1_lop[vi_tri_w, chi_so_seed] = thong_ke["f1"]
+    return mang_acc, mang_f1, mang_f1_lop
 
-    face, audio = load_run(a.face_run), load_run(a.audio_run)
-    n = face["val"][0].shape[1]
-    if audio["val"][0].shape[1] != n:
-        raise SystemExit(f"Số lớp khác nhau: mặt {n}, tiếng {audio['val'][0].shape[1]}")
-    names = class_names(n)
-    ws = np.round(np.arange(0.0, 1.0001, 0.1), 2)  # w = trọng số của nhánh MẶT
 
-    vacc, vf1, _ = evaluate(face["val"], audio["val"], ws, a.method, a.seeds, a.seed, n)
-    best = int(np.argmax(vf1.mean(1)))
-    w_best = float(ws[best])
-    tacc, tf1, tf1c = evaluate(face["test"], audio["test"], ws, a.method, a.seeds, a.seed + 1000, n)
+def chay_fusion():
+    bo_phan_tich = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
+    bo_phan_tich.add_argument("--face-run", required=True, help="Thư mục run của nhánh khuôn mặt")
+    bo_phan_tich.add_argument("--audio-run", required=True, help="Thư mục run của nhánh giọng nói")
+    bo_phan_tich.add_argument("--method", choices=["arithmetic", "geometric"], default="arithmetic",
+                              help="Phương pháp kết hợp xác suất: trung bình cộng hoặc trung bình nhân")
+    bo_phan_tich.add_argument("--seeds", type=int, default=20, help="Số lần lấy mẫu ghép cặp ngẫu nhiên")
+    bo_phan_tich.add_argument("--seed", type=int, default=0, help="Hạt giống ngẫu nhiên cơ sở")
+    bo_phan_tich.add_argument("--out", help="Thư mục ghi kết quả (mặc định <audio-run>/../fusion_<thời gian>)")
+    tham_so = bo_phan_tich.parse_args()
 
-    def row(label, k):
-        return {"setting": label, "w_face": float(ws[k]),
-                "acc_mean": float(tacc[k].mean()), "acc_std": float(tacc[k].std()),
-                "macro_f1_mean": float(tf1[k].mean()), "macro_f1_std": float(tf1[k].std()),
-                "f1_per_class": {names[c]: float(tf1c[k, :, c].mean()) for c in range(n)}}
+    du_lieu_mat = tai_xac_suat_run(tham_so.face_run)
+    du_lieu_tieng = tai_xac_suat_run(tham_so.audio_run)
+    so_lop = du_lieu_mat["val"][0].shape[1]
+    if du_lieu_tieng["val"][0].shape[1] != so_lop:
+        raise SystemExit(f"Số lớp khác nhau: mặt {so_lop}, tiếng {du_lieu_tieng['val'][0].shape[1]}")
+    danh_sach_ten_lop = lay_ten_lop(so_lop)
+    luoi_trong_so = np.round(np.arange(0.0, 1.0001, 0.1), 2)  # Trọng số của nhánh KHUÔN MẶT (0.0 -> 1.0)
 
-    k_face, k_audio, k_half = int(np.argmax(ws)), int(np.argmin(ws)), int(np.argmin(abs(ws - 0.5)))
-    rows = [row("chỉ mặt", k_face), row("chỉ tiếng", k_audio), row("fusion w=0.5", k_half),
-            row(f"fusion w={w_best} (chọn trên val)", best)]
+    val_acc, val_f1, _ = danh_gia_tren_luoi_trong_so(
+        du_lieu_mat["val"], du_lieu_tieng["val"], luoi_trong_so, tham_so.method, tham_so.seeds, tham_so.seed, so_lop
+    )
+    vi_tri_tot_nhat = int(np.argmax(val_f1.mean(1)))
+    trong_so_tot_nhat = float(luoi_trong_so[vi_tri_tot_nhat])
+    test_acc, test_f1, test_f1_lop = danh_gia_tren_luoi_trong_so(
+        du_lieu_mat["test"], du_lieu_tieng["test"], luoi_trong_so,
+        tham_so.method, tham_so.seeds, tham_so.seed + 1000, so_lop
+    )
 
-    out = Path(a.out) if a.out else Path(a.audio_run).parent / f"fusion_{datetime.datetime.now():%Y%m%d_%H%M%S}"
-    out.mkdir(parents=True, exist_ok=True)
-    with open(out / "fusion_curve.csv", "w", newline="", encoding="utf-8") as f:
-        wr = csv.writer(f, lineterminator="\n")
-        wr.writerow(["w_face", "val_macro_f1_mean", "val_macro_f1_std", "val_acc_mean",
-                     "test_macro_f1_mean", "test_macro_f1_std", "test_acc_mean"])
-        for k, w in enumerate(ws):
-            wr.writerow([w, vf1[k].mean(), vf1[k].std(), vacc[k].mean(), tf1[k].mean(), tf1[k].std(), tacc[k].mean()])
-    result = {"method": a.method, "seeds": a.seeds, "w_face_best_on_val": w_best, "rows": rows, "note": NOTE}
-    with open(out / "fusion_results.json", "w", encoding="utf-8") as f:
-        json.dump(result, f, indent=2, ensure_ascii=False)
+    def tao_dong_ket_qua(ten_cau_hinh, vi_tri_k):
+        return {
+            "setting": ten_cau_hinh,
+            "w_face": float(luoi_trong_so[vi_tri_k]),
+            "acc_mean": float(test_acc[vi_tri_k].mean()),
+            "acc_std": float(test_acc[vi_tri_k].std()),
+            "macro_f1_mean": float(test_f1[vi_tri_k].mean()),
+            "macro_f1_std": float(test_f1[vi_tri_k].std()),
+            "f1_per_class": {danh_sach_ten_lop[c]: float(test_f1_lop[vi_tri_k, :, c].mean()) for c in range(so_lop)},
+        }
 
-    print(f"\nFusion ({a.method}), {a.seeds} lần ghép cặp ngẫu nhiên, test:")
+    idx_chi_mat = int(np.argmax(luoi_trong_so))
+    idx_chi_tieng = int(np.argmin(luoi_trong_so))
+    idx_can_bang = int(np.argmin(abs(luoi_trong_so - 0.5)))
+    cac_dong_bao_cao = [
+        tao_dong_ket_qua("chỉ mặt", idx_chi_mat),
+        tao_dong_ket_qua("chỉ tiếng", idx_chi_tieng),
+        tao_dong_ket_qua("fusion w=0.5", idx_can_bang),
+        tao_dong_ket_qua(f"fusion w={trong_so_tot_nhat} (chọn trên val)", vi_tri_tot_nhat),
+    ]
+
+    thu_muc_xuat = (
+        Path(tham_so.out) if tham_so.out
+        else Path(tham_so.audio_run).parent / f"fusion_{datetime.datetime.now():%Y%m%d_%H%M%S}"
+    )
+    thu_muc_xuat.mkdir(parents=True, exist_ok=True)
+    with open(thu_muc_xuat / "fusion_curve.csv", "w", newline="", encoding="utf-8") as tep_csv:
+        bo_ghi = csv.writer(tep_csv, lineterminator="\n")
+        bo_ghi.writerow([
+            "w_face", "val_macro_f1_mean", "val_macro_f1_std", "val_acc_mean",
+            "test_macro_f1_mean", "test_macro_f1_std", "test_acc_mean",
+        ])
+        for vi_tri_k, trong_so in enumerate(luoi_trong_so):
+            bo_ghi.writerow([
+                trong_so, val_f1[vi_tri_k].mean(), val_f1[vi_tri_k].std(), val_acc[vi_tri_k].mean(),
+                test_f1[vi_tri_k].mean(), test_f1[vi_tri_k].std(), test_acc[vi_tri_k].mean(),
+            ])
+
+    ket_qua_json = {
+        "method": tham_so.method,
+        "seeds": tham_so.seeds,
+        "w_face_best_on_val": trong_so_tot_nhat,
+        "rows": cac_dong_bao_cao,
+        "note": GHI_CHU_HAN_CHE,
+    }
+    with open(thu_muc_xuat / "fusion_results.json", "w", encoding="utf-8") as tep_json:
+        json.dump(ket_qua_json, tep_json, indent=2, ensure_ascii=False)
+
+    print(f"\nFusion ({tham_so.method}), {tham_so.seeds} lần ghép cặp ngẫu nhiên, test:")
     print(f"{'cấu hình':<34}{'acc':>16}{'macro-F1':>18}")
-    for r in rows:
-        print(f"{r['setting']:<34}{r['acc_mean']:>9.4f}±{r['acc_std']:.4f}{r['macro_f1_mean']:>11.4f}±{r['macro_f1_std']:.4f}")
-    print("\n" + NOTE)
-    print(f"Đã lưu: {out}")
+    for dong in cac_dong_bao_cao:
+        print(
+            f"{dong['setting']:<34}{dong['acc_mean']:>9.4f}±{dong['acc_std']:.4f}"
+            f"{dong['macro_f1_mean']:>11.4f}±{dong['macro_f1_std']:.4f}"
+        )
+    print("\n" + GHI_CHU_HAN_CHE)
+    print(f"Đã lưu: {thu_muc_xuat}")
 
+
+# Bí danh tiếng Anh giữ tương thích ngược
+load_run = tai_xac_suat_run
+make_pairs = tao_cap_cung_nhan
+fuse = ket_hop_xac_suat
+evaluate = danh_gia_tren_luoi_trong_so
+main = chay_fusion
 
 if __name__ == "__main__":
-    main()
+    chay_fusion()

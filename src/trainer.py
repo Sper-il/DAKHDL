@@ -1,4 +1,4 @@
-"""Vòng lặp huấn luyện cho một nhánh (mặt hoặc tiếng) với log chi tiết từng tham số."""
+"""Vòng lặp huấn luyện cho một nhánh (khuôn mặt hoặc giọng nói) với nhật ký chi tiết từng tham số."""
 from __future__ import annotations
 
 import contextlib
@@ -16,26 +16,28 @@ from torch.optim.lr_scheduler import LambdaLR
 from torch.utils.data import DataLoader
 
 from . import data_utils as du
-from .datasets import build_datasets
-from .labels import class_names
-from .logging_utils import RunLogger
-from .metrics import by_group, plot_confusion, summarize
-from .models import build_model
-from .param_tracker import ParamTracker
+from .datasets import dung_bo_du_lieu
+from .labels import lay_ten_lop
+from .logging_utils import BoGhiNhatKyRun
+from .metrics import thong_ke_theo_nhom, tom_tat_ket_qua, ve_ma_tran_nham_lan
+from .models import dung_mo_hinh
+from .param_tracker import BoTheoDoiThamSo
 
 
-# ----------------------------------------------------------------- tiện ích
-def set_seed(seed: int):
-    random.seed(seed)
-    np.random.seed(seed)
-    torch.manual_seed(seed)
+# ----------------------------------------------------------------- tiện ích thiết bị & hạt giống
+def dat_hat_giong(hat_giong: int):
+    """Cố định hạt giống ngẫu nhiên cho Python, NumPy và PyTorch (CPU + CUDA)."""
+    random.seed(hat_giong)
+    np.random.seed(hat_giong)
+    torch.manual_seed(hat_giong)
     if torch.cuda.is_available():
-        torch.cuda.manual_seed_all(seed)
+        torch.cuda.manual_seed_all(hat_giong)
 
 
-def pick_device(name: str = "auto") -> torch.device:
-    if name != "auto":
-        return torch.device(name)
+def chon_thiet_bi(ten_thiet_bi: str = "auto") -> torch.device:
+    """Tự động chọn thiết bị tính toán tốt nhất hiện có (CUDA -> Apple MPS -> CPU)."""
+    if ten_thiet_bi != "auto":
+        return torch.device(ten_thiet_bi)
     if torch.cuda.is_available():
         return torch.device("cuda")
     if getattr(torch.backends, "mps", None) is not None and torch.backends.mps.is_available():
@@ -43,294 +45,443 @@ def pick_device(name: str = "auto") -> torch.device:
     return torch.device("cpu")
 
 
-def amp_context(enabled: bool):
-    return torch.autocast(device_type="cuda", dtype=torch.float16) if enabled else contextlib.nullcontext()
+def ngu_canh_amp(bat_amp: bool):
+    """Ngữ cảnh tự động ép kiểu float16 (AMP) trên GPU CUDA để tăng tốc huấn luyện."""
+    return torch.autocast(device_type="cuda", dtype=torch.float16) if bat_amp else contextlib.nullcontext()
 
 
-def make_scaler(enabled: bool):
+def tao_bo_co_dan_grad(bat_amp: bool):
+    """Tạo GradScaler cho Mixed Precision (AMP) để chống tràn số dưới (underflow) của gradient float16."""
     try:
-        return torch.amp.GradScaler("cuda", enabled=enabled)
+        return torch.amp.GradScaler("cuda", enabled=bat_amp)
     except (AttributeError, TypeError):
-        return torch.cuda.amp.GradScaler(enabled=enabled)
+        return torch.cuda.amp.GradScaler(enabled=bat_amp)
 
 
-def load_ckpt(path, device):
+def tai_checkpoint(duong_dan, thiet_bi):
+    """Đọc file checkpoint (.pt) lên thiết bị đích."""
     try:
-        return torch.load(path, map_location=device, weights_only=False)
-    except TypeError:  # torch cũ không có weights_only
-        return torch.load(path, map_location=device)
+        return torch.load(duong_dan, map_location=thiet_bi, weights_only=False)
+    except TypeError:  # Các bản PyTorch cũ chưa có tham số weights_only
+        return torch.load(duong_dan, map_location=thiet_bi)
 
 
-def make_loaders(data, cfg, device):
-    t = cfg["train"]
-    bs, nw = int(t["batch_size"]), int(t["num_workers"])
-    g = torch.Generator()
-    g.manual_seed(int(cfg["seed"]))
-    common = dict(num_workers=nw, pin_memory=(device.type == "cuda"), persistent_workers=(nw > 0))
-    loaders = {}
-    if "train" in data["datasets"]:
-        ds = data["datasets"]["train"]
-        loaders["train"] = DataLoader(ds, batch_size=bs, shuffle=True, drop_last=len(ds) > bs,
-                                      generator=g, **common)
-    for sp in ("val", "test"):
-        if sp in data["datasets"]:
-            loaders[sp] = DataLoader(data["datasets"][sp], batch_size=bs * 2, shuffle=False, **common)
-    return loaders
+def tao_dataloader(bo_du_lieu, cau_hinh, thiet_bi):
+    """Khởi tạo các DataLoader cho tập train (xáo trộn) và val/test (giữ nguyên thứ tự)."""
+    cfg_train = cau_hinh["train"]
+    kich_thuoc_lo = int(cfg_train["batch_size"])
+    so_tien_trinh = int(cfg_train["num_workers"])
+    bo_sinh_ngau_nhien = torch.Generator()
+    bo_sinh_ngau_nhien.manual_seed(int(cau_hinh["seed"]))
+    tham_so_chung = dict(
+        num_workers=so_tien_trinh,
+        pin_memory=(thiet_bi.type == "cuda"),
+        persistent_workers=(so_tien_trinh > 0),
+    )
+    cac_loader = {}
+    if "train" in bo_du_lieu["datasets"]:
+        tap_train = bo_du_lieu["datasets"]["train"]
+        cac_loader["train"] = DataLoader(
+            tap_train, batch_size=kich_thuoc_lo, shuffle=True,
+            drop_last=len(tap_train) > kich_thuoc_lo, generator=bo_sinh_ngau_nhien, **tham_so_chung
+        )
+    for tap_chia in ("val", "test"):
+        if tap_chia in bo_du_lieu["datasets"]:
+            cac_loader[tap_chia] = DataLoader(
+                bo_du_lieu["datasets"][tap_chia], batch_size=kich_thuoc_lo * 2, shuffle=False, **tham_so_chung
+            )
+    return cac_loader
 
 
-def make_optimizer(model, t):
-    params = [p for p in model.parameters() if p.requires_grad]
-    decay = [p for p in params if p.ndim > 1]       # trọng số conv/linear: có weight decay
-    no_decay = [p for p in params if p.ndim <= 1]   # bias và BatchNorm: không decay
-    groups = [{"params": decay, "weight_decay": float(t["weight_decay"])},
-              {"params": no_decay, "weight_decay": 0.0}]
-    lr = float(t["lr"])
-    if t["optimizer"] == "adamw":
-        return torch.optim.AdamW(groups, lr=lr)
-    if t["optimizer"] == "adam":
-        return torch.optim.Adam(groups, lr=lr)
-    return torch.optim.SGD(groups, lr=lr, momentum=0.9, nesterov=True)
+def tao_bo_toi_uu(mo_hinh, cfg_train):
+    """Tạo bộ tối ưu (AdamW / Adam / SGD) với 2 nhóm tham số: có phạt chuẩn L2 và không phạt (bias, BatchNorm)."""
+    tham_so_can_hoc = [p for p in mo_hinh.parameters() if p.requires_grad]
+    nhom_co_decay = [p for p in tham_so_can_hoc if p.ndim > 1]        # Trọng số Conv/Linear: áp dụng weight decay
+    nhom_khong_decay = [p for p in tham_so_can_hoc if p.ndim <= 1]    # Bias và BatchNorm: không áp dụng weight decay
+    cac_nhom = [
+        {"params": nhom_co_decay, "weight_decay": float(cfg_train["weight_decay"])},
+        {"params": nhom_khong_decay, "weight_decay": 0.0},
+    ]
+    toc_do_hoc = float(cfg_train["lr"])
+    if cfg_train["optimizer"] == "adamw":
+        return torch.optim.AdamW(cac_nhom, lr=toc_do_hoc)
+    if cfg_train["optimizer"] == "adam":
+        return torch.optim.Adam(cac_nhom, lr=toc_do_hoc)
+    return torch.optim.SGD(cac_nhom, lr=toc_do_hoc, momentum=0.9, nesterov=True)
 
 
-def make_scheduler(optimizer, t, steps_per_epoch: int):
-    total = int(t["epochs"]) * steps_per_epoch
-    warm = int(round(float(t["warmup_epochs"]) * steps_per_epoch))
-    min_r = float(t["min_lr_ratio"])
+def tao_lich_toc_do_hoc(bo_toi_uu, cfg_train, so_buoc_moi_epoch: int):
+    """Tạo lịch điều chỉnh tốc độ học: khởi động tăng tuyến tính (Warmup) rồi hạ dần theo hàm Cosin."""
+    tong_so_buoc = int(cfg_train["epochs"]) * so_buoc_moi_epoch
+    so_buoc_warmup = int(round(float(cfg_train["warmup_epochs"]) * so_buoc_moi_epoch))
+    ty_le_lr_toi_thieu = float(cfg_train["min_lr_ratio"])
 
-    def factor(step):
-        if warm > 0 and step < warm:
-            return (step + 1) / warm
-        prog = min(1.0, (step - warm) / max(1, total - warm))
-        return min_r + (1.0 - min_r) * 0.5 * (1.0 + math.cos(math.pi * prog))
+    def he_so_nhan_lr(buoc_hien_tai):
+        if so_buoc_warmup > 0 and buoc_hien_tai < so_buoc_warmup:
+            return (buoc_hien_tai + 1) / so_buoc_warmup
+        tien_do = min(1.0, (buoc_hien_tai - so_buoc_warmup) / max(1, tong_so_buoc - so_buoc_warmup))
+        return ty_le_lr_toi_thieu + (1.0 - ty_le_lr_toi_thieu) * 0.5 * (1.0 + math.cos(math.pi * tien_do))
 
-    return LambdaLR(optimizer, factor)
+    return LambdaLR(bo_toi_uu, he_so_nhan_lr)
 
 
 @torch.no_grad()
-def predict(model, loader, device, use_amp=False):
-    """Trả về (xác suất softmax [N,C], nhãn thật [N]) theo đúng thứ tự dataset."""
-    model.eval()
-    probs, labels = [], []
-    for x, y, _ in loader:
-        x = x.to(device, non_blocking=True)
-        with amp_context(use_amp):
-            logits = model(x)
-        probs.append(torch.softmax(logits.float(), dim=1).cpu().numpy())
-        labels.append(y.numpy())
-    return np.concatenate(probs), np.concatenate(labels)
+def du_doan(mo_hinh, bo_nap_du_lieu, thiet_bi, dung_amp=False):
+    """Chạy suy luận trên toàn bộ `bo_nap_du_lieu`, trả về (xác suất softmax [N, K], nhãn thật [N])."""
+    mo_hinh.eval()
+    danh_sach_xac_suat, danh_sach_nhan = [], []
+    for dau_vao_x, nhan_y, _ in bo_nap_du_lieu:
+        dau_vao_x = dau_vao_x.to(thiet_bi, non_blocking=True)
+        with ngu_canh_amp(dung_amp):
+            diem_logits = mo_hinh(dau_vao_x)
+        danh_sach_xac_suat.append(torch.softmax(diem_logits.float(), dim=1).cpu().numpy())
+        danh_sach_nhan.append(nhan_y.numpy())
+    return np.concatenate(danh_sach_xac_suat), np.concatenate(danh_sach_nhan)
 
 
-# ----------------------------------------------------------------- 1 epoch
-def train_one_epoch(model, loader, criterion, optimizer, scheduler, scaler, device, cfg,
-                    tracker, logger, epoch, global_step, use_amp, grad_hist):
-    t, lg = cfg["train"], cfg["logging"]
-    clip = float(t["grad_clip"])
-    max_norm = clip if clip > 0 else float("inf")
-    log_every = max(1, int(lg["log_every_steps"]))
-    model.train()
-    loss_sum = torch.zeros((), device=device)
-    correct = torch.zeros((), device=device)
-    gn_sum = torch.zeros((), device=device)
-    gn_cnt = torch.zeros((), device=device)
-    seen = 0
-    n_batches = len(loader)
-    t0 = time.time()
-    for step, (x, y, _) in enumerate(loader):
-        x = x.to(device, non_blocking=True)
-        y = y.to(device, non_blocking=True)
-        optimizer.zero_grad(set_to_none=True)
-        with amp_context(use_amp):
-            logits = model(x)
-            loss = criterion(logits, y)
-        scaler.scale(loss).backward()
-        scaler.unscale_(optimizer)                      # gradient về thang thật trước khi đo/cắt
-        gnorm = torch.nn.utils.clip_grad_norm_(model.parameters(), max_norm)
-        tracker.sample_grads(global_step)
-        if grad_hist and step == n_batches - 1:
-            logger.log_grad_hists(model, epoch)
-        scaler.step(optimizer)
-        scaler.update()
-        scheduler.step()
+# ----------------------------------------------------------------- huấn luyện 1 epoch
+def huan_luyen_mot_epoch(mo_hinh, bo_nap_train, ham_mat_mat, bo_toi_uu, lich_lr, bo_co_dan, thiet_bi, cau_hinh,
+                         bo_theo_doi, bo_ghi_log, so_epoch, buoc_toan_cuc, dung_amp, ghi_hist_grad):
+    """Thực hiện 1 vòng lặp huấn luyện qua toàn bộ tập train."""
+    cfg_train, cfg_log = cau_hinh["train"], cau_hinh["logging"]
+    nguong_cat_grad = float(cfg_train["grad_clip"])
+    chuan_grad_toi_da = nguong_cat_grad if nguong_cat_grad > 0 else float("inf")
+    ghi_moi_so_buoc = max(1, int(cfg_log["log_every_steps"]))
 
-        bs = y.size(0)
-        seen += bs
-        loss_sum += loss.detach().float() * bs
-        correct += (logits.detach().argmax(1) == y).sum()
-        finite = torch.isfinite(gnorm)
-        gn_sum += torch.where(finite, gnorm, torch.zeros_like(gnorm))
-        gn_cnt += finite.float()
-        if global_step % log_every == 0:
-            logger.log_step({
-                "global_step": global_step, "epoch": epoch, "step": step,
-                "loss": float(loss.item()),
-                "batch_acc": float((logits.argmax(1) == y).float().mean().item()),
-                "lr": float(optimizer.param_groups[0]["lr"]),
-                "grad_norm": float(gnorm.item()),
-                "loss_scale": float(scaler.get_scale()) if scaler.is_enabled() else 1.0,
+    mo_hinh.train()
+    tong_loss = torch.zeros((), device=thiet_bi)
+    so_mau_dung = torch.zeros((), device=thiet_bi)
+    tong_chuan_grad = torch.zeros((), device=thiet_bi)
+    so_lan_grad_hop_le = torch.zeros((), device=thiet_bi)
+    tong_so_mau = 0
+    tong_so_lo = len(bo_nap_train)
+    thoi_diem_bat_dau = time.time()
+
+    for buoc_trong_epoch, (dau_vao_x, nhan_y, _) in enumerate(bo_nap_train):
+        dau_vao_x = dau_vao_x.to(thiet_bi, non_blocking=True)
+        nhan_y = nhan_y.to(thiet_bi, non_blocking=True)
+        bo_toi_uu.zero_grad(set_to_none=True)
+        with ngu_canh_amp(dung_amp):
+            diem_logits = mo_hinh(dau_vao_x)
+            gia_tri_loss = ham_mat_mat(diem_logits, nhan_y)
+
+        bo_co_dan.scale(gia_tri_loss).backward()
+        bo_co_dan.unscale_(bo_toi_uu)  # Đưa gradient về thang thực trước khi đo và cắt ngưỡng
+        chuan_grad = torch.nn.utils.clip_grad_norm_(mo_hinh.parameters(), chuan_grad_toi_da)
+        bo_theo_doi.lay_mau_gradient(buoc_toan_cuc)
+        if ghi_hist_grad and buoc_trong_epoch == tong_so_lo - 1:
+            bo_ghi_log.ghi_histogram_gradient(mo_hinh, so_epoch)
+
+        bo_co_dan.step(bo_toi_uu)
+        bo_co_dan.update()
+        lich_lr.step()
+
+        co_lo = nhan_y.size(0)
+        tong_so_mau += co_lo
+        tong_loss += gia_tri_loss.detach().float() * co_lo
+        so_mau_dung += (diem_logits.detach().argmax(1) == nhan_y).sum()
+        hop_le = torch.isfinite(chuan_grad)
+        tong_chuan_grad += torch.where(hop_le, chuan_grad, torch.zeros_like(chuan_grad))
+        so_lan_grad_hop_le += hop_le.float()
+
+        if buoc_toan_cuc % ghi_moi_so_buoc == 0:
+            bo_ghi_log.ghi_buoc({
+                "global_step": buoc_toan_cuc,
+                "epoch": so_epoch,
+                "step": buoc_trong_epoch,
+                "loss": float(gia_tri_loss.item()),
+                "batch_acc": float((diem_logits.argmax(1) == nhan_y).float().mean().item()),
+                "lr": float(bo_toi_uu.param_groups[0]["lr"]),
+                "grad_norm": float(chuan_grad.item()),
+                "loss_scale": float(bo_co_dan.get_scale()) if bo_co_dan.is_enabled() else 1.0,
             })
-        global_step += 1
-    secs = time.time() - t0
-    out = {
-        "train_loss": float(loss_sum.item() / max(1, seen)),
-        "train_acc": float(correct.item() / max(1, seen)),
-        "grad_norm_mean": float(gn_sum.item() / max(1.0, gn_cnt.item())),
-        "samples_per_sec": seen / max(secs, 1e-9),
+        buoc_toan_cuc += 1
+
+    thoi_gian_chay = time.time() - thoi_diem_bat_dau
+    ket_qua_epoch = {
+        "train_loss": float(tong_loss.item() / max(1, tong_so_mau)),
+        "train_acc": float(so_mau_dung.item() / max(1, tong_so_mau)),
+        "grad_norm_mean": float(tong_chuan_grad.item() / max(1.0, so_lan_grad_hop_le.item())),
+        "samples_per_sec": tong_so_mau / max(thoi_gian_chay, 1e-9),
     }
-    return out, global_step
+    return ket_qua_epoch, buoc_toan_cuc
 
 
-# ----------------------------------------------------------------- báo cáo cuối
-def final_report(model, loaders, data, cfg, names, out_dir, device, use_amp, splits=("val", "test"), logger=None):
-    """Đánh giá checkpoint tốt nhất; lưu xác suất, ma trận nhầm lẫn, chỉ số từng lớp (và theo nguồn)."""
-    out_dir = Path(out_dir)
-    out_dir.mkdir(parents=True, exist_ok=True)
-    n = len(names)
-    say = logger.info if logger else print
-    res = {}
-    for sp in splits:
-        if sp not in loaders:
+# ----------------------------------------------------------------- báo cáo đánh giá cuối
+def bao_cao_cuoi(mo_hinh, cac_loader, bo_du_lieu, cau_hinh, danh_sach_ten_lop, thu_muc_xuat, thiet_bi,
+                 dung_amp, splits=("val", "test"), logger=None):
+    """Đánh giá checkpoint tốt nhất trên tập val/test; lưu xác suất, ma trận nhầm lẫn và chỉ số từng lớp."""
+    thu_muc_xuat = Path(thu_muc_xuat)
+    thu_muc_xuat.mkdir(parents=True, exist_ok=True)
+    so_lop = len(danh_sach_ten_lop)
+    ham_in = logger.thong_bao if logger else print
+    ket_qua_cac_tap = {}
+
+    for tap_chia in splits:
+        if tap_chia not in cac_loader:
             continue
-        P, Y = predict(model, loaders[sp], device, use_amp)
-        s = summarize(Y, P, n)
-        np.save(out_dir / f"probs_{sp}.npy", P.astype(np.float32))
-        np.save(out_dir / f"labels_{sp}.npy", Y.astype(np.int64))
-        meta = data["meta"].get(sp)
-        item = {"n": int(len(Y)), "acc": s["acc"], "macro_f1": s["macro_f1"], "bal_acc": s["bal_acc"],
-                "loss": s["loss"],
-                "per_class": [{"class": names[i], "precision": float(s["precision"][i]),
-                               "recall": float(s["recall"][i]), "f1": float(s["f1"][i]),
-                               "support": int(s["support"][i])} for i in range(n)]}
-        if meta is not None and "source" in meta.columns:
-            src = meta["source"].astype(str).to_numpy()
-            np.save(out_dir / f"sources_{sp}.npy", src)
-            item["by_source"] = by_group(Y, P, src, n)
-        pd.DataFrame(s["cm"], index=names, columns=names).to_csv(out_dir / f"confusion_{sp}.csv")
-        plot_confusion(s["cm"], names, out_dir / f"confusion_{sp}.png",
-                       title=f"{cfg['branch']} - {sp} (acc={s['acc']:.3f}, macro-F1={s['macro_f1']:.3f})")
-        res[sp] = item
-        say(f"[{sp}] acc={s['acc']:.4f} macro-F1={s['macro_f1']:.4f} bal-acc={s['bal_acc']:.4f} loss={s['loss']:.4f}")
-        for pc in item["per_class"]:
-            say(f"    {pc['class']:<9} P={pc['precision']:.3f} R={pc['recall']:.3f} F1={pc['f1']:.3f} n={pc['support']}")
-        for g, v in item.get("by_source", {}).items():
-            say(f"    nguồn {g:<8} n={v['n']:<5} acc={v['acc']:.3f} macro-F1={v['macro_f1']:.3f}")
-    return res
+        xac_suat, nhan_that = du_doan(mo_hinh, cac_loader[tap_chia], thiet_bi, dung_amp)
+        thong_ke = tom_tat_ket_qua(nhan_that, xac_suat, so_lop)
+        np.save(thu_muc_xuat / f"probs_{tap_chia}.npy", xac_suat.astype(np.float32))
+        np.save(thu_muc_xuat / f"labels_{tap_chia}.npy", nhan_that.astype(np.int64))
+        bang_meta = bo_du_lieu["meta"].get(tap_chia)
+        muc_ket_qua = {
+            "n": int(len(nhan_that)),
+            "acc": thong_ke["acc"],
+            "macro_f1": thong_ke["macro_f1"],
+            "bal_acc": thong_ke["bal_acc"],
+            "loss": thong_ke["loss"],
+            "per_class": [
+                {
+                    "class": danh_sach_ten_lop[i],
+                    "precision": float(thong_ke["precision"][i]),
+                    "recall": float(thong_ke["recall"][i]),
+                    "f1": float(thong_ke["f1"][i]),
+                    "support": int(thong_ke["support"][i]),
+                }
+                for i in range(so_lop)
+            ],
+        }
+        if bang_meta is not None and "source" in bang_meta.columns:
+            nguon_thu = bang_meta["source"].astype(str).to_numpy()
+            np.save(thu_muc_xuat / f"sources_{tap_chia}.npy", nguon_thu)
+            muc_ket_qua["by_source"] = thong_ke_theo_nhom(nhan_that, xac_suat, nguon_thu, so_lop)
+
+        pd.DataFrame(thong_ke["cm"], index=danh_sach_ten_lop, columns=danh_sach_ten_lop).to_csv(
+            thu_muc_xuat / f"confusion_{tap_chia}.csv"
+        )
+        ve_ma_tran_nham_lan(
+            thong_ke["cm"], danh_sach_ten_lop, thu_muc_xuat / f"confusion_{tap_chia}.png",
+            tieu_de=f"{cau_hinh['branch']} - {tap_chia} (acc={thong_ke['acc']:.3f}, macro-F1={thong_ke['macro_f1']:.3f})"
+        )
+        ket_qua_cac_tap[tap_chia] = muc_ket_qua
+        ham_in(
+            f"[{tap_chia}] acc={thong_ke['acc']:.4f} macro-F1={thong_ke['macro_f1']:.4f} "
+            f"bal-acc={thong_ke['bal_acc']:.4f} loss={thong_ke['loss']:.4f}"
+        )
+        for chi_tiet_lop in muc_ket_qua["per_class"]:
+            ham_in(
+                f"    {chi_tiet_lop['class']:<9} P={chi_tiet_lop['precision']:.3f} "
+                f"R={chi_tiet_lop['recall']:.3f} F1={chi_tiet_lop['f1']:.3f} n={chi_tiet_lop['support']}"
+            )
+        for ten_nguon, gt_nguon in muc_ket_qua.get("by_source", {}).items():
+            ham_in(
+                f"    nguồn {ten_nguon:<8} n={gt_nguon['n']:<5} "
+                f"acc={gt_nguon['acc']:.3f} macro-F1={gt_nguon['macro_f1']:.3f}"
+            )
+    return ket_qua_cac_tap
 
 
-# ----------------------------------------------------------------- fit
-def fit(cfg: dict, run_dir, resume: bool = False, init_ckpt: str | None = None) -> dict:
-    run_dir = Path(run_dir)
-    logger = RunLogger(run_dir, cfg, use_tensorboard=bool(cfg["logging"]["tensorboard"]))
+# ----------------------------------------------------------------- hàm huấn luyện chính (fit)
+def huan_luyen(cau_hinh: dict, thu_muc_run, resume: bool = False, init_ckpt: str | None = None) -> dict:
+    """Khởi tạo bộ ghi nhật ký và chạy toàn bộ quá trình huấn luyện + đánh giá cuối."""
+    thu_muc_run = Path(thu_muc_run)
+    bo_ghi_log = BoGhiNhatKyRun(thu_muc_run, cau_hinh, use_tensorboard=bool(cau_hinh["logging"]["tensorboard"]))
     try:
-        return _fit(cfg, run_dir, logger, resume, init_ckpt=init_ckpt)
+        return _chay_huan_luyen(cau_hinh, thu_muc_run, bo_ghi_log, resume, init_ckpt=init_ckpt)
     finally:
-        logger.close()
+        bo_ghi_log.dong()
 
 
-def _fit(cfg, run_dir, logger, resume, init_ckpt=None):
-    t, lg = cfg["train"], cfg["logging"]
-    n = int(cfg["num_classes"])
-    names = class_names(n)
-    set_seed(int(cfg["seed"]))
-    device = pick_device(cfg["device"])
-    use_amp = bool(t["amp"]) and device.type == "cuda"
-    logger.info(f"Thiết bị: {device} | AMP: {use_amp} | nhánh: {cfg['branch']} | số lớp: {n}")
-    logger.info("Cấu hình:\n" + yaml.safe_dump(cfg, sort_keys=False, allow_unicode=True))
+def _chay_huan_luyen(cau_hinh, thu_muc_run, bo_ghi_log, resume, init_ckpt=None):
+    cfg_train, cfg_log = cau_hinh["train"], cau_hinh["logging"]
+    so_lop = int(cau_hinh["num_classes"])
+    danh_sach_ten_lop = lay_ten_lop(so_lop)
+    dat_hat_giong(int(cau_hinh["seed"]))
+    thiet_bi = chon_thiet_bi(cau_hinh["device"])
+    dung_amp = bool(cfg_train["amp"]) and thiet_bi.type == "cuda"
+    bo_ghi_log.thong_bao(f"Thiết bị: {thiet_bi} | AMP: {dung_amp} | nhánh: {cau_hinh['branch']} | số lớp: {so_lop}")
+    bo_ghi_log.thong_bao("Cấu hình:\n" + yaml.safe_dump(cau_hinh, sort_keys=False, allow_unicode=True))
 
-    data = build_datasets(cfg, log=logger.info)
-    logger.write_json("data_summary.json", {"num_classes": n, "class_names": names, "counts": data["counts"],
-                                            "mean": data["mean"], "std": data["std"]})
-    loaders = make_loaders(data, cfg, device)
+    bo_du_lieu = dung_bo_du_lieu(cau_hinh, log=bo_ghi_log.thong_bao)
+    bo_ghi_log.ghi_json(
+        "data_summary.json",
+        {
+            "num_classes": so_lop,
+            "class_names": danh_sach_ten_lop,
+            "counts": bo_du_lieu["counts"],
+            "mean": bo_du_lieu["mean"],
+            "std": bo_du_lieu["std"],
+        },
+    )
+    cac_loader = tao_dataloader(bo_du_lieu, cau_hinh, thiet_bi)
 
-    model = build_model(cfg).to(device)
-    total_params = sum(p.numel() for p in model.parameters())
-    trainable = sum(p.numel() for p in model.parameters() if p.requires_grad)
-    (run_dir / "model.txt").write_text(f"{model}\n\nTổng tham số: {total_params:,} | huấn luyện được: {trainable:,}\n",
-                                       encoding="utf-8")
-    logger.info(f"Mô hình: {total_params:,} tham số ({trainable:,} huấn luyện được)")
-    if cfg["branch"] == "face" and cfg["model"]["pretrained"] and not getattr(model, "pretrained_loaded", False):
-        logger.info("CẢNH BÁO: không tải được trọng số ImageNet -> train từ khởi tạo ngẫu nhiên.")
+    mo_hinh = dung_mo_hinh(cau_hinh).to(thiet_bi)
+    tong_tham_so = sum(p.numel() for p in mo_hinh.parameters())
+    tham_so_hoc_duoc = sum(p.numel() for p in mo_hinh.parameters() if p.requires_grad)
+    (thu_muc_run / "model.txt").write_text(
+        f"{mo_hinh}\n\nTổng tham số: {tong_tham_so:,} | huấn luyện được: {tham_so_hoc_duoc:,}\n",
+        encoding="utf-8",
+    )
+    bo_ghi_log.thong_bao(f"Mô hình: {tong_tham_so:,} tham số ({tham_so_hoc_duoc:,} huấn luyện được)")
+    if cau_hinh["branch"] == "face" and cau_hinh["model"]["pretrained"] and not getattr(mo_hinh, "pretrained_loaded", False):
+        bo_ghi_log.thong_bao("CẢNH BÁO: không tải được trọng số ImageNet -> train từ khởi tạo ngẫu nhiên.")
 
-    weights = du.class_weights(data["counts"]["train"], t["class_weight"])
-    logger.info("Trọng số lớp (" + t["class_weight"] + "): "
-                + ", ".join(f"{nm}={w:.2f}" for nm, w in zip(names, weights)))
-    criterion = nn.CrossEntropyLoss(weight=torch.tensor(weights, device=device),
-                                    label_smoothing=float(t["label_smoothing"]))
-    optimizer = make_optimizer(model, t)
-    scheduler = make_scheduler(optimizer, t, len(loaders["train"]))
-    scaler = make_scaler(use_amp)
+    trong_so_lop = du.tinh_trong_so_lop(bo_du_lieu["counts"]["train"], cfg_train["class_weight"])
+    bo_ghi_log.thong_bao(
+        "Trọng số lớp (" + cfg_train["class_weight"] + "): "
+        + ", ".join(f"{ten}={ts:.2f}" for ten, ts in zip(danh_sach_ten_lop, trong_so_lop))
+    )
+    ham_mat_mat = nn.CrossEntropyLoss(
+        weight=torch.tensor(trong_so_lop, device=thiet_bi),
+        label_smoothing=float(cfg_train["label_smoothing"]),
+    )
+    bo_toi_uu = tao_bo_toi_uu(mo_hinh, cfg_train)
+    lich_lr = tao_lich_toc_do_hoc(bo_toi_uu, cfg_train, len(cac_loader["train"]))
+    bo_co_dan = tao_bo_co_dan_grad(dung_amp)
 
-    start_epoch, best, bad, global_step = 1, None, 0, 0
-    last_path = run_dir / "last.pt"
-    if resume and last_path.exists():
-        ck = load_ckpt(last_path, device)
-        model.load_state_dict(ck["model"])
-        optimizer.load_state_dict(ck["optimizer"])
-        scheduler.load_state_dict(ck["scheduler"])
-        scaler.load_state_dict(ck["scaler"])
-        start_epoch, best, bad, global_step = ck["epoch"] + 1, ck["best"], ck["bad"], ck["global_step"]
-        logger.info(f"Tiếp tục từ epoch {start_epoch} (đã có best = {best})")
+    epoch_bat_dau, ky_luc_tot_nhat, so_epoch_khong_tang, buoc_toan_cuc = 1, None, 0, 0
+    duong_dan_last = thu_muc_run / "last.pt"
+    if resume and duong_dan_last.exists():
+        checkpoint = tai_checkpoint(duong_dan_last, thiet_bi)
+        mo_hinh.load_state_dict(checkpoint["model"])
+        bo_toi_uu.load_state_dict(checkpoint["optimizer"])
+        lich_lr.load_state_dict(checkpoint["scheduler"])
+        bo_co_dan.load_state_dict(checkpoint["scaler"])
+        epoch_bat_dau = checkpoint["epoch"] + 1
+        ky_luc_tot_nhat = checkpoint["best"]
+        so_epoch_khong_tang = checkpoint["bad"]
+        buoc_toan_cuc = checkpoint["global_step"]
+        bo_ghi_log.thong_bao(f"Tiếp tục từ epoch {epoch_bat_dau} (đã có best = {ky_luc_tot_nhat})")
     elif init_ckpt:
-        ck = load_ckpt(init_ckpt, device)
-        src_state = ck["model"] if isinstance(ck, dict) and "model" in ck else ck
-        cur_state = model.state_dict()
-        matched = {k: v for k, v in src_state.items() if k in cur_state and v.shape == cur_state[k].shape}
-        skipped = [k for k in cur_state if k not in matched]
-        cur_state.update(matched)
-        model.load_state_dict(cur_state)
-        logger.info(f"Fine-tune từ {init_ckpt}: nạp {len(matched)}/{len(cur_state)} tensor khớp kích thước"
-                    + (f" (khởi tạo mới: {skipped})" if skipped else ""))
-    tracker = ParamTracker(model, lg["param_every_steps"])
+        checkpoint = tai_checkpoint(init_ckpt, thiet_bi)
+        trang_thai_nguon = checkpoint["model"] if isinstance(checkpoint, dict) and "model" in checkpoint else checkpoint
+        trang_thai_hien_tai = mo_hinh.state_dict()
+        tensor_khop = {
+            k: v for k, v in trang_thai_nguon.items()
+            if k in trang_thai_hien_tai and v.shape == trang_thai_hien_tai[k].shape
+        }
+        tensor_bo_qua = [k for k in trang_thai_hien_tai if k not in tensor_khop]
+        trang_thai_hien_tai.update(tensor_khop)
+        mo_hinh.load_state_dict(trang_thai_hien_tai)
+        bo_ghi_log.thong_bao(
+            f"Fine-tune từ {init_ckpt}: nạp {len(tensor_khop)}/{len(trang_thai_hien_tai)} tensor khớp kích thước"
+            + (f" (khởi tạo mới: {tensor_bo_qua})" if tensor_bo_qua else "")
+        )
 
-    metric = t["early_stop_metric"]
-    mode_min = metric.endswith("loss")
-    hist_every = int(lg["hist_every_epochs"])
-    epochs = int(t["epochs"])
-    patience = int(t["early_stop_patience"])
+    bo_theo_doi = BoTheoDoiThamSo(mo_hinh, cfg_log["param_every_steps"])
 
-    for epoch in range(start_epoch, epochs + 1):
-        t0 = time.time()
-        grad_hist = hist_every > 0 and (epoch % hist_every == 0 or epoch == 1)
-        tr, global_step = train_one_epoch(model, loaders["train"], criterion, optimizer, scheduler, scaler,
-                                          device, cfg, tracker, logger, epoch, global_step, use_amp, grad_hist)
-        P, Y = predict(model, loaders["val"], device, use_amp)
-        s = summarize(Y, P, n)
-        val = {"val_loss": s["loss"], "val_acc": s["acc"], "val_macro_f1": s["macro_f1"], "val_bal_acc": s["bal_acc"]}
-        row = {"epoch": epoch, "lr": float(optimizer.param_groups[0]["lr"]), **tr, **val,
-               "epoch_sec": time.time() - t0}
-        logger.log_epoch(row)
-        logger.log_per_class(epoch, names, s["precision"], s["recall"], s["f1"], s["support"])
-        logger.log_params(tracker.epoch_rows(epoch))
-        if grad_hist:
-            logger.log_weight_hists(model, epoch)
+    thuoc_do_dung = cfg_train["early_stop_metric"]
+    che_do_cuc_tieu = thuoc_do_dung.endswith("loss")
+    chu_ky_hist = int(cfg_log["hist_every_epochs"])
+    tong_so_epoch = int(cfg_train["epochs"])
+    kien_nhan_toi_da = int(cfg_train["early_stop_patience"])
 
-        score = val[metric]
-        improved = best is None or (score < best["score"] if mode_min else score > best["score"])
-        if improved:
-            best = {"score": float(score), "epoch": epoch, "val": val}
-            bad = 0
-            torch.save({"model": model.state_dict(), "cfg": cfg, "epoch": epoch, "val": val,
-                        "mean": data["mean"], "std": data["std"], "class_names": names, "num_classes": n},
-                       run_dir / "best.pt")
+    for so_epoch in range(epoch_bat_dau, tong_so_epoch + 1):
+        thoi_diem_dau_epoch = time.time()
+        ghi_hist_grad = chu_ky_hist > 0 and (so_epoch % chu_ky_hist == 0 or so_epoch == 1)
+        thong_ke_train, buoc_toan_cuc = huan_luyen_mot_epoch(
+            mo_hinh, cac_loader["train"], ham_mat_mat, bo_toi_uu, lich_lr, bo_co_dan,
+            thiet_bi, cau_hinh, bo_theo_doi, bo_ghi_log, so_epoch, buoc_toan_cuc, dung_amp, ghi_hist_grad
+        )
+        xac_suat_val, nhan_val = du_doan(mo_hinh, cac_loader["val"], thiet_bi, dung_amp)
+        tom_tat_val = tom_tat_ket_qua(nhan_val, xac_suat_val, so_lop)
+        chi_so_val = {
+            "val_loss": tom_tat_val["loss"],
+            "val_acc": tom_tat_val["acc"],
+            "val_macro_f1": tom_tat_val["macro_f1"],
+            "val_bal_acc": tom_tat_val["bal_acc"],
+        }
+        dong_epoch = {
+            "epoch": so_epoch,
+            "lr": float(bo_toi_uu.param_groups[0]["lr"]),
+            **thong_ke_train,
+            **chi_so_val,
+            "epoch_sec": time.time() - thoi_diem_dau_epoch,
+        }
+        bo_ghi_log.ghi_epoch(dong_epoch)
+        bo_ghi_log.ghi_tung_lop(
+            so_epoch, danh_sach_ten_lop,
+            tom_tat_val["precision"], tom_tat_val["recall"], tom_tat_val["f1"], tom_tat_val["support"]
+        )
+        bo_ghi_log.ghi_tham_so(bo_theo_doi.dong_thong_ke_epoch(so_epoch))
+        if ghi_hist_grad:
+            bo_ghi_log.ghi_histogram_trong_so(mo_hinh, so_epoch)
+
+        diem_hien_tai = chi_so_val[thuoc_do_dung]
+        co_cai_thien = (
+            ky_luc_tot_nhat is None
+            or (diem_hien_tai < ky_luc_tot_nhat["score"] if che_do_cuc_tieu else diem_hien_tai > ky_luc_tot_nhat["score"])
+        )
+        if co_cai_thien:
+            ky_luc_tot_nhat = {"score": float(diem_hien_tai), "epoch": so_epoch, "val": chi_so_val}
+            so_epoch_khong_tang = 0
+            torch.save(
+                {
+                    "model": mo_hinh.state_dict(),
+                    "cfg": cau_hinh,
+                    "epoch": so_epoch,
+                    "val": chi_so_val,
+                    "mean": bo_du_lieu["mean"],
+                    "std": bo_du_lieu["std"],
+                    "class_names": danh_sach_ten_lop,
+                    "num_classes": so_lop,
+                },
+                thu_muc_run / "best.pt",
+            )
         else:
-            bad += 1
-        torch.save({"model": model.state_dict(), "optimizer": optimizer.state_dict(),
-                    "scheduler": scheduler.state_dict(), "scaler": scaler.state_dict(),
-                    "epoch": epoch, "best": best, "bad": bad, "global_step": global_step, "cfg": cfg},
-                   last_path)
-        logger.info(f"Epoch {epoch:03d}/{epochs} | lr {row['lr']:.2e} | train loss {tr['train_loss']:.4f} "
-                    f"acc {tr['train_acc']:.4f} | val loss {val['val_loss']:.4f} acc {val['val_acc']:.4f} "
-                    f"macroF1 {val['val_macro_f1']:.4f} | |grad| {tr['grad_norm_mean']:.3f} | "
-                    f"{row['epoch_sec']:.1f}s{'  *tốt nhất*' if improved else ''}")
-        if bad >= patience:
-            logger.info(f"Dừng sớm: {patience} epoch liên tiếp không cải thiện {metric}.")
+            so_epoch_khong_tang += 1
+
+        torch.save(
+            {
+                "model": mo_hinh.state_dict(),
+                "optimizer": bo_toi_uu.state_dict(),
+                "scheduler": lich_lr.state_dict(),
+                "scaler": bo_co_dan.state_dict(),
+                "epoch": so_epoch,
+                "best": ky_luc_tot_nhat,
+                "bad": so_epoch_khong_tang,
+                "global_step": buoc_toan_cuc,
+                "cfg": cau_hinh,
+            },
+            duong_dan_last,
+        )
+        bo_ghi_log.thong_bao(
+            f"Epoch {so_epoch:03d}/{tong_so_epoch} | lr {dong_epoch['lr']:.2e} | "
+            f"train loss {thong_ke_train['train_loss']:.4f} acc {thong_ke_train['train_acc']:.4f} | "
+            f"val loss {chi_so_val['val_loss']:.4f} acc {chi_so_val['val_acc']:.4f} "
+            f"macroF1 {chi_so_val['val_macro_f1']:.4f} | |grad| {thong_ke_train['grad_norm_mean']:.3f} | "
+            f"{dong_epoch['epoch_sec']:.1f}s{'  *tốt nhất*' if co_cai_thien else ''}"
+        )
+        if so_epoch_khong_tang >= kien_nhan_toi_da:
+            bo_ghi_log.thong_bao(f"Dừng sớm: {kien_nhan_toi_da} epoch liên tiếp không cải thiện {thuoc_do_dung}.")
             break
 
-    logger.info(f"Tải checkpoint tốt nhất (epoch {best['epoch']}, {metric}={best['score']:.4f}) để đánh giá cuối.")
-    ck = load_ckpt(run_dir / "best.pt", device)
-    model.load_state_dict(ck["model"])
-    results = final_report(model, loaders, data, cfg, names, run_dir, device, use_amp, logger=logger)
-    out = {"run_dir": str(run_dir), "branch": cfg["branch"], "num_classes": n, "class_names": names,
-           "best_epoch": best["epoch"], "best_val": best["val"], "splits": results}
-    logger.write_json("results.json", out)
-    logger.info(f"Xong. Kết quả: {run_dir / 'results.json'}")
-    return out
+    bo_ghi_log.thong_bao(
+        f"Tải checkpoint tốt nhất (epoch {ky_luc_tot_nhat['epoch']}, "
+        f"{thuoc_do_dung}={ky_luc_tot_nhat['score']:.4f}) để đánh giá cuối."
+    )
+    checkpoint_tot_nhat = tai_checkpoint(thu_muc_run / "best.pt", thiet_bi)
+    mo_hinh.load_state_dict(checkpoint_tot_nhat["model"])
+    ket_qua_danh_gia = bao_cao_cuoi(
+        mo_hinh, cac_loader, bo_du_lieu, cau_hinh, danh_sach_ten_lop,
+        thu_muc_run, thiet_bi, dung_amp, logger=bo_ghi_log
+    )
+    ket_qua_tong = {
+        "run_dir": str(thu_muc_run),
+        "branch": cau_hinh["branch"],
+        "num_classes": so_lop,
+        "class_names": danh_sach_ten_lop,
+        "best_epoch": ky_luc_tot_nhat["epoch"],
+        "best_val": ky_luc_tot_nhat["val"],
+        "splits": ket_qua_danh_gia,
+    }
+    bo_ghi_log.ghi_json("results.json", ket_qua_tong)
+    bo_ghi_log.thong_bao(f"Xong. Kết quả: {thu_muc_run / 'results.json'}")
+    return ket_qua_tong
+
+
+# Bí danh tiếng Anh giữ tương thích ngược
+set_seed = dat_hat_giong
+pick_device = chon_thiet_bi
+amp_context = ngu_canh_amp
+make_scaler = tao_bo_co_dan_grad
+load_ckpt = tai_checkpoint
+make_loaders = tao_dataloader
+make_optimizer = tao_bo_toi_uu
+make_scheduler = tao_lich_toc_do_hoc
+predict = du_doan
+train_one_epoch = huan_luyen_mot_epoch
+final_report = bao_cao_cuoi
+fit = huan_luyen
+_fit = _chay_huan_luyen

@@ -9,77 +9,84 @@ import argparse
 import csv
 from pathlib import Path
 
-# DataViet 4 lớp (0:angry, 1:happy, 2:sad, 3:neutral) -> 7 lớp chuẩn (0:angry, 3:happy, 4:sad, 6:neutral)
-MAP_4_TO_7 = {0: 0, 1: 3, 2: 4, 3: 6}
+# Ánh xạ nhãn DataViet 4 lớp (0:angry, 1:happy, 2:sad, 3:neutral) -> 7 lớp chuẩn (0:angry, 3:happy, 4:sad, 6:neutral)
+ANH_XA_4_SANG_7 = {0: 0, 1: 3, 2: 4, 3: 6}
+MAP_4_TO_7 = ANH_XA_4_SANG_7
 
 
-def find_splits(root: Path) -> Path:
-    for cand in (root / "data" / "splits", root / "splits"):
-        if cand.is_dir():
-            return cand
-    raise FileNotFoundError(f"Không thấy thư mục splits trong {root}")
+def tim_thu_muc_splits(thu_muc_goc: Path) -> Path:
+    """Tìm thư mục con `data/splits` hoặc `splits` bên trong `thu_muc_goc`."""
+    for ung_vien in (thu_muc_goc / "data" / "splits", thu_muc_goc / "splits"):
+        if ung_vien.is_dir():
+            return ung_vien
+    raise FileNotFoundError(f"Không thấy thư mục splits trong {thu_muc_goc}")
 
 
-def resolve_mel_abs(root: Path, rel: str) -> str:
-    rel = rel.replace("\\", "/")
-    for cand in (root / rel, root / "data" / rel):
-        if cand.is_file():
-            return str(cand.resolve())
-    raise FileNotFoundError(f"Không tìm thấy {rel} dưới {root}")
+def lay_duong_dan_mel_tuyet_doi(thu_muc_goc: Path, duong_dan_tuong_doi: str) -> str:
+    """Chuyển đường dẫn tương đối của file .npy thành đường dẫn tuyệt đối tồn tại trên đĩa."""
+    duong_dan_tuong_doi = duong_dan_tuong_doi.replace("\\", "/")
+    for ung_vien in (thu_muc_goc / duong_dan_tuong_doi, thu_muc_goc / "data" / duong_dan_tuong_doi):
+        if ung_vien.is_file():
+            return str(ung_vien.resolve())
+    raise FileNotFoundError(f"Không tìm thấy {duong_dan_tuong_doi} dưới {thu_muc_goc}")
 
 
-def main():
-    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--base-root", required=True, help="Thư mục data 7 lớp gốc (chứa data/splits)")
-    ap.add_argument("--datviet-root", required=True, help="Thư mục data_datviet (sau khi giải nén data_datviet.zip)")
-    ap.add_argument("--out", required=True, help="Thư mục đầu ra cho CSV gộp")
-    args = ap.parse_args()
+def gop_bo_du_lieu_7_lop():
+    bo_phan_tich = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    bo_phan_tich.add_argument("--base-root", required=True, help="Thư mục data 7 lớp gốc (chứa data/splits)")
+    bo_phan_tich.add_argument("--datviet-root", required=True, help="Thư mục data_datviet (sau khi giải nén data_datviet.zip)")
+    bo_phan_tich.add_argument("--out", required=True, help="Thư mục đầu ra cho CSV gộp")
+    tham_so = bo_phan_tich.parse_args()
 
-    base_root = Path(args.base_root)
-    dv_root = Path(args.datviet_root)
-    base_splits = find_splits(base_root)
-    dv_splits = find_splits(dv_root)
+    goc_7_lop = Path(tham_so.base_root)
+    goc_datviet = Path(tham_so.datviet_root)
+    splits_7_lop = tim_thu_muc_splits(goc_7_lop)
+    splits_datviet = tim_thu_muc_splits(goc_datviet)
 
-    out_splits = Path(args.out) / "data" / "splits"
-    out_splits.mkdir(parents=True, exist_ok=True)
+    thu_muc_splits_xuat = Path(tham_so.out) / "data" / "splits"
+    thu_muc_splits_xuat.mkdir(parents=True, exist_ok=True)
 
-    for sp in ("train", "val", "test"):
-        merged_rows = []
+    for ten_tap in ("train", "val", "test"):
+        danh_sach_dong_gop = []
         # 1. Đọc dữ liệu 7 lớp gốc
-        with open(base_splits / f"audio_{sp}_proc.csv", newline="", encoding="utf-8") as f:
-            for r in csv.DictReader(f):
-                lab = int(r["label"])
-                if lab >= 7:
+        with open(splits_7_lop / f"audio_{ten_tap}_proc.csv", newline="", encoding="utf-8") as tep_goc:
+            for dong in csv.DictReader(tep_goc):
+                nhan = int(dong["label"])
+                if nhan >= 7:
                     continue
-                merged_rows.append([
-                    resolve_mel_abs(base_root, r["mel_path"]),
-                    lab,
-                    r.get("speaker", ""),
-                    r.get("source", "base"),
+                danh_sach_dong_gop.append([
+                    lay_duong_dan_mel_tuyet_doi(goc_7_lop, dong["mel_path"]),
+                    nhan,
+                    dong.get("speaker", ""),
+                    dong.get("source", "base"),
                 ])
 
         # 2. Đọc DataViet và ánh xạ nhãn 4 -> 7
-        n_dv = 0
-        with open(dv_splits / f"audio_{sp}_proc.csv", newline="", encoding="utf-8") as f:
-            for r in csv.DictReader(f):
-                lab4 = int(r["label"])
-                if lab4 not in MAP_4_TO_7:
+        so_mau_datviet = 0
+        with open(splits_datviet / f"audio_{ten_tap}_proc.csv", newline="", encoding="utf-8") as tep_dv:
+            for dong in csv.DictReader(tep_dv):
+                nhan_4 = int(dong["label"])
+                if nhan_4 not in ANH_XA_4_SANG_7:
                     continue
-                merged_rows.append([
-                    resolve_mel_abs(dv_root, r["mel_path"]),
-                    MAP_4_TO_7[lab4],
-                    r.get("speaker", ""),
-                    r.get("source", "datviet"),
+                danh_sach_dong_gop.append([
+                    lay_duong_dan_mel_tuyet_doi(goc_datviet, dong["mel_path"]),
+                    ANH_XA_4_SANG_7[nhan_4],
+                    dong.get("speaker", ""),
+                    dong.get("source", "datviet"),
                 ])
-                n_dv += 1
+                so_mau_datviet += 1
 
-        out_csv = out_splits / f"audio_{sp}_proc.csv"
-        with open(out_csv, "w", newline="", encoding="utf-8") as f:
-            wr = csv.writer(f, lineterminator="\n")
-            wr.writerow(["mel_path", "label", "speaker", "source"])
-            wr.writerows(merged_rows)
-        print(f"[{sp}] Đã gộp {len(merged_rows)} mẫu (gồm {n_dv} mẫu DataViet) -> {out_csv}")
+        file_csv_xuat = thu_muc_splits_xuat / f"audio_{ten_tap}_proc.csv"
+        with open(file_csv_xuat, "w", newline="", encoding="utf-8") as tep_out:
+            bo_ghi = csv.writer(tep_out, lineterminator="\n")
+            bo_ghi.writerow(["mel_path", "label", "speaker", "source"])
+            bo_ghi.writerows(danh_sach_dong_gop)
+        print(f"[{ten_tap}] Đã gộp {len(danh_sach_dong_gop)} mẫu (gồm {so_mau_datviet} mẫu DataViet) -> {file_csv_xuat}")
 
+
+find_splits = tim_thu_muc_splits
+resolve_mel_abs = lay_duong_dan_mel_tuyet_doi
+main = gop_bo_du_lieu_7_lop
 
 if __name__ == "__main__":
-    main()
+    gop_bo_du_lieu_7_lop()
