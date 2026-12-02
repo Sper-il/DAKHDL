@@ -32,12 +32,12 @@
 - **Pipeline** `train full → eval metrics → render report.html → demo CLI → cập nhật docs`.
 - **How / experiment plan (sub-tasks)** — chi tiết ở `docs/plan_remaining.md`
   - [ ] **Bước 1** — Train + tìm model tối ưu: 1.1 sanity → 1.2 train baseline → 1.3 khai báo tuning space + mở rộng `src/models/` → 1.4 viết `src/training/tuner.py` + lệnh `tune` → 1.5 quét 160 trial/nhánh rồi train full lại → 1.6 lập bảng so sánh.
-  - [ ] **Bước 2** — EVAL: 2.1 `src/evaluation/metrics.py` → 2.2 `src/evaluation/__main__.py` → 2.3 ghép cặp face/audio cho fusion.
-  - [ ] **Bước 3** — VISUALIZE: 3.1 `src/evaluation/visualize.py` → 3.2 `src/evaluation/visualize_html.py`.
-  - [ ] **Bước 4** — DEMO: 4.1 input mẫu (`src/data/make_demo.py`) → 4.2 `src/demo/__main__.py`.
+  - [x] **Bước 2** — EVAL: 2.1 `src/evaluation/metrics.py` → 2.2 `src/evaluation/__main__.py` → 2.3 ghép cặp face/audio cho fusion (`src/evaluation/fusion_eval.py`).
+  - [x] **Bước 3** — VISUALIZE: 3.1 `src/evaluation/visualize.py` → 3.2 `src/evaluation/visualize_html.py`.
+  - [x] **Bước 4** — DEMO: 4.1 input mẫu (`src/data/make_demo.py`) → 4.2 `src/demo/__main__.py`.
   - [ ] File của bước chưa làm phải trống/placeholder — kiểm tra bằng `python scripts/check_pending_modules.py` (test: `tests/unit/test_pending_modules.py`).
-  - [ ] 5 file code EVAL/VISUALIZE/DEMO đã giữ sẵn rỗng (0 byte) để thành viên mở ra viết: `src/evaluation/{__main__,metrics,visualize,visualize_html}.py` + `src/demo/__main__.py`.
-- **Status** — Describe ✅ / Generate ⏳ / Review ⏳ / Run ⏳ / Test ⏳ / Refactor ⏳ / Commit ⏳
+  - [x] Mọi file `.py` trong `src/` phải được commit — test `test_all_src_python_files_are_tracked_by_git` chặn trường hợp file tồn tại local nhưng chưa `git add` (Colab clone về sẽ thiếu module).
+- **Status** — Describe ✅ / Generate ✅ / Review ✅ / Run ⏳ / Test ⏳ / Refactor ⏳ / Commit ✅
 - **Ghi chú** — Run cũ `results/runs/20261109-1704/` là model 7 lớp, không có fusion, report.html chỉ 2,7 KB → không được trích dẫn.
 - **DoD checklist** — xem `checklists/dod.md` (workspace skill)
 
@@ -65,6 +65,7 @@
 | 18 | **Hoàn thiện EVAL + VISUALIZE theo chuẩn skill** | 2026-12-01 | ✅ | — | `src/evaluation/{__main__,visualize,visualize_html}.py` viết thật (trước đây rỗng 0 byte). Eval đọc target từ `configs/eval_config.yaml`, suy `num_classes` từ checkpoint, đo latency + throughput, error analysis (top nhầm lẫn + lớp yếu nhất), ghi `metrics.json` schema skill. `report.html` offline 100% đủ 6 nhóm nội dung bắt buộc. |
 | 19 | **Baseline + tuning siêu tham số + train final** | 2026-12-02 | ✅ | — | `src/training/tuner.py` (random search, 5 HP × 5 giá trị, 20 epoch/trial, `trials.csv` ghi sau mỗi trial → resume được), `src/training/baseline.py` (baseline + final), `src/training/variant_search.py` (so sánh 5/4 variant → chọn model tốt nhất), `src/evaluation/tuning_report.py` (7 biểu đồ + `tuning_report.html` offline). Trainer thêm `label_smoothing` + `class_weight_power`. E2E test pass cả 2 nhánh (`scripts/check_tuning_e2e.py`). |
 | 20 | **2 notebook Colab tuning (mặt + tiếng)** | 2026-12-02 | ✅ | — | `notebooks/tune_{face,audio}_colab.ipynb` (31 cell): tải `data.7z` từ Drive (`gdown`, ID `1KjE-KHDtUyUiZhSKDv-ULnTWt72LVxCo`) → giải nén 7z → kiểm tra split (+ leak speaker) → baseline 40 epoch → tuning 30/20 trial × 20 epoch → báo cáo → so sánh variant → train final 40 epoch patience 10 → eval → biểu đồ → lưu Drive. Sinh từ `scripts/build_tuning_notebooks.py`. |
+| 21 | **Sửa lỗi Colab `ModuleNotFoundError`** | 2026-12-02 | ✅ | `14f7b67` | 2 nguyên nhân: (1) ô import `src.*` chạy **trước** ô clone repo → `/content/DAKHDL` chưa tồn tại; (2) `src/training/colab_perf.py` + `build_mel_cache.py` + `fusion_eval.py` tồn tại local nhưng **chưa được `git add`** → Colab clone về thiếu module. Sửa cả 2 script generator (`build_colab_notebooks.py`, `build_tuning_notebooks.py`): chuyển ô clone lên ngay sau ô 0, thêm khối tự thêm repo vào `sys.path` vào mọi ô có `from src.`. Thêm test `test_all_src_python_files_are_tracked_by_git` chặn file `.py` bị bỏ sót. pytest 46/46 pass, `check_notebooks_exec.py` TẤT CẢ OK. |
 
 ## Decisions Log
 | Ngày | Quyết định | Lựa chọn khác | Lý do |
