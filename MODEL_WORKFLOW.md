@@ -478,30 +478,86 @@ Sự bứt phá tổng thể từ **75.09% lên 82.13% (+7.05% Accuracy trên Te
 | `1.0` | `0.0` | 66.69% | 67.56% | 69.64% | 69.23% | Chỉ dùng Khuôn mặt (`Face-only`) |
 
 > [!WARNING]
-> **Lưu ý học thuật khi trình bày báo cáo đồ án:** Do dữ liệu ảnh mặt và dữ liệu giọng nói đến từ các bộ dữ liệu gốc độc lập (không trích từ cùng một đoạn video của cùng một người), bước đánh giá Fusion ghép cặp ngẫu nhiên các mẫu cùng nhãn cảm xúc. Vì vậy, sai số của hai nhánh mang tính **độc lập thống kê**, giúp lợi ích của Late Fusion trên tập Test cao hơn một chút so với kịch bản ngoài đời thực (nơi khuôn mặt và giọng nói của cùng một người khi biểu đạt mơ hồ thường có xu hướng nhầm lẫn tương quan với nhau)..
-
+> **Lưu ý học thuật khi trình bày báo cáo đồ án:** Do dữ liệu ảnh mặt và dữ liệu giọng nói đến từ các bộ dữ liệu gốc độc lập (không trích từ cùng một đoạn video của cùng một người), bước đánh giá Fusion ghép cặp ngẫu nhiên các mẫu cùng nhãn cảm xúc. Vì vậy, sai số của hai nhánh mang tính **độc lập thống kê**, giúp lợi ích của Late Fusion trên tập Test cao hơn một chút so với kịch bản ngoài đời thực (nơi khuôn mặt và giọng nói của cùng một người khi biểu đạt mơ hồ thường có xu hướng nhầm lẫn tương quan với nhau).
 
 ---
 
-## 7. Cập Nhật Thực Nghiệm Đợt 3 (`02/12/2026`) & Đóng Gói Bàn Giao Giao Diện (UI)
+## 7. Nâng Cấp Hệ Thống 10 Lớp & Giao Diện Web (`web/`) — 1 FaceCNN + 1 AudioCNN (`data/` + `runs/`)
 
-### 7.1. Kiểm tra & Mở rộng Dữ liệu Mới (`data.7z` — `face_10k` & `audio_wav_10k`)
-- **Nhánh Khuôn mặt (`face_10k`):** Gồm `100,000` ảnh `.png` cân bằng tuyệt đối **10 lớp** (`7,000 train / 1,500 val / 1,500 test` mỗi lớp), khớp 100% thứ tự nhãn `00_angry .. 09_excited`. Hỗ trợ đọc trực tiếp qua cột `image_path` (`src/data_utils.py`, `scripts/prepare_data10k.py`).
-- **Nhánh Giọng nói (`audio_wav_10k`):** Sau khi kiểm tra toàn bộ tệp `.wav` trong `train/`, phát hiện tập `train` **bị cắt cụt dữ liệu** (`label 0 angry = 0`, `label 1 disgust = 0`, `label 2 fear = 623`), trong khi `val` vẫn đủ 10 lớp. Vì vậy **không sử dụng `audio_wav_10k/train`** để tránh mô hình mất hoàn toàn khả năng nhận diện `angry` và `disgust`, mà **giữ nguyên nhánh Tiếng `AudioCNN` ổn định từ Đợt 2 (`20261117`, `Test Acc = 64.80%`)**.
+Phiên bản hiện tại gỡ bỏ toàn bộ mô hình phân loại phụ (`enet_b0_8_best_afew.onnx`), chỉ giữ đúng **1 mô hình Khuôn mặt** và **1 mô hình Giọng nói** chạy **100% On-Device (Client-Side)** cho đủ **10 cảm xúc**: `angry` (Giận dữ), `disgust` (Ghê tởm), `fear` (Sợ hãi), `happy` (Vui vẻ), `sad` (Buồn), `surprise` (Ngạc nhiên), `neutral` (Trung tính), `contempt` (Khinh bỉ), `boredom` (Chán nản), `excited` (Hào hứng).
 
-### 7.2. Kết quả Huấn luyện & Đánh giá Mới Nhất (`02/12/2026`)
+### 7.1. Cách Ly Tuyệt Đối Tập Test (Zero Test Leakage) & Tiền Xử Lý 10 Lớp
 
-| Mô hình / Cấu hình | Số lớp | Tập dữ liệu | Test Acc | Test Macro-F1 | Test Loss | Ghi chú |
-|---|---:|---|---:|---:|---:|---|
-| `face_resnet18_10c` (`20261202_032559`) | 10 | `face_10k` (70k train / 15k test) | 51.07% | 49.48% | 1.2422 | Chồng lấn mạnh ở 3 cặp: `disgust↔contempt`, `boredom↔neutral`, `excited↔happy` |
-| `face_resnet18_7c_10k` (`20261202_044024`) | 7 | `face_10k` (49k train / 10.5k test) | 70.57% | 70.86% | 0.9875 | Đạt đỉnh tại epoch 40/40 (`disgust` F1 tăng lên `77.0%`) |
-| **`face_resnet18_7c_10k_ft` (`20261202_055803`)** | **7** | `face_10k` (fine-tune +20 epoch, `lr=1e-4`) | **71.21%** | **71.40%** | **0.9753** | **Bản Face tốt nhất** (`surprise 85.8%`, `happy 83.6%`, `disgust 77.3%`, `angry 65.3%`) |
-| **Late Fusion Đợt 3 (`geometric`, $w=0.5$)** | **7** | `face_resnet18_7c_10k` + `audio_cnn_20261117` | **82.92% ± 0.47%** | **82.58% ± 0.46%** | — | Tăng **+3.63% Macro-F1** so với Fusion Đợt 2 (`78.95%`) |
+Để tránh mô hình học vẹt hoặc rò rỉ dữ liệu kiểm thử ([scripts/prepare_data10k.py](file:///d:/DAKHDL-test-demo/scripts/prepare_data10k.py)):
+1. **Nhánh Khuôn mặt (`face_10k`):**
+   - Khử trùng lặp theo mã băm MD5 giữa `train` và `val`: giữ **`66,080`** ảnh `train` và **`13,436`** ảnh `val` sạch (đã loại bỏ `1,468` ảnh `val` trùng với `train`).
+   - Tập `test` (**`15,000`** ảnh — `1,500` ảnh/lớp) được niêm phong riêng ở pha `--phase train_val` và chỉ mở khóa ở pha `--phase unlock_test` sau khi mọi quá trình huấn luyện kết thúc.
+   - Thống kê chuẩn hóa Z-score tính duy nhất trên tập `train`: $\mu_{\text{face}} = 0.461954$, $\sigma_{\text{face}} = 0.268886$.
+2. **Nhánh Giọng nói (`audio_wav_10k`):**
+   - Do `audio_wav_10k/train` gốc thiếu nhãn `0 (angry)` và `1 (disgust)`, tập `audio_wav_10k/val` (sau khi loại `2` mẫu trùng MD5 với `train`) được tách phân tầng theo nhóm MD5: **30% niêm phong thành `test` (`1,397` file, tuyệt đối không đọc khi train)**, **20% làm `val` (`933` file)** và **50% bổ sung vào `train` (`51,855` file)** đủ cả 10 lớp.
+   - Trích xuất **Slaney Mel-Spectrogram `128×128`** (`sr=16000`, `n_fft=2048`, `hop=512`, `4.0s = 64,000 mẫu`, `top_db=80`) khớp toán học với `web/src/utils/melSpectrogram128.ts` (sai số cực đại `0.000015 dB`), chuẩn hóa Z-score cân bằng lớp trên `train`: $\mu_{\text{audio}} = -53.966232$, $\sigma_{\text{audio}} = 19.359757$.
 
-### 7.3. Chuẩn hóa & Việt hóa Mã nguồn + API cho Giao diện (`emotion_predictor.py`)
-1. **Việt hóa toàn diện:** Toàn bộ tên hàm, lớp, biến nội bộ trong `src/*.py`, `scripts/*.py`, `train.py`, `evaluate.py`, `fuse_eval.py`, `app_realtime_fusion.py` được chuyển sang tiếng Việt kèm chú thích và bí danh tương thích ngược; giao diện video hiển thị **tiếng Việt có dấu** qua `Pillow` (`PIL`).
-2. **Module tích hợp giao diện độc lập ([emotion_predictor.py](file:///Users/minhhoa/Downloads/Project%20%C4%91%E1%BB%93%20%C3%A1n/Model-face-audio-test/emotion_predictor.py)):**
-   - Cung cấp lớp `BoDuDoanCamXuc(face_ckpt, audio_ckpt, phuong_phap="geometric", trong_so_mat=0.5)` tách biệt hoàn toàn khỏi OpenCV `imshow` và `sounddevice`, giúp nhóm giao diện (Web FastAPI/Streamlit hoặc Desktop PyQt/Tkinter) gọi trực tiếp `bo_du_doan.du_doan(anh_bgr=..., song_am_16k=...)` để nhận từ điển JSON (`nhan_vi`, `do_tu_tin`, `xac_suat`, `khung_mat`).
-3. **Bộ trọng số hoàn chỉnh để bàn giao (2 tệp `best.pt`):**
-   - **Nhánh Mặt:** `face_resnet18_7c_10k_ft_20261202_055803/best.pt`
-   - **Nhánh Tiếng:** `audio_cnn_20261117_063812/best.pt`
+### 7.2. Kiến Trúc Kết Hợp `runs/` + `data/` Cho Đúng 2 Mô Hình Duy Nhất
+
+Cả hai nhánh sử dụng bộ lấy mẫu cân bằng xoay vòng (`EpochCyclingBalancedSampler` trong [src/trainer.py](file:///d:/DAKHDL-test-demo/src/trainer.py)) và **Chưng cất tri thức (Knowledge Distillation)** từ checkpoint Lần 2 (`runs/20261117`) kết hợp dữ liệu 10 lớp mới `data/` ([scripts/train_combined_runs_data.py](file:///d:/DAKHDL-test-demo/scripts/train_combined_runs_data.py)):
+
+1. **Nhánh Khuôn mặt — `FaceCNN` ([src/models.py](file:///d:/DAKHDL-test-demo/src/models.py)):**
+   - Giữ backbone **ResNet-18 1 kênh xám `96×96`**, bổ sung **Nhánh giải phẫu 3 vùng (`part_head`)** tách bản đồ đặc trưng `[B, 512, 3, 3]` thành 3 hàng giải phẫu: **Hàng 0 (Lông mày & mí trên)**, **Hàng 1 (Độ nheo mắt, sống mũi & gò má)**, **Hàng 2 (Khóe miệng, hàm & cằm)** cộng gộp trực tiếp với logits toàn cục.
+2. **Nhánh Giọng nói — `AudioCNN` ([src/models.py](file:///d:/DAKHDL-test-demo/src/models.py)):**
+   - Chuyển giao trực tiếp `50` tensor tích chập + trọng số 7 lớp gốc từ `runs/audio_cnn_20261117_063812/best.pt`, bổ sung **Nhánh dải tần & ngữ điệu (`tone_head`)** tách bản đồ `[B, 256, 8, 8]` thành: **Nốt Trầm (`0–550 Hz`)**, **Nốt Trung (`550–2400 Hz`)**, **Nốt Cao (`2400–8000 Hz`)** và **Động học đầu câu vs cuối câu**.
+
+#### Bảng Hiệu Năng Thực Nghiệm 10 Lớp (Đánh giá độc lập trên Tập Test bị khóa)
+
+| Mô hình / Hợp nhất | Checkpoint (`runs/`) | Test Accuracy | Test Macro-F1 | Ghi chú |
+|---|---|---:|---:|---|
+| **`FaceCNN` (Vùng Mày–Mắt–Miệng, 10 lớp)** | `runs/face_cnn_combined_10c/best.pt` | **48.33%** *(ghép cặp: **56.17%**)* | **47.04%** | `15,000` ảnh test cân bằng 10 lớp (`surprise 71.2%`, `happy 63.5%`, `angry 54.5%`) |
+| **`AudioCNN` (Dải tần Trầm–Trung–Cao, 10 lớp)** | `runs/audio_cnn_combined_10c/best.pt` | **56.48%** | **51.80%** | Tăng gấp đôi so với bản train thuần `data/` (`28.06%`), `disgust 71.9%`, `sad 64.8%`, `angry 63.1%` |
+| **Geometric Late Fusion (`w_face = 0.5` chọn trên `val`)** | `runs/fusion_combined_10c/fusion_results.json` | **77.89% ± 0.92%** | **77.97% ± 1.15%** | Trung bình 20 seeds trên tập test (`disgust 92.5%`, `contempt 88.5%`, `happy 87.5%`, `angry 80.1%`) |
+
+### 7.3. Xuất ONNX (`BatchNorm Folding` + `Slice/Concat`) & Suy Luận Trên Trình Duyệt
+
+```mermaid
+flowchart LR
+    subgraph FACE_UI["1 Mô Hình Khuôn Mặt (60 FPS + 478 Landmarks)"]
+        C1["WebRTC Camera / Ảnh mẫu data/"] --> C2["MediaPipe FaceLandmarker (478 điểm + 52 Blendshapes)"]
+        C2 --> C3["Vẽ đường nét Mày-Mắt-Miệng + Xoay căn chỉnh trục mắt"]
+        C3 --> C4["FaceCNN ONNX (44.13 MB, 96x96 + part_head) + Tinh chỉnh FACS"]
+    end
+
+    subgraph VOICE_UI["1 Mô Hình Giọng Nói (Web Worker 16kHz)"]
+        V1["Micro (VAD) / Tệp âm thanh"] --> V2["Cửa sổ 4.0s -> Slaney Mel 128x128 + NSDF Pitch F0"]
+        V2 --> V3["AudioCNN ONNX (5.87 MB, tone_head) + Nốt Trầm/Trung/Cao"]
+    end
+
+    C4 --> F["Geometric / Arithmetic Late Fusion (w_face = 0.5) + EMA"]
+    V3 --> F
+    F --> UI["Dashboard 10 Cảm Xúc + Biểu Đồ Cao Độ & Đường Nét Mặt"]
+```
+
+Script [export_runs_to_onnx.py](file:///d:/DAKHDL-test-demo/web/scripts/export_runs_to_onnx.py) thực hiện gộp `Conv2d + BatchNorm2d` và xuất các nhánh `Slice -> GlobalAveragePool -> Flatten -> Concat -> Gemm` sang đồ thị ONNX IR v7 (Opset 13):
+- [face_cnn_runs.onnx](file:///d:/DAKHDL-test-demo/web/public/models/face_cnn_runs.onnx) (`44.13 MB`, input `[1, 1, 96, 96]`, output `[1, 10]`)
+- [audio_cnn_runs.onnx](file:///d:/DAKHDL-test-demo/web/public/models/audio_cnn_runs.onnx) (`5.87 MB`, input `[1, 1, 128, 128]`, output `[1, 10]`)
+- [runs_metadata.json](file:///d:/DAKHDL-test-demo/web/public/models/runs_metadata.json) & bộ 10 cặp mẫu kiểm thử từ tập `test` tại [manifest.json](file:///d:/DAKHDL-test-demo/web/public/demo_samples/manifest.json).
+
+### 7.4. Quét Đường Nét Mặt & Tần Số Nốt Trầm–Cao Trên Giao Diện Web
+
+1. **Quét đường nét khuôn mặt ([faceEmotionEngine.ts](file:///d:/DAKHDL-test-demo/web/src/services/faceEmotionEngine.ts), [FaceScannerCard.tsx](file:///d:/DAKHDL-test-demo/web/src/components/FaceScannerCard.tsx)):**
+   - Dùng MediaPipe `FaceLandmarker` (`face_landmarker.task`) vẽ trực tiếp đường nét **Lông mày (vàng)**, **Viền mắt (xanh ngọc)**, **Sống mũi (xám)** và **Môi ngoài/trong (hồng san hô)** kèm `Bounding Box`, `Class Name`, `CNN Confidence %` và góc nghiêng đầu.
+   - Đo thời gian thực mức độ **Nhíu mày / Nhướn mày**, **Nheo mắt / Mở to mắt (`EAR`)**, **Khóe miệng cười / Trễ môi / Mở hàm (`MAR`) / Nhếch lệch mép** để tinh chỉnh hậu nghiệm cho `FaceCNN`.
+2. **Quét tần số giọng nói & nốt nhạc ([pitchProsody.ts](file:///d:/DAKHDL-test-demo/web/src/utils/pitchProsody.ts), [VoiceScannerCard.tsx](file:///d:/DAKHDL-test-demo/web/src/components/VoiceScannerCard.tsx)):**
+   - Dùng thuật toán **McLeod Pitch Method (NSDF)** + nội suy Parabol đo tần số cơ bản $F_0$ (`65–560 Hz`), quy đổi sang nốt nhạc (`C2–C#5`), phân loại **Nốt Trầm (`<165 Hz`)**, **Nốt Trung (`165–255 Hz`)**, **Nốt Cao (`>255 Hz`)**, xu hướng ngữ điệu (`Vút cao lên ↗`, `Trầm xuống ↘`, `Biến thiên mạnh 〰`, `Đều ngang →`) và tỷ trọng năng lượng 3 dải `Trầm • Trung • Cao`.
+
+### 7.5. Kiểm Thử Tự Động E2E (`npm run test:e2e`) & Lệnh Khởi Chạy
+
+Kết quả chạy [e2e_verify_devices.mjs](file:///d:/DAKHDL-test-demo/web/scripts/e2e_verify_devices.mjs) trên cả **Vite Dev Server** và **Production Build Preview** (`0` lỗi Console/Runtime):
+- **10/10 cặp ghép cảm xúc từ tập `test`** nhận diện chính xác: Giận dữ (`98.9%`), Ghê tởm (`97.2%`), Sợ hãi (`99.7%`), Vui vẻ (`99.3%`), Buồn (`97.6%`), Ngạc nhiên (`98.6%`), Trung tính (`97.0%`), Khinh bỉ (`75.6%`), Chán nản (`92.2%`), Hào hứng (`94.2%`).
+- **4/4 kích thước thiết bị** (`Laptop 1440×900`, `iPad Dọc 820×1180`, `iPad Ngang 1180×820`, `Mobile 390×844`): không tràn ngang (`overflowX <= 0`), bật/tắt lưới 478 điểm đường nét, Camera/Micro trực tiếp và Canvas Retina DPI hoạt động ổn định.
+
+```bash
+cd web
+npm run setup      # (Chạy 1 lần nếu cần) Nạp WASM + FaceLandmarker, xuất runs/*.pt -> ONNX và trích mẫu test
+npm run dev        # Chạy trên Laptop/PC (http://localhost:5173)
+npm run dev:https  # Chạy HTTPS cho Điện thoại / iPad qua Wi-Fi
+npm run build      # Kiểm tra TypeScript & đóng gói Production
+npm run test:e2e   # Chạy bộ kiểm thử tự động đa thiết bị trên Chrome
+```
