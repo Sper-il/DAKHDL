@@ -16,11 +16,18 @@ import {
   Point2D,
 } from '../types/emotion';
 import { normalizeProbabilities, softmax, topEmotion } from '../utils/fusionMath';
+import {
+  FACE_INPUT_SIZE,
+  FACE_MEAN,
+  FACE_STD,
+  MODEL_NUM_CLASSES,
+  MODEL_TO_UI_INDEX,
+} from '../config/runtimeModel';
 
-const RUNS_FACE_SIZE = 96;
+const RUNS_FACE_SIZE = FACE_INPUT_SIZE;
 const RUNS_FACE_PIXELS = RUNS_FACE_SIZE * RUNS_FACE_SIZE;
-const RUNS_FACE_MEAN = 0.461953644559;
-const RUNS_FACE_STD = 0.268886295160;
+const RUNS_FACE_MEAN = FACE_MEAN;
+const RUNS_FACE_STD = FACE_STD;
 
 // Chỉ số giải phẫu chuẩn trên lưới 478 điểm MediaPipe FaceMesh
 const IDX_LEFT_EYEBROW = [70, 63, 105, 66, 107, 55, 65, 52, 53, 46];
@@ -338,10 +345,17 @@ class FaceEmotionEngine {
         }
       })();
 
-      const cnnTask = ort.InferenceSession.create('/models/face_cnn_runs.onnx', {
-        executionProviders: ['wasm'],
-        graphOptimizationLevel: 'all',
-      });
+      const cnnTask = ort.InferenceSession
+        .create('/models/face_cnn_runs.onnx', {
+          executionProviders: ['wasm'],
+          graphOptimizationLevel: 'all',
+        })
+        .catch((err) => {
+          throw new Error(
+            `Không đọc được file ONNX của FaceCNN (/models/face_cnn_runs.onnx). ` +
+              `Hãy chạy: python web/scripts/export_runs_to_onnx.py  — ${err?.message ?? err}`,
+          );
+        });
 
       const [landmarker, detector, cnnSession] = await Promise.all([
         landmarkerTask,
@@ -453,9 +467,17 @@ class FaceEmotionEngine {
     const pRuns = softmax(outTensor.data as Float32Array);
     outTensor.dispose?.();
 
+    // Model có thể có SỐ LỚP KHÁC 10 (checkpoint thực tế hiện là 7 lớp).
+    // Ánh xạ index của model -> vị trí trong EMOTION_KEYS (10 lớp);
+    // các lớp không có model sẽ giữ xác suất 0.
     const raw: Partial<Record<EmotionKey, number>> = {};
-    for (let idx = 0; idx < EMOTION_KEYS.length; idx++) {
-      raw[EMOTION_KEYS[idx]] = pRuns[idx] ?? 0;
+    for (const k of EMOTION_KEYS) raw[k] = 0;
+    const nModel = Math.min(pRuns.length, MODEL_NUM_CLASSES, MODEL_TO_UI_INDEX.length);
+    for (let i = 0; i < nModel; i++) {
+      const uiIdx = MODEL_TO_UI_INDEX[i];
+      if (uiIdx >= 0 && uiIdx < EMOTION_KEYS.length) {
+        raw[EMOTION_KEYS[uiIdx]] = pRuns[i] ?? 0;
+      }
     }
     return normalizeProbabilities(raw);
   }

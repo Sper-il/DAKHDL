@@ -13,6 +13,7 @@ import {
   analyzeVoicePitchAndTone,
   refineVoiceProbabilitiesWithPitch,
 } from '../utils/pitchProsody';
+import { MODEL_NUM_CLASSES, MODEL_TO_UI_INDEX } from '../config/runtimeModel';
 
 ort.env.wasm.numThreads = 1;
 ort.env.wasm.simd = true;
@@ -24,14 +25,18 @@ async function ensureAudioCnn(): Promise<ort.InferenceSession> {
   if (audioCnnSession) return audioCnnSession;
   if (sessionPromise) return sessionPromise;
 
-  sessionPromise = (async () => {
-    const sess = await ort.InferenceSession.create(
-      '/models/audio_cnn_runs.onnx',
-      {
+    sessionPromise = (async () => {
+    const sess = await ort.InferenceSession
+      .create('/models/audio_cnn_runs.onnx', {
         executionProviders: ['wasm'],
         graphOptimizationLevel: 'all',
-      },
-    );
+      })
+      .catch((err) => {
+        throw new Error(
+          `Không đọc được file ONNX của AudioCNN (/models/audio_cnn_runs.onnx). ` +
+            `Hãy chạy: python web/scripts/export_runs_to_onnx.py  — ${err?.message ?? err}`,
+        );
+      });
     audioCnnSession = sess;
     self.postMessage({
       type: 'MODEL_READY',
@@ -50,9 +55,15 @@ async function ensureAudioCnn(): Promise<ort.InferenceSession> {
 
 function logitsToProbabilities(logits: Float32Array): EmotionProbabilities {
   const p = softmax(logits);
+  // Model có thể khác 10 lớp (checkpoint thực tế là 7 lớp) -> ánh xạ sang UI 10 lớp.
   const raw: Partial<Record<EmotionKey, number>> = {};
-  for (let i = 0; i < EMOTION_KEYS.length; i++) {
-    raw[EMOTION_KEYS[i]] = p[i] ?? 0;
+  for (const k of EMOTION_KEYS) raw[k] = 0;
+  const n = Math.min(p.length, MODEL_NUM_CLASSES, MODEL_TO_UI_INDEX.length);
+  for (let i = 0; i < n; i++) {
+    const uiIdx = MODEL_TO_UI_INDEX[i];
+    if (uiIdx >= 0 && uiIdx < EMOTION_KEYS.length) {
+      raw[EMOTION_KEYS[uiIdx]] = p[i] ?? 0;
+    }
   }
   return normalizeProbabilities(raw);
 }

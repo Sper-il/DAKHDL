@@ -10,8 +10,8 @@ export const AUDIO_HOP = 512;
 export const AUDIO_N_MELS = 128;
 export const AUDIO_CLIP_SAMPLES = 64000; // 4.0 giây chuẩn
 export const AUDIO_STFT_FRAMES = 126; // floor(64000 / 512) + 1
-export const AUDIO_CNN_MEAN = -53.966232;
-export const AUDIO_CNN_STD = 19.359757;
+export const AUDIO_CNN_MEAN = -58.323137777396916;
+export const AUDIO_CNN_STD = 21.02955060542119;
 
 const N_BINS = (AUDIO_N_FFT >> 1) + 1; // 1025
 

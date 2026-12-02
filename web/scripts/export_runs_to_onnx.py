@@ -5,7 +5,15 @@ Xuất trực tiếp 2 mô hình duy nhất (kết hợp `runs/` + `data/`) sang
      (ResNet-18 96x96 + Nhánh giải phẫu 3 vùng Lông mày / Mắt-Gò má / Miệng)
   2. Giọng nói: `runs/audio_cnn_combined_10c/best.pt` -> `web/public/models/audio_cnn_runs.onnx`
      (4-Block VGG 128x128 + Nhánh dải tần Nốt Trầm / Trung / Cao & Động học ngữ điệu)
+
+Mặc định script tự dò các run có sẵn trong `runs/` (hoặc `Run/`) và dùng checkpoint
+tương thích với kiến trúc ONNX (ResNet-18 cho mặt, AudioCNN 4 khối cho tiếng).
+
+Dùng chạy:
+    python web/scripts/export_runs_to_onnx.py
+    python web/scripts/export_runs_to_onnx.py --face-run Run/face_xxx --audio-run Run/audio_yyy
 """
+import argparse
 import csv
 import io
 import json
@@ -16,12 +24,56 @@ import zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-FACE_RUN = ROOT / "runs" / "face_cnn_combined_10c"
-AUDIO_RUN = ROOT / "runs" / "audio_cnn_combined_10c"
-FUSION_RUN = ROOT / "runs" / "fusion_combined_10c"
-FACE_CKPT = FACE_RUN / "best.pt"
-AUDIO_CKPT = AUDIO_RUN / "best.pt"
 OUT_DIR = ROOT / "web" / "public" / "models"
+
+# Thư mục chứa các run (thang tên khác nhau giữa các lần train)
+RUN_ROOTS = [ROOT / "runs", ROOT / "Run"]
+
+# Tên run "lý tưởng" (nếu có) — giữ để tương thích với tài liệu cũ
+IDEAL_FACE_RUN = "face_cnn_combined_10c"
+IDEAL_AUDIO_RUN = "audio_cnn_combined_10c"
+
+
+def _iter_run_dirs():
+    """Liệt kê mọi thư mục run (có best.pt) dưới các thư mục gốc."""
+    for root in RUN_ROOTS:
+        if not root.is_dir():
+            continue
+        for p in sorted(root.iterdir()):
+            if p.is_dir() and (p / "best.pt").is_file():
+                yield p
+
+
+def _find_run(preferred: str | None, must_contain: list[str], exclude: list[str] = None,
+              label: str = "", any_of: list[str] = None) -> Path | None:
+    """Chọn run phù hợp: ưu tiên `preferred`, không thì run đầu tiên khớp mẫu tensor.
+
+    `must_contain`: các key bắt buộc có trong state_dict.
+    `any_of`: nhóm key trong đó chỉ cần có ít nhất MỘT key (vd `backbone.fc.weight`
+    hoặc `backbone.fc.1.weight` — tuỳ Dropout có bật hay không).
+    """
+    exclude = exclude or []
+    candidates = []
+    if preferred:
+        for root in RUN_ROOTS:
+            cand = root / preferred
+            if (cand / "best.pt").is_file():
+                candidates.append(cand)
+    if not candidates:
+        candidates = list(_iter_run_dirs())
+    for cand in candidates:
+        try:
+            meta, tensors = load_pt_checkpoint(cand / "best.pt")
+        except Exception:
+            continue
+        ok = all(key in tensors for key in must_contain)
+        if ok and any_of:
+            ok = any(key in tensors for key in any_of)
+        if ok and not any(key in tensors for key in exclude):
+            return cand
+        if label:
+            print(f"  - Bỏ qua {cand.name}: không khớp kiến trúc {label}")
+    return None
 
 
 class _StorageRef:
@@ -488,63 +540,164 @@ def export_audio_cnn():
     return meta, num_classes, n_params
 
 
-def export_runs_metadata(face_meta, num_classes: int, input_size: int, face_params: int, audio_meta, audio_params: int):
-    face_res = json.loads((FACE_RUN / "results.json").read_text(encoding="utf-8"))
-    audio_res = json.loads((AUDIO_RUN / "results.json").read_text(encoding="utf-8"))
-    fusion_res = json.loads((FUSION_RUN / "fusion_results.json").read_text(encoding="utf-8"))
+def _load_results(run_dir: Path) -> dict:
+    """Đọc results.json nếu có; nếu không thì trả dict rỗng (không làm script chết)."""
+    p = run_dir / "results.json"
+    if not p.is_file():
+        print(f"  ! Không có {p.name} trong {run_dir.name} — bỏ qua số liệu test của run này.")
+        return {}
+    return json.loads(p.read_text(encoding="utf-8"))
+
+
+def export_runs_metadata(face_run: Path, audio_run: Path, fusion_run: Path | None,
+                          face_meta, num_classes: int, input_size: int, face_params: int,
+                          audio_meta, audio_params: int):
+    face_res = _load_results(face_run)
+    audio_res = _load_results(audio_run)
 
     curve = []
-    with open(FUSION_RUN / "fusion_curve.csv", encoding="utf-8") as f:
-        for row in csv.DictReader(f):
-            curve.append({k: round(float(v), 4) for k, v in row.items()})
-
-    best_row = fusion_res["rows"][-1]
-    summary = {
-        "num_classes": num_classes,
-        "combined_sources": "data/ + runs/ (Knowledge-Distilled Regional FaceCNN + Pitch-Band AudioCNN)",
-        "face_cnn": {
-            "checkpoint": f"runs/{FACE_RUN.name}/best.pt",
-            "architecture": f"FaceCNN ResNet-18 + Vùng Mày/Mắt/Miệng ({input_size}x{input_size}, {num_classes} lớp)",
-            "params": int(face_params),
-            "best_epoch": int(face_meta["epoch"]),
-            "mean": float(face_meta["mean"]),
-            "std": float(face_meta["std"]),
-            "input_size": input_size,
-            "test_acc": round(float(face_res["splits"]["test"]["acc"]), 4),
-            "test_macro_f1": round(float(face_res["splits"]["test"]["macro_f1"]), 4),
-            "per_class": face_res["splits"]["test"]["per_class"],
-        },
-        "audio_cnn": {
-            "checkpoint": f"runs/{AUDIO_RUN.name}/best.pt",
-            "architecture": f"AudioCNN VGG4 + Dải Tần Trầm/Trung/Cao (128x128 Mel, {num_classes} lớp)",
-            "params": int(audio_params),
-            "best_epoch": int(audio_meta["epoch"]),
-            "mean": float(audio_meta["mean"]),
-            "std": float(audio_meta["std"]),
-            "mel_size": 128,
-            "test_acc": round(float(audio_res["splits"]["test"]["acc"]), 4),
-            "test_macro_f1": round(float(audio_res["splits"]["test"]["macro_f1"]), 4),
-            "by_source": audio_res["splits"]["test"].get("by_source", {}),
-            "per_class": audio_res["splits"]["test"]["per_class"],
-        },
-        "fusion": {
-            "run": f"runs/{FUSION_RUN.name}",
+    fusion_block = None
+    if fusion_run is not None and (fusion_run / "fusion_results.json").is_file():
+        fusion_res = json.loads((fusion_run / "fusion_results.json").read_text(encoding="utf-8"))
+        with open(fusion_run / "fusion_curve.csv", encoding="utf-8") as f:
+            for row in csv.DictReader(f):
+                curve.append({k: round(float(v), 4) for k, v in row.items()})
+        best_row = fusion_res["rows"][-1]
+        fusion_block = {
+            "run": f"runs/{fusion_run.name}",
             "method": fusion_res["method"],
             "w_face_best": fusion_res["w_face_best_on_val"],
             "test_acc": round(float(best_row["acc_mean"]), 4),
             "test_macro_f1": round(float(best_row["macro_f1_mean"]), 4),
             "f1_per_class": best_row["f1_per_class"],
             "curve": curve,
-        },
+            "note": fusion_res.get("note", ""),
+        }
+
+    def _split_block(res: dict, key: str) -> dict:
+        sp = (res.get("splits") or {}).get(key)
+        if not sp:
+            return {}
+        out = {
+            "test_acc": round(float(sp["acc"]), 4),
+            "test_macro_f1": round(float(sp["macro_f1"]), 4),
+            "per_class": sp.get("per_class", []),
+        }
+        if sp.get("by_source"):
+            out["by_source"] = sp["by_source"]
+        return out
+
+    face_block = {
+        "checkpoint": f"runs/{face_run.name}/best.pt",
+        "architecture": f"FaceCNN ResNet-18 ({input_size}x{input_size}, {num_classes} lớp)",
+        "params": int(face_params),
+        "best_epoch": int(face_meta.get("epoch", 0)),
+        "mean": float(face_meta["mean"]),
+        "std": float(face_meta["std"]),
+        "input_size": input_size,
     }
+    face_block.update(_split_block(face_res, "test"))
+
+    audio_block = {
+        "checkpoint": f"runs/{audio_run.name}/best.pt",
+        "architecture": f"AudioCNN VGG4 (128x128 Mel, {num_classes} lớp)",
+        "params": int(audio_params),
+        "best_epoch": int(audio_meta.get("epoch", 0)),
+        "mean": float(audio_meta["mean"]),
+        "std": float(audio_meta["std"]),
+        "mel_size": 128,
+    }
+    audio_block.update(_split_block(audio_res, "test"))
+
+    summary = {
+        "num_classes": num_classes,
+        "combined_sources": "runs/ (FaceCNN ResNet-18 + AudioCNN VGG4)",
+        "face_cnn": face_block,
+        "audio_cnn": audio_block,
+    }
+    if fusion_block is not None:
+        summary["fusion"] = fusion_block
 
     meta_path = OUT_DIR / "runs_metadata.json"
     meta_path.write_text(json.dumps(summary, indent=2, ensure_ascii=False), encoding="utf-8")
     print(f"[SAVED] {meta_path.name}")
 
 
+def validate_onnx(path: Path) -> None:
+    """Kiểm tra file ONNX thực sự parse được và chạy được (bắt lỗi 'protobuf parsing failed')."""
+    try:
+        import onnx  # noqa: F401
+        import onnxruntime as ort
+    except ImportError:
+        print(f"  ! Bỏ qua kiểm tra {path.name}: chưa cài onnx/onnxruntime "
+              f"(pip install onnx onnxruntime)")
+        return
+    model = ort.InferenceSession(str(path), providers=["CPUExecutionProvider"])
+    ins = model.get_inputs()
+    outs = model.get_outputs()
+    print(f"  [VALID] {path.name}: input={ins[0].name}{ins[0].shape} -> "
+          f"output={outs[0].name}{outs[0].shape}")
+    import numpy as np
+    shape = [d if isinstance(d, int) else 1 for d in ins[0].shape]
+    feed = {ins[0].name: np.zeros(shape, dtype=np.float32)}
+    y = model.run(None, feed)[0]
+    print(f"  [INFER] {path.name}: output shape={y.shape} (OK)")
+
+
 if __name__ == "__main__":
+    ap = argparse.ArgumentParser(description=__doc__,
+                                 formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--face-run", help="tên thư mục run của nhánh mặt (trong runs/ hoặc Run/)")
+    ap.add_argument("--audio-run", help="tên thư mục run của nhánh tiếng")
+    ap.add_argument("--fusion-run", help="tên thư mục run fusion (tuỳ chọn)")
+    args = ap.parse_args()
+
     OUT_DIR.mkdir(parents=True, exist_ok=True)
+
+    print("== Tìm checkpoint nhánh MẶT (ResNet-18) ==")
+    face_run = _find_run(args.face_run, ["backbone.conv1.weight"],
+                         any_of=["backbone.fc.weight", "backbone.fc.1.weight"],
+                         label="FaceCNN")
+    if face_run is None:
+        raise SystemExit("Không tìm thấy checkpoint nhánh mặt hợp lệ.")
+    print(f"  -> Dùng: {face_run}")
+
+    print("== Tìm checkpoint nhánh TIẾNG (AudioCNN 4 khối) ==")
+    audio_run = _find_run(args.audio_run, ["features.0.0.weight", "head.5.weight"],
+                          label="AudioCNN")
+    if audio_run is None:
+        raise SystemExit("Không tìm thấy checkpoint nhánh tiếng hợp lệ.")
+    print(f"  -> Dùng: {audio_run}")
+
+    fusion_run = None
+    if args.fusion_run:
+        for root in RUN_ROOTS:
+            cand = root / args.fusion_run
+            if cand.is_dir():
+                fusion_run = cand
+                break
+    if fusion_run is None:
+        for root in RUN_ROOTS:
+            if root.is_dir():
+                for p in sorted(root.iterdir()):
+                    if p.is_dir() and (p / "fusion_results.json").is_file():
+                        fusion_run = p
+                        break
+            if fusion_run:
+                break
+
+    global FACE_RUN, AUDIO_RUN, FUSION_RUN, FACE_CKPT, AUDIO_CKPT
+    FACE_RUN = face_run
+    AUDIO_RUN = audio_run
+    FUSION_RUN = fusion_run
+    FACE_CKPT = FACE_RUN / "best.pt"
+    AUDIO_CKPT = AUDIO_RUN / "best.pt"
+
     fm, nc, f_sz, fp = export_face_cnn()
     am, _, ap = export_audio_cnn()
-    export_runs_metadata(fm, nc, f_sz, fp, am, ap)
+    export_runs_metadata(FACE_RUN, AUDIO_RUN, FUSION_RUN, fm, nc, f_sz, fp, am, ap)
+
+    print("\n== Kiểm tra file ONNX ==")
+    validate_onnx(OUT_DIR / "face_cnn_runs.onnx")
+    validate_onnx(OUT_DIR / "audio_cnn_runs.onnx")
+    print("\nXong. Mở lại trang web (Ctrl+C rồi `npm run dev`) để nạp lại model.")
