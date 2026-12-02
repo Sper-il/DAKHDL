@@ -320,11 +320,29 @@ MEL_MANIFESTS = {{
 if BRANCH != "audio":
     print("⏭️ Nhánh mặt — không cần cache mel")
 else:
+    # Manifest _mel đã có sẵn -> chỉ trỏ sang, không tính lại (tiết kiệm ~30 phút
+    # khi chạy lại notebook sau khi Colab ngắt session).
+    _already = {{}}
+    for _tag, _csv in MEL_MANIFESTS.items():
+        _mel_csv = Path(_csv).with_name(
+            Path(_csv).stem + "_mel" + Path(_csv).suffix)
+        if _mel_csv.exists():
+            _already[_tag] = str(_mel_csv)
+    if len(_already) == len(MEL_MANIFESTS):
+        print("✅ Manifest mel đã có sẵn — bỏ qua bước tính cache")
+        MEL_MANIFESTS = _already
+        for _tag, _p in MEL_MANIFESTS.items():
+            print(f"   {{_tag}}: {{_p}}")
+        _CACHE_DONE = True
+    else:
+        _CACHE_DONE = False
+
+if BRANCH == "audio" and not globals().get("_CACHE_DONE", False):
     t0 = time.time()
     cmd = [sys.executable, "-u", "-m", "src.data.build_mel_cache",
            "--cache-root", str(CACHE_ROOT), "--workers", "4"]
     for tag, csv_path in MEL_MANIFESTS.items():
-        cmd += [f"--{tag}-csv", csv_path]
+        cmd += [f"--{{tag}}-csv", csv_path]
     print("→ Lệnh:", " ".join(cmd))
     subprocess.run(cmd, cwd=str(REPO))
     print(f"⏱️  Cache mel xong sau {{(time.time()-t0)/60:.1f}} phút")
@@ -337,6 +355,7 @@ else:
             MEL_MANIFESTS[tag] = str(mel_csv)
             print(f"  {{tag}}: {{mel_csv}}")
 
+if BRANCH == "audio":
     TRAIN_CSV = MEL_MANIFESTS["train"]
     VAL_CSV = MEL_MANIFESTS["val"]
     TEST_CSV = MEL_MANIFESTS["test"]
