@@ -50,6 +50,8 @@
 | `src/evaluation/tuning_report.py` | 7 biểu đồ quan sát quá trình tuning + `tuning_report.html` offline 100% | Yêu cầu AI thêm biểu đồ để quan sát quá trình train |
 | `notebooks/tune_{face,audio}_colab.ipynb` | 2 notebook Colab: tải `data.7z` từ Drive (`gdown`) → baseline → tuning → báo cáo → so sánh variant → train final → eval → biểu đồ → lưu Drive | Yêu cầu AI lấy data từ link Drive người dùng cung cấp và chạy trọn quy trình trên T4 |
 | `scripts/build_tuning_notebooks.py` + `check_tuning_notebooks_exec.py` | Sinh + kiểm tra thực thi 2 notebook tuning (mock Colab, subset nhỏ) | Yêu cầu AI bảo đảm notebook không lỗi runtime |
+| `scripts/build_data_archive.py` | Đóng gói `data.7z` từ bộ HQ local (data/splits + data/processed) để upload lên Drive cho Colab | Yêu cầu AI đóng gói dữ liệu đúng cấu trúc mà notebook mong đợi, loại trừ cache mel |
+| `scripts/check_colab_perf_cell.py` + `check_colab_data_cell.py` | Kiểm tra nhanh ô "Tối ưu công suất" + ô "Tải data" (không train, không tải 4 GB) | Yêu cầu AI có kiểm tra nhanh trước khi đẩy lên Colab, không phải đợi script train 60 phút |
 | `docs/{spec_tuning,training}.md` | Đặc tả quy trình baseline → tuning → final + hướng dẫn chạy từng lệnh | Yêu cầu AI cập nhật docs theo code mới |
 | `docs/{colab_notebook,colab_t4,evaluation,visualization,training}.md` | Hướng dẫn dùng notebook, tối ưu Colab T4, cập nhật docs theo code mới | Yêu cầu AI cập nhật docs trong cùng commit (rule skill: code xong ≠ module xong) |
 

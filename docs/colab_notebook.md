@@ -86,6 +86,21 @@ import os
 os.environ["DATA_7Z"] = "/content/ten_file_khac/data.7z"
 ```
 
+### 2.1.1 Đóng gói `data.7z` từ máy local
+
+```bash
+cd E:/DAKHDL
+python scripts/build_data_archive.py            # nén tối đa (file nhỏ hơn, chậm hơn)
+python scripts/build_data_archive.py --fast     # nén nhanh (khuyến nghị: ~15-25 phút)
+```
+
+Kết quả: `E:/DAKHDL_data.7z` (ở cấp trên repo) chứa đúng
+`data/splits/` + `data/processed/{audio_wav_10k,face_10k}/`.
+Upload file này lên Google Drive, rồi dùng **Cách 1** hoặc **Cách 2** ở trên.
+
+> ⚠️ Không đưa `data/processed/audio_mel_cache/` vào archive — cache mel được
+> notebook tự tính lại (và nếu đã có sẵn thì bỏ qua, xem ô "Cache mel").
+
 ### 2.2 Kiểm tra archive trước khi tốn 4 GB
 
 ```bash
