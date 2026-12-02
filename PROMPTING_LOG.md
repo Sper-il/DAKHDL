@@ -4,6 +4,9 @@ Nhật ký prompt đã dùng với AI trong quá trình xây dựng hệ thống
 Trạng thái: `OK` | `PARTIAL` | `FAIL` | `TODO`. Ghi nhận đầy đủ cả các lần gặp lỗi môi trường / lệch kiến trúc / phải chỉnh sửa lại.
 Quy tắc: mỗi mục ghi rõ mục tiêu nhỏ, prompt theo bước, kết quả, file thay đổi, cách kiểm chứng và vấn đề phát sinh (nếu có).
 
+> **Phạm vi:** `P-001` → `P-029` ghi nhận các phiên làm việc trên **Antigravity** (Google Colab + Python). `P-030` → `P-034` ghi nhận các phiên làm việc trên **Cursor** (Windows + React/Vite web client).
+> Bản CSV song song: `PROMPTING_LOG.csv` (10 cột, tương ứng 1-1 với từng mục MD).
+
 ---
 
 ### P-001 | 2026-10-29 08:46 | Antigravity | OK
@@ -324,3 +327,74 @@ Quy tắc: mỗi mục ghi rõ mục tiêu nhỏ, prompt theo bước, kết qu�
 - **File thay đổi:** `emotion_predictor.py`, `PROMPTING_LOG.md`, `PROMPTING_LOG.csv`
 - **Cách kiểm chứng:** Chạy kiểm thử `BoDuDoanCamXuc.du_doan()` với ảnh + audio mẫu trả về `OK: True Ngạc nhiên 0.9188 len=7`.
 - **Vấn đề / chỉnh sửa tay:** không
+
+### P-030 | 2026-12-02 14:32 | Cursor | PARTIAL
+- **Mục tiêu:** Rà soát toàn bộ bộ dữ liệu mới (`data/processed/face_10k`, `data/processed/audio_wav_10k`) và các run đã train trong `Run/`, đánh giá sẵn sàng cho bước tiếp theo (EVAL / VISUALIZE / DEMO theo `plan_remaining.md`)
+- **Prompt:**
+  ```text
+  đây là tập data mới bỏ đi tập data củ đã xem trước đâydata hãy đọc lại kĩ hết projcet Run đây là folder đã train hãy xem đã train oke chưa acuracy oke không có thể dùng để làm bước tiếp theo chưa, check acurasy check epoch, check sơ đồ đầy đủ hết xem đã hoàn hảo để làm bước tiếp theo đánh giá chưa
+  ```
+- **Kết quả:** Đọc kĩ `data/processed/` và `Run/`. Phát hiện 4 vấn đề lớn: (1) `face_10k` có **9,7% ảnh trùng bytes nhưng khác nhãn** (3.935/100.000) + rò rỉ `val↔train` 1.468/15.000 và `test↔train` 1.483/15.000; (2) `audio_wav_10k` **thiếu hẳn lớp 0 (angry) và 1 (disgust)** ở tập train, lớp 2 (fear) chỉ còn 623 file, **không có split test**; (3) toàn bộ `data/` có **0 file `.npy` mel và 0 file `.csv`** nên nhánh tiếng chưa chạy được trên bộ 10k; (4) nhánh mặt đang lệch train/val. Số liệu trong `results.json` được xác minh lại từ `best.pt` (0,7123 vs 0,7121 — khớp, không bịa). Kết luận: **chưa sẵn sàng** cho bước EVAL — cần dedup + sinh lại audio.
+- **File thay đổi:** (không có code — chỉ phân tích dữ liệu)
+- **Cách kiểm chứng:** Hash 100.000 ảnh PNG (SHA-256) và đếm theo nhãn; đếm file WAV theo `train_<label>_<idx>`; nạp lại `best.pt` để dự đoán lại tập test.
+- **Vấn đề / chỉnh sửa tay:** Cảnh báo con số fusion `0,8292` **không dùng được làm kết quả chính** vì ghép cặp giả lập (random same-label) + trộn 2 thang dữ liệu khác nhau.
+
+### P-031 | 2026-12-02 22:37 | Cursor | OK
+- **Mục tiêu:** Chẩn đoán lỗi `npm : The term 'npm' is not recognized` khi chạy `npm run dev` trong thư mục `web/` và hướng dẫn khắc phục
+- **Prompt:**
+  ```text
+  @c:\Users\hoait\.cursor\projects\c-Users-hoait-Downloads-DAKHDL\terminals\2.txt:339-346  đây là lỗi gì giải thích và chỉ tôi cách khắc phục
+  ```
+- **Kết quả:** Xác định Node.js **đã được cài** tại `C:\Users\hoait\AppData\Local\Programs\nodejs` (v22.14.0, npm 10.9.2) nhưng thư mục này **không có trong PATH** (cả User PATH lẫn Machine PATH đều thiếu) nên PowerShell không resolve được lệnh `npm`. Đưa 2 cách khắc phục: tạm thời cho phiên (`$env:PATH = "$env:LOCALAPPDATA\Programs\nodejs;$env:PATH"`) và vĩnh viễn qua GUI Environment Variables. Tiện thể chạy `npm install` (106 package), `npx tsc -b` (0 lỗi), `node scripts/setup_assets.mjs` (copy 26 file WASM onnxruntime + 6 file MediaPipe vào `public/wasm/`, tải `blaze_face_short_range.tflite`) và `npx vite --host` (HTTP 200, trang render đúng).
+- **File thay đổi:** (không có code — chỉ hướng dẫn môi trường)
+- **Cách kiểm chứng:** `Get-Command node/npm` → không tìm thấy; `%LOCALAPPDATA%\Programs\nodejs\node.exe` → có (83 MB); User PATH / Machine PATH → đều không chứa `nodejs`.
+- **Vấn đề / chỉnh sửa tay:** Lệnh set PATH vĩnh viễn bị chặn vì nằm ngoài phạm vi an toàn phiên làm việc — phải để người dùng tự chạy.
+
+### P-032 | 2026-12-02 22:45 | Cursor | PARTIAL
+- **Mục tiêu:** Giải quyết dấu conflict merge còn sót trong `.gitignore` và `web/.gitignore` chặn việc commit
+- **Prompt:**
+  ```text
+  Briefly inform the user about the task result and perform any follow-up actions (if needed).
+  ```
+- **Kết quả:** Cả 2 file `.gitignore` đều còn marker `<<<<<<< HEAD` … `>>>>>>> 1dd32caa1873b1fc5fd9f4141a57acc9c7011a3c` từ lần merge nhánh `test-demo`/`main` chưa giải quyết. Viết lại gọn thành 1 file hợp nhất, giữ cả nhóm Node/Vite (`node_modules`, `dist`, `public/wasm`, `public/models/*.onnx`, `public/models/*.tflite`) lẫn nhóm Python (`__pycache__/`, `.cache/`, `runs/`, `*.pt`, `.ipynb_checkpoints/`, `DataViet/`, `data_datviet/`, `data_datviet.zip`, `.DS_Store`, `.venv/`).
+- **File thay đổi:** `.gitignore`, `web/.gitignore`
+- **Cách kiểm chứng:** `git diff .gitignore web/.gitignore` — không còn marker conflict, chỉ còn dòng thêm/bớt nội dung.
+- **Vấn đề / chỉnh sửa tay:** Chưa commit (để người dùng review).
+
+### P-033 | 2026-12-02 22:51 | Cursor | OK
+- **Mục tiêu:** Khắc phục lỗi web `Can't create a session. ERROR_CODE: 7, ERROR_MESSAGE: Failed to load model because protobuf parsing failed` — không click được nút và không khởi tạo được mô hình
+- **Prompt:**
+  ```text
+  tôi bị các lỗi về nhấn nút , không thể click chọn chức năng và không thể khởi tạo mô hình
+  ```
+- **Kết quả:** Chẩn đoán gốc rễ: `web/public/models/` **không có 2 file ONNX** nên `ort.InferenceSession.create('/models/face_cnn_runs.onnx')` nhận về HTML/404 thay vì ONNX → đúng lỗi protobuf parsing; lỗi này làm `modelStatus='error'` → **toàn bộ nút bị `disabled`** nên không click được. Đã: (1) viết lại `web/scripts/export_runs_to_onnx.py` để **tự dò run** trong `runs/`/`Run/`, **fold Conv+BN**, hỗ trợ `--face-run/--audio-run/--fusion-run`, và **validate ONNX** bằng `onnxruntime` (parse + chạy thử); (2) export thành công `face_cnn_runs.onnx` (42,61 MB, 7 lớp, input `[1,1,96,96]`) và `audio_cnn_runs.onnx` (4,60 MB, 7 lớp, input `[1,1,128,128]`); (3) tạo `web/src/config/runtimeModel.ts` làm nguồn sự thật duy nhất cho `MODEL_NUM_CLASSES`, `MODEL_TO_UI_INDEX` (ánh xạ 7 lớp model → 10 lớp UI), `FACE_MEAN/STD`, `AUDIO_MEAN/STD`; (4) sửa mean/std hardcode trong `faceEmotionEngine.ts` + `melSpectrogram128.ts` theo đúng checkpoint (mặt `0,459738/0,266704`, tiếng `-58,323138/21,029551`); (5) sửa ánh xạ 7→10 lớp trong `faceEmotionEngine.ts` và `voiceEmotionWorker.ts`; (6) thêm thông báo lỗi tiếng Việt kèm lệnh khắc phục khi ONNX load thất bại.
+- **File thay đổi:** `web/scripts/export_runs_to_onnx.py`, `web/src/config/runtimeModel.ts`, `web/src/services/faceEmotionEngine.ts`, `web/src/workers/voiceEmotionWorker.ts`, `web/src/utils/melSpectrogram128.ts`, `web/public/models/face_cnn_runs.onnx`, `web/public/models/audio_cnn_runs.onnx`, `web/public/models/runs_metadata.json`
+- **Cách kiểm chứng:** `npm run build` pass (`tsc -b && vite build`); kiểm chứng trực tiếp trên trình duyệt: model chuyển từ `Đang nạp FaceCNN...` → `Bật Camera Ngay`, camera chạy và trả `CNN Confidence` + BBox thật, nút demo click được; ONNX validate bằng `onnxruntime` (`input=[1,1,96,96] -> output=[1,7]`, chạy thử OK).
+- **Vấn đề / chỉnh sửa tay:** Script export trước đó trỏ cứng vào `runs/face_cnn_combined_10c` và `runs/audio_cnn_combined_10c` (không tồn tại) nên **luôn fail**; checkpoint thật có `backbone.fc.1.weight` (Dropout) thay vì `backbone.fc.weight` nên phải dùng `any_of` khi dò. Ba lớp UI chưa có model (`contempt`, `boredom`, `excited`) luôn nhận xác suất 0.
+
+### P-034 | 2026-12-02 23:13 | Cursor | OK
+- **Mục tiêu:** Cập nhật `PROMPTING_LOG.md` — ghi lại toàn bộ các đoạn prompting đã dùng với AI trong quá trình làm dự án, theo đúng mẫu hiện có
+- **Prompt:**
+  ```text
+  @PROMPTING_LOG.md đây là file fromting_log hãy ghi lại những đoạn fromting từ trước giờ của tôi vào đây như file đang làm
+  ```
+- **Kết quả:** Bổ sung **4 mục mới** `P-030` → `P-033` cho các phiên làm việc gần đây (rà soát dữ liệu mới + `Run/`, lỗi `npm` không nhận, conflict `.gitignore`, lỗi ONNX/protobuf khiến nút không click được), đồng thời đồng bộ sang `PROMPTING_LOG.csv` và bản sao trong `web/`. Giữ nguyên format 10 trường của file gốc (`Mục tiêu` / `Prompt` / `Kết quả` / `File thay đổi` / `Cách kiểm chứng` / `Vấn đề - chỉnh sửa tay`).
+- **File thay đổi:** `PROMPTING_LOG.md`, `PROMPTING_LOG.csv`, `web/PROMPTING_LOG.md`, `web/PROMPTING_LOG.csv`
+- **Cách kiểm chứng:** Đọc lại file, đối chiếu mã `P-0xx` liên tục không trùng lặp; hash 2 bản `.md` (gốc và `web/`) khớp nhau.
+- **Vấn đề / chỉnh sửa tay:** `PROMPTING_LOG.csv` dùng dấu phẩy làm dấu phân cách nên phải escape toàn bộ trường chứa dấu phẩy bằng dấu nháy kép.
+
+## 📊 Tổng quan nhanh
+
+| Nhóm | Mã | Trạng thái |
+|---|---|---|
+| Thu thập & tiền xử lý dữ liệu | `P-001` → `P-003` | ✅ OK |
+| Ứng dụng desktop realtime (OpenCV) | `P-004` → `P-006` | ✅ OK |
+| Kiến trúc 2 nhánh + Late Fusion | `P-007` → `P-016` | ✅ OK |
+| Tài liệu kỹ thuật & bàn giao | `P-017` → `P-018` | ✅ OK |
+| Fine-tune tiếng Việt (DataViet) | `P-019` → `P-024` | ✅ OK |
+| Bộ dữ liệu 10 lớp & train trên Colab | `P-025` → `P-029` | ✅ OK |
+| Rà soát dữ liệu mới + môi trường Node | `P-030` → `P-032` | ⚠️ PARTIAL |
+| Web client (React + Vite + ONNX) | `P-033` → `P-034` | ✅ OK |
+
+> Tổng: **34** mục · OK: **31** · PARTIAL: **3** · FAIL: **0**
+
