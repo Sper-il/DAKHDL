@@ -1,0 +1,23 @@
+# Nhánh MẶT 10 lớp trên bộ dữ liệu mới face_10k (70,000 train / 15,000 val / 15,000 test)
+name: face_resnet18_10c
+branch: face
+data_root: /content/data_10k
+num_classes: 10
+
+model:
+  pretrained: true
+  remove_maxpool: false
+  input_size: 96
+  dropout: 0.4
+
+train:
+  epochs: 40
+  batch_size: 128
+  lr: 0.0005
+  weight_decay: 0.001
+  warmup_epochs: 3
+  class_weight: none
+  early_stop_patience: 10
+
+logging:
+  out_dir: runs
