@@ -40,6 +40,66 @@ Lưu Drive + tải về máy
 > (ID `1KjE-KHDtUyUiZhSKDv-ULnTWt72LVxCo`) qua `gdown`, tự giải nén 7z,
 > tự dò thư mục gốc và kiểm tra split.
 
+### 2.1 Chuẩn bị `data.7z` (bắt buộc)
+
+Bộ dữ liệu **không nằm trong git** (`data/splits/` + `data/processed/` bị `.gitignore`
+vì ~27 GB). Notebook cần archive này để chạy.
+
+**Cấu trúc `data.7z` phải có** (giải nén ra sẽ có `data/` ở cấp trên cùng):
+
+```
+data.7z
+├── data/
+│   ├── splits/       ← audio_wav_hq_{train,val,test}.csv, face_hq_*.csv
+│   └── processed/    ← audio_wav_10k/{train,val,test}/*.wav, face_10k/
+```
+
+**Cách 1 — tự upload lên Colab (nhanh nhất, khuyến nghị):**
+
+```python
+# Chạy ô này TRƯỚC khi chạy "Runtime → Run all"
+from google.colab import files
+uploaded = files.upload()          # chọn data.7z trên máy
+print(uploaded)
+```
+
+Rồi chuyển file về đúng chỗ notebook tìm:
+
+```bash
+!mkdir -p /content/data_archive
+!mv "<tên file bạn vừa upload>" /content/data_archive/data.7z
+!ls -lh /content/data_archive/data.7z
+```
+
+> Ô **"Tải data.7z + giải nén"** sẽ tự thấy file này và **bỏ qua bước tải từ Drive**
+> (in ra `✅ data.7z có sẵn (…) — bỏ qua tải`).
+
+**Cách 2 — để notebook tự tải từ Drive:**
+
+Cần link Drive được chia sẻ "Bất kỳ ai có đường dẫn". Nếu file > 100 MB,
+Drive trả về trang *"Virus scan warning"* — notebook đã tự xử lý (lấy confirm token).
+
+**Cách 3 — chỉ định đường dẫn khác:**
+
+```python
+import os
+os.environ["DATA_7Z"] = "/content/ten_file_khac/data.7z"
+```
+
+### 2.2 Kiểm tra archive trước khi tốn 4 GB
+
+```bash
+7z l /content/data_archive/data.7z | head -30
+```
+
+Phải thấy `data/splits/*.csv` và `data/processed/`. Nếu không có → archive sai phiên bản,
+phải đóng gói lại từ bộ HQ local:
+
+```bash
+cd E:/DAKHDL
+7z a data.7z data/splits data/processed -x "data/processed/audio_mel_cache/*"
+```
+
 ## 3. Cấu trúc notebook (17 ô)
 
 | Ô | Nội dung |
@@ -123,6 +183,8 @@ SAVE_TO_DRIVE = True
 python scripts/build_tuning_notebooks.py     # sinh lại notebook từ template
 python scripts/check_notebooks.py            # JSON hợp lệ + syntax mọi code cell
 python scripts/check_tuning_notebooks_exec.py # mô phỏng chạy từng ô (mock google.colab)
+python scripts/check_colab_perf_cell.py      # chạy riêng ô "Tối ưu công suất" (nhanh, không train)
+python scripts/check_colab_data_cell.py      # kiểm tra logic tìm data.7z (nhanh, không tải 4 GB)
 python scripts/check_audio_perf_cells.py     # kiểm tra ô tối ưu T4 + ô cache mel
 python scripts/check_e2e_both.py             # train 1 epoch → eval → report.html (thật)
 python -m pytest tests/unit -q               # unit test
@@ -130,6 +192,11 @@ python -m pytest tests/unit -q               # unit test
 
 `check_tuning_notebooks_exec.py` mock `google.colab` (drive.mount, files.upload/download)
 và chạy thật từng ô — phát hiện `NameError`, thiếu import, sai đường dẫn.
+Hai script `check_colab_*_cell.py` chạy **nhanh** (vài giây) vì không train thật —
+dùng để kiểm tra ô tối ưu công suất và ô tải data trước khi đẩy lên Colab.
+
+> ⚠️ `check_tuning_notebooks_exec.py` chạy **train thật** (30 trial) nên mất **30–60 phút**.
+> Khi cần kiểm tra nhanh thì dùng `check_colab_perf_cell.py`.
 
 ## 8. Lỗi thường gặp trên Colab
 
@@ -141,6 +208,8 @@ và chạy thật từng ô — phát hiện `NameError`, thiếu import, sai đ
 | `FileNotFoundError: data.7z` | Drive chặn tải | Ô 6 tự fallback sang `uc?export=download`; nếu vẫn lỗi thì tải file lên Drive bằng tay rồi chạy lại |
 | `No such file: best_config.json` | Ô 10 chưa xong | Chạy lại ô 10 (resume được) |
 | `ModuleNotFoundError: No module named 'src'` | Ô import `src.*` chạy trước ô clone repo | Đã sửa: ô clone nằm ở ô 5, mọi ô import `src.*` đều tự thêm repo vào `sys.path`. Nếu chạy lẻ: chạy ô 0 + ô 5 trước |
+| `❌ Thiếu data/splits/audio_wav_hq_train.csv` | `data.7z` chưa giải nén, hoặc archive không chứa bộ HQ | Xem mục **2.1**: upload `data.7z` lên `/content/data_archive/data.7z` rồi chạy lại ô tải data. Kiểm tra cấu trúc: `7z l /content/data_archive/data.7z` |
+| `TypeError: report_perf() got an unexpected keyword argument 'num_workers'` | Bản `src/training/colab_perf.py` trên repo cũ (chưa có tham số này) | `git pull` trong `/content/DAKHDL` rồi chạy lại; hoặc xoá repo và clone lại từ đầu |
 | `torch.compile` lỗi | Một số phiên bản PyTorch/CUDA | Đã có fallback an toàn — train vẫn chạy, chỉ mất hiệu năng |
 
 ## 9. Sinh lại notebook sau khi sửa code

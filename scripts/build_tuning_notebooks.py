@@ -187,36 +187,106 @@ for k in ["BRANCH", "TUNING_VARIANT", "N_TRIALS", "TRIAL_EPOCHS",
 )
 
 CELL_DOWNLOAD = code(
-    """# ============ Tải data.7z từ Google Drive (gdown) + giải nén ============
-# Link gốc: https://drive.google.com/file/d/1KjE-KHDtUyUiZhSKDv-ULnTWt72LVxCo/view
+    """# ============ Tải data.7z + giải nén ============
+# 3 nguồn, theo thứ tự ưu tiên:
+#   1. Đã có sẵn trên máy (bạn tự upload): /content/data.7z, /content/data_archive/data.7z,
+#      /content/DAKHDL/data.7z, hoặc biến môi trường DATA_7Z
+#   2. Google Drive (gdown) — file ID trong ô CẤU HÌNH
+#   3. Kaggle (nếu có file trong dataset)
+#
+# Yêu cầu: sau khi giải nén phải có data/splits/ + data/processed/
 import urllib.request
 
 ARCHIVE_DIR = Path("/content/data_archive")
 ARCHIVE_DIR.mkdir(parents=True, exist_ok=True)
 ARCHIVE = ARCHIVE_DIR / "data.7z"
 
-def download_archive() -> bool:
-    \"\"\"Tải data.7z từ Drive. Thử gdown trước, fallback sang URL trực tiếp.\"\"\"
-    if ARCHIVE.exists() and ARCHIVE.stat().st_size > 1_000_000:
-        print(f"✅ data.7z đã có sẵn ({ARCHIVE.stat().st_size/1e9:.2f} GB)")
-        return True
+# Cac noi dung co the chua data.7z (ban tu upload)
+def _local_candidates() -> list[str]:
+    \"\"\"Danh sach duong dan co the chua data.7z.
 
-    print("→ Thử tải bằng gdown...")
+    Doc ``os.environ["DATA_7Z"]`` tai luc goi (khong phai luc import) de
+    bien moi truong set sau khi cell chay van duoc nhan dien.
+    \"\"\"
+    cands = [os.environ.get("DATA_7Z", "")]
+    cands += [
+        "/content/data.7z",
+        "/content/data_archive/data.7z",
+        "/content/DAKHDL/data.7z",
+        "/content/dataset/data.7z",
+    ]
+    return [c for c in cands if c]
+
+def _find_local_archive() -> Path | None:
+    \"\"\"Tim data.7z da co san tren may.\"\"\"
+    for c in _local_candidates():
+        p = Path(c)
+        if p.exists() and p.stat().st_size > 1_000_000:
+            return p
+    return None
+
+def _download_from_drive(file_id: str, out: Path) -> bool:
+    \"\"\"Tai file lon tu Google Drive, xu ly 'Virus scan warning'.
+
+    File >100 MB tren Drive tra ve trang HTML chu khi co confirm token.
+    gdown xu ly duoc; urllib thi can tu lay token.
+    \"\"\"
+    print("→ Thu tai bang gdown...")
     try:
         import gdown
-        gdown.download(id=DRIVE_FILE_ID, output=str(ARCHIVE),
-                       quiet=False, resume=True)
+        gdown.download(id=file_id, output=str(out), quiet=False, resume=True)
+        if out.exists() and out.stat().st_size > 1_000_000:
+            return True
     except Exception as exc:
         print(f"⚠️ gdown lỗi: {exc}")
 
-    if not ARCHIVE.exists() or ARCHIVE.stat().st_size < 1_000_000:
-        print("→ Thử URL trực tiếp (uc?export=download)...")
-        url = (f"https://drive.google.com/uc?export=download&id={DRIVE_FILE_ID}")
-        try:
-            urllib.request.urlretrieve(url, str(ARCHIVE))
-        except Exception as exc:
-            print(f"❌ Tải thất bại: {exc}")
+    # Fallback: tu lay confirm token tu trang warning
+    print("→ Thu tai truc tiep (uc?export=download)...")
+    url = f"https://drive.google.com/uc?export=download&id={file_id}"
+    try:
+        with urllib.request.urlopen(url, timeout=120) as r:
+            data = r.read()
+        # Trang warning chua token -> trang HTML ~2 KB, khong phai file 7z
+        if len(data) > 1_000_000:
+            out.write_bytes(data)
+            return True
+        html = data.decode("utf-8", errors="ignore")
+        token = ""
+        for pat in (r'name="confirm"\\s+value="([^"]+)"',
+                    r'confirm=([0-9A-Za-z_-]+)&'):
+            m = re.search(pat, html)
+            if m:
+                token = m.group(1)
+                break
+        if not token:
+            print("❌ Drive tra ve trang HTML (khong phai file 7z) va khong lay duoc confirm token")
             return False
+        real = (f"https://drive.usercontent.google.com/download?id={file_id}"
+                f"&export=download&confirm=t&confirm={token}")
+        print(f"→ Có confirm token, tải lại...")
+        urllib.request.urlretrieve(real, str(out))
+        return out.exists() and out.stat().st_size > 1_000_000
+    except Exception as exc:
+        print(f"❌ Tải thất bại: {exc}")
+        return False
+
+
+def download_archive() -> bool:
+    \"\"\"Đảm bảo có data.7z ở ARCHIVE. Ưu tiên file có sẵn trên máy.\"\"\"
+    local = _find_local_archive()
+    if local is not None:
+        if local != ARCHIVE:
+            print(f"→ Dùng data.7z có sẵn: {local}")
+            if ARCHIVE.exists() and ARCHIVE.stat().st_size > 1_000_000:
+                return True
+            ARCHIVE.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(local, ARCHIVE)
+        print(f"✅ data.7z có sẵn ({ARCHIVE.stat().st_size/1e9:.2f} GB) — bỏ qua tải")
+        return True
+
+    print("→ Không thấy data.7z trên máy — tải từ Google Drive")
+    if not _download_from_drive(DRIVE_FILE_ID, ARCHIVE):
+        return False
 
     size = ARCHIVE.stat().st_size
     print(f"✅ Đã tải data.7z: {size/1e9:.2f} GB")
@@ -227,11 +297,9 @@ def download_archive() -> bool:
 
 
 def extract_archive() -> bool:
-    \"\"\"Giải nén data.7z vào /content/DAKHDL (hoặc /content).\"\"\"
-    targets = [REPO, Path("/content")]
-    for dest in targets:
-        marker = dest / "data" / "splits"
-        if marker.exists():
+    \"\"\"Giải nén data.7z, tìm thư mục chứa data/splits + data/processed.\"\"\"
+    for dest in (REPO, Path("/content")):
+        if (dest / "data" / "splits").is_dir():
             print(f"✅ data/splits đã có trong {dest} — bỏ qua giải nén")
             return True
 
@@ -249,11 +317,14 @@ def extract_archive() -> bool:
 def find_data_root() -> Path | None:
     \"\"\"Tìm thư mục gốc chứa data/splits + data/processed.\"\"\"
     for base in (REPO, Path("/content")):
-        if (base / "data" / "splits").exists():
+        if (base / "data" / "splits").is_dir():
             return base
-    # tìm đệ quy 1 cấp
+    # tìm đệ quy 2 cấp
     for base in Path("/content").glob("*"):
-        if base.is_dir() and (base / "data" / "splits").exists():
+        if base.is_dir() and (base / "data" / "splits").is_dir():
+            return base
+    for base in Path("/content").glob("*/*"):
+        if base.is_dir() and (base / "data" / "splits").is_dir():
             return base
     return None
 
@@ -262,15 +333,28 @@ if download_archive():
     if extract_archive():
         root = find_data_root()
         print(f"📁 Data root: {root}")
-        if root is not None and root != REPO:
+        if root is None:
+            raise SystemExit(
+                "❌ Giải nén xong nhưng không thấy data/splits/.\\n"
+                "   Kiểm tra data.7z có đúng cấu trúc: data/splits/ + data/processed/\\n"
+                "   (xem lệnh 7z l data.7z để xem danh sách file bên trong)")
+        if root != REPO:
             # repo đã clone ở /content/DAKHDL -> symlink data sang data thật
             tgt = REPO / "data"
             if tgt.exists() and not tgt.is_symlink():
                 shutil.rmtree(tgt, ignore_errors=True)
             tgt.symlink_to(root / "data", target_is_directory=True)
             print(f"🔗 {tgt} -> {root / 'data'}")
+    else:
+        raise SystemExit(
+            "❌ Giải nén data.7z thất bại.\\n"
+            "   Nếu tự upload: đặt file ở /content/data.7z rồi chạy lại ô này")
 else:
-    raise SystemExit("❌ Không tải được data.7z — kiểm tra link/quota Drive")""",
+    raise SystemExit(
+        "❌ Không có data.7z.\\n"
+        "   Cách 1 (nhanh nhất): tự upload data.7z lên /content/data.7z rồi chạy lại ô này\\n"
+        "   Cách 2: cho phép Colab truy cập Drive (Runtime → Connect Google Drive)\\n"
+        f"   Cách 3: kiểm tra link Drive ID={DRIVE_FILE_ID} còn quyền chia sẻ")""",
 )
 
 CELL_CHECK = code(
@@ -289,11 +373,31 @@ for path in (TRAIN_CSV, VAL_CSV, TEST_CSV):
     print(f"{'✅' if (REPO / path).exists() else '❌'} {path}")
 
 dfs = {{}}
+_missing = []
 for name, path in (("train", TRAIN_CSV), ("val", VAL_CSV), ("test", TEST_CSV)):
     p = REPO / path
     if not p.exists():
-        raise SystemExit(f"❌ Thiếu {path}")
+        _missing.append(path)
+        continue
     dfs[name] = pd.read_csv(p)
+
+if _missing:
+    _splits_dir = REPO / "data" / "splits"
+    _have = sorted(q.name for q in _splits_dir.glob("*.csv")) if _splits_dir.is_dir() else []
+    _nl = chr(10)
+    _lines = ["\u274c Thi\u1ebfu " + str(len(_missing)) + " file split:"]
+    _lines += ["   - " + m for m in _missing]
+    _lines += [
+        "",
+        "   Nguy\u00ean nh\u00e2n: data.7z ch\u01b0a \u0111\u01b0\u1ee3c gi\u1ea3i n\u00e9n, ho\u1eb7c archive kh\u00f4ng ch\u1ee9a b\u1ed9 HQ.",
+        "   C\u00e1ch kh\u1eafc ph\u1ee5c:",
+        "   1. Upload data.7z l\u00ean /content/data.7z r\u1ed3i ch\u1ea1y l\u1ea1i \u00f4 'T\u1ea3i data.7z'",
+        "   2. Ki\u1ec3m tra c\u1ea5u tr\u00fac archive: 7z l /content/data.7z",
+        "      (ph\u1ea3i c\u00f3 data/splits/*.csv + data/processed/)",
+        "   File split hi\u1ec7n c\u00f3 trong data/splits/: "
+        + (", ".join(_have[:12]) if _have else "(th\u01b0 m\u1ee5c r\u1ed7ng)"),
+    ]
+    raise SystemExit(_nl.join(_lines))
     cnt = Counter(dfs[name]["label"].astype(int).tolist())
     vals = [cnt.get(i, 0) for i in range(10)]
     print(f"\\n{{name}}: n={{len(dfs[name])}}  min/max={{min(vals)}}/{{max(vals)}}")
@@ -309,6 +413,7 @@ CELL_MEL_CACHE = code(
 # Tính mel 1 lần rồi lưu .npy -> đọc ~1 ms/mẫu (nhanh gấp ~60 lần).
 # Trên Colab: ~20-30 phút, đổi lại tiết kiệm hàng giờ mỗi epoch.
 import time
+import pandas as pd
 
 CACHE_ROOT = REPO / "data/processed/audio_mel_cache"
 MEL_MANIFESTS = {{
@@ -322,12 +427,28 @@ if BRANCH != "audio":
 else:
     # Manifest _mel đã có sẵn -> chỉ trỏ sang, không tính lại (tiết kiệm ~30 phút
     # khi chạy lại notebook sau khi Colab ngắt session).
+    # PHẢI kiểm tra file .npy thật sự tồn tại, không chỉ manifest — nếu cache bị
+    # xoá giữa chừng thì manifest cũ vẫn còn nhưng dẫn tới file không tồn tại.
     _already = {{}}
     for _tag, _csv in MEL_MANIFESTS.items():
         _mel_csv = Path(_csv).with_name(
             Path(_csv).stem + "_mel" + Path(_csv).suffix)
-        if _mel_csv.exists():
-            _already[_tag] = str(_mel_csv)
+        if not _mel_csv.exists():
+            continue
+        try:
+            _df = pd.read_csv(_mel_csv)
+            if "mel_path" not in _df.columns or len(_df) == 0:
+                continue
+            _np = [Path(p) for p in _df["mel_path"].tolist()]
+            if not all(p.exists() for p in _np):
+                _miss = sum(1 for p in _np if not p.exists())
+                print(f"⚠️  Cache mel {{_tag}}: thiếu {{_miss}}/{{len(_np)}} file .npy"
+                      " → sẽ tính lại")
+                continue
+        except Exception as _exc:
+            print(f"⚠️  Đọc manifest mel {{_tag}} lỗi: {{_exc}} → sẽ tính lại")
+            continue
+        _already[_tag] = str(_mel_csv)
     if len(_already) == len(MEL_MANIFESTS):
         print("✅ Manifest mel đã có sẵn — bỏ qua bước tính cache")
         MEL_MANIFESTS = _already
