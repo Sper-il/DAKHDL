@@ -327,29 +327,23 @@ export function refineVoiceProbabilitiesWithPitch(
     sad: 0,
     surprise: 0,
     neutral: 0,
-    contempt: 0,
-    boredom: 0,
-    excited: 0,
   };
 
-  // Nốt cao + biên độ quãng giọng rộng / vút lên -> Hào hứng, Ngạc nhiên, Vui vẻ, Sợ hãi
+  // Nốt cao + biên độ quãng giọng rộng / vút lên -> Ngạc nhiên, Vui vẻ, Sợ hãi
   if (pitch.register === 'high') {
-    boost.excited += 0.35;
+    boost.happy += 0.35;
     boost.surprise += 0.30;
-    boost.happy += 0.22;
     boost.fear += 0.18;
-    boost.boredom -= 0.25;
     boost.sad -= 0.15;
   } else if (pitch.register === 'low') {
-    // Nốt trầm -> Buồn, Chán nản, Khinh bỉ, Trung tính (hoặc Giận dữ trầm gằn nếu năng lượng cao)
+    // Nốt trầm -> Buồn, Trung tính (hoặc Giận dữ trầm gằn nếu năng lượng cao)
     if (pitch.highBandRatio > 0.24 || pitch.spectralCentroidHz > 1450) {
       boost.angry += 0.32;
-      boost.contempt += 0.18;
+      boost.disgust += 0.18;
     } else {
       boost.sad += 0.28;
-      boost.boredom += 0.30;
-      boost.neutral += 0.15;
-      boost.excited -= 0.25;
+      boost.neutral += 0.30;
+      boost.happy -= 0.25;
       boost.surprise -= 0.20;
     }
   }
@@ -357,20 +351,19 @@ export function refineVoiceProbabilitiesWithPitch(
   // Biến thiên quãng giọng (Semitone Span) & Xu hướng lên/xuống cuối câu
   if (pitch.intonation === 'rising') {
     boost.surprise += 0.28;
-    boost.excited += 0.22;
+    boost.happy += 0.22;
     boost.fear += 0.14;
   } else if (pitch.intonation === 'falling') {
     boost.sad += 0.22;
-    boost.boredom += 0.18;
+    boost.neutral += 0.18;
     boost.disgust += 0.12;
   } else if (pitch.intonation === 'steady' && pitch.pitchSpanSemitones < 2.6) {
     boost.neutral += 0.25;
-    boost.boredom += 0.25;
-    boost.excited -= 0.20;
+    boost.happy -= 0.20;
   } else if (pitch.intonation === 'dynamic') {
-    boost.excited += 0.25;
+    boost.happy += 0.25;
     boost.angry += 0.20;
-    boost.happy += 0.18;
+    boost.surprise += 0.18;
   }
 
   const out: Partial<Record<EmotionKey, number>> = {};

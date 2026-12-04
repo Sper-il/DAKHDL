@@ -215,9 +215,6 @@ function fuseCnnWithFacialActionUnits(
     sad: 0,
     surprise: 0,
     neutral: 0,
-    contempt: 0,
-    boredom: 0,
-    excited: 0,
   };
 
   // 1. Lông mày nhíu + mắt nheo -> Giận dữ / Ghê tởm
@@ -226,7 +223,7 @@ function fuseCnnWithFacialActionUnits(
     auBoost.disgust += feat.browFurrow * 0.55;
     auBoost.neutral -= 0.25;
   }
-  // 2. Lông mày nhướn cao + mắt mở to + miệng há -> Ngạc nhiên / Sợ hãi / Hào hứng
+  // 2. Lông mày nhướn cao + mắt mở to + miệng há -> Ngạc nhiên / Sợ hãi / Vui vẻ
   if (feat.browRaise > 0.28 || feat.eyeWide > 0.30) {
     const openFactor = 0.5 * (feat.browRaise + feat.eyeWide);
     if (feat.jawOpen > 0.30) {
@@ -236,21 +233,20 @@ function fuseCnnWithFacialActionUnits(
       auBoost.surprise += openFactor * 0.45;
     }
   }
-  // 3. Cười + Mở miệng + Mắt nheo cười -> Hào hứng vs Vui vẻ
+  // 3. Cười + Mở miệng + Mắt nheo cười -> Vui vẻ (mạnh) vs Ngạc nhiên (miệng há)
   if (feat.mouthSmile > 0.32) {
     if (feat.jawOpen > 0.28) {
-      auBoost.excited += feat.mouthSmile * 0.95 + feat.jawOpen * 0.45;
-      auBoost.happy += feat.mouthSmile * 0.65;
+      auBoost.happy += feat.mouthSmile * 0.95 + feat.jawOpen * 0.45;
+      auBoost.surprise += feat.jawOpen * 0.35;
     } else {
       auBoost.happy += feat.mouthSmile * 0.95;
-      auBoost.excited += feat.mouthSmile * 0.35;
     }
     auBoost.sad -= 0.35;
     auBoost.angry -= 0.35;
   }
-  // 4. Nhếch lệch một bên mép -> Khinh bỉ (Contempt - AU12 Unilateral / AU14 Dimpler)
+  // 4. Nhếch lệch một bên mép -> Ghê tởm (AU12 Unilateral / AU14 Dimpler)
   if (feat.lipAsymmetry > 0.26 && feat.jawOpen < 0.25) {
-    auBoost.contempt += feat.lipAsymmetry * 1.15;
+    auBoost.disgust += feat.lipAsymmetry * 1.15;
   }
   // 5. Nheo mắt mạnh + nhăn mũi/môi trên -> Ghê tởm (Disgust)
   if (feat.eyeSquint > 0.36 && feat.mouthFrown > 0.24 && feat.mouthSmile < 0.2) {
@@ -260,14 +256,14 @@ function fuseCnnWithFacialActionUnits(
   if (feat.mouthFrown > 0.26 && feat.mouthSmile < 0.18) {
     auBoost.sad += feat.mouthFrown * 0.85;
   }
-  // 7. Mí mắt trĩu thấp + cơ mặt ít biến động -> Chán nản (Boredom)
+  // 7. Mí mắt trĩu thấp + cơ mặt ít biến động -> Trung tính (boredom từ chán nản -> neutral)
   if (
     feat.eyeAperture < 0.34 &&
     feat.mouthSmile < 0.15 &&
     feat.browRaise < 0.18 &&
     feat.jawOpen < 0.20
   ) {
-    auBoost.boredom += 0.65;
+    auBoost.neutral += 0.65;
   }
 
   const out: Partial<Record<EmotionKey, number>> = {};
@@ -353,7 +349,7 @@ class FaceEmotionEngine {
         .catch((err) => {
           throw new Error(
             `Không đọc được file ONNX của FaceCNN (/models/face_cnn_runs.onnx). ` +
-              `Hãy chạy: python web/scripts/export_runs_to_onnx.py  — ${err?.message ?? err}`,
+              `Hãy chạy: python scripts/export_runs_to_onnx.py  — ${err?.message ?? err}`,
           );
         });
 
@@ -467,8 +463,7 @@ class FaceEmotionEngine {
     const pRuns = softmax(outTensor.data as Float32Array);
     outTensor.dispose?.();
 
-    // Model có thể có SỐ LỚP KHÁC 10 (checkpoint thực tế hiện là 7 lớp).
-    // Ánh xạ index của model -> vị trí trong EMOTION_KEYS (10 lớp);
+    // Model có thể khác số lớp của UI -> ánh xạ index qua MODEL_TO_UI_INDEX;
     // các lớp không có model sẽ giữ xác suất 0.
     const raw: Partial<Record<EmotionKey, number>> = {};
     for (const k of EMOTION_KEYS) raw[k] = 0;
@@ -510,7 +505,7 @@ class FaceEmotionEngine {
   }
 
   /**
-   * Quét luồng Video trực tiếp: 478 điểm đường nét (Mày, Mắt, Mũi, Miệng) + Căn chỉnh mặt + FaceCNN 10 lớp.
+   * Quét luồng Video trực tiếp: 478 điểm đường nét (Mày, Mắt, Mũi, Miệng) + Căn chỉnh mặt + FaceCNN.
    */
   detectVideoFrame(
     video: HTMLVideoElement,

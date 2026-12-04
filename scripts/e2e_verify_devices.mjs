@@ -6,7 +6,8 @@ import { fileURLToPath } from 'node:url';
 import { createServer, preview } from 'vite';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const webRoot = path.resolve(__dirname, '..');
+// Script nằm ở `scripts/` (gốc repo) -> thư mục web client là `web/`
+const webRoot = path.resolve(__dirname, '..', 'web');
 
 const CHROME_CANDIDATES = [
   'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe',

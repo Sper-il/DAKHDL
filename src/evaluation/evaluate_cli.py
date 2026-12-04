@@ -1,18 +1,19 @@
 #!/usr/bin/env python
 """Đánh giá lại một checkpoint tốt nhất (best.pt) trên tập val và/hoặc test.
-Ví dụ sử dụng:
-    python evaluate.py --run-dir runs/face_resnet18_2026... --splits val test
-    python evaluate.py --run-dir runs/audio_x --set data_root=/content/data
+
+Cách chạy (từ gốc repo):
+    python -m src.evaluation.evaluate_cli --run-dir results/runs/face_resnet18_2026... --splits val test
+    python -m src.evaluation.evaluate_cli --run-dir results/runs/audio_x --set data_root=/content/data
 """
 import argparse
 from pathlib import Path
 
-from src.config_runtime import ap_dung_ghi_de
-from src.data.datasets import dung_bo_du_lieu
-from src.data.labels import lay_ten_lop
-from src.models.architectures import dung_mo_hinh
-from src.training.trainer_legacy import (bao_cao_cuoi, chon_thiet_bi,
-                                         tai_checkpoint, tao_dataloader)
+from ..config_runtime import ap_dung_ghi_de
+from ..data.datasets import dung_bo_du_lieu
+from ..data.labels import lay_ten_lop
+from ..models.architectures import dung_mo_hinh
+from ..training.trainer_legacy import (bao_cao_cuoi, chon_thiet_bi,
+                                       tai_checkpoint, tao_dataloader)
 
 
 def chay_danh_gia():

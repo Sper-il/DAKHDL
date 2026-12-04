@@ -1,17 +1,17 @@
 #!/usr/bin/env python
 """Kịch bản dòng lệnh huấn luyện một nhánh mô hình (khuôn mặt hoặc giọng nói).
-Ví dụ sử dụng:
-    python train.py --config configs/face.yaml  --set data_root=/content/data
-    python train.py --config configs/audio.yaml --set data_root=/content/data train.epochs=40
-    python train.py --config configs/audio_datviet.yaml --init-ckpt runs/audio_cnn_xxx/best.pt --set data_root=/content/data_datviet
-    python train.py --config configs/face.yaml --run-dir runs/face_x --resume
+
+Cách chạy (từ gốc repo):
+    python -m src.training.train_cli --config configs/face.yaml  --set data_root=/content/data
+    python -m src.training.train_cli --config configs/audio.yaml --set data_root=/content/data train.epochs=40
+    python -m src.training.train_cli --config configs/face.yaml --run-dir results/runs/face_x --resume
 """
 import argparse
 import datetime
 from pathlib import Path
 
-from src.config_runtime import doc_cau_hinh
-from src.training.trainer_legacy import huan_luyen
+from ..config_runtime import doc_cau_hinh
+from .trainer_legacy import huan_luyen
 
 
 def chay_chuong_trinh():

@@ -3,7 +3,9 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const rootDir = path.resolve(__dirname, '..');
+// Script nằm ở `scripts/` (gốc repo) -> thư mục web client là `web/`
+const repoDir = path.resolve(__dirname, '..');
+const rootDir = path.join(repoDir, 'web');
 const modelsDir = path.join(rootDir, 'public', 'models');
 const ortWasmDir = path.join(rootDir, 'public', 'wasm', 'ort');
 const mpWasmDir = path.join(rootDir, 'public', 'wasm', 'mediapipe');

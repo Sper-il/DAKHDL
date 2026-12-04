@@ -1,5 +1,9 @@
 # PROMPT LOG
 
+> **Ghi chú (2026-12-04):** File này là **nhật ký lịch sử** các phiên làm việc — giữ nguyên nội dung để phục vụ minh bạch học thuật.
+> Trạng thái thiết kế **hiện tại** của project nằm ở `docs/progress_status.md` (single source of truth), tài liệu kỹ thuật ở `docs/`.
+> ⚠️ Các mục `P-0xx` ghi nhận trạng thái **thời điểm đó** (một số mục mô tả thang 10 lớp đã bị bỏ — xem `docs/decisions.md` D-13).
+
 Nhật ký prompt đã dùng với AI trong quá trình xây dựng hệ thống **Nhận diện Cảm xúc Đa phương thức (Khuôn mặt + Giọng nói — Late Fusion)** (`Model-face-audio-test`), phục vụ tái lập, minh bạch và nộp đồ án.
 Trạng thái: `OK` | `PARTIAL` | `FAIL` | `TODO`. Ghi nhận đầy đủ cả các lần gặp lỗi môi trường / lệch kiến trúc / phải chỉnh sửa lại.
 Quy tắc: mỗi mục ghi rõ mục tiêu nhỏ, prompt theo bước, kết quả, file thay đổi, cách kiểm chứng và vấn đề phát sinh (nếu có).
@@ -383,6 +387,28 @@ Quy tắc: mỗi mục ghi rõ mục tiêu nhỏ, prompt theo bước, kết qu�
 - **Cách kiểm chứng:** Đọc lại file, đối chiếu mã `P-0xx` liên tục không trùng lặp; hash 2 bản `.md` (gốc và `web/`) khớp nhau.
 - **Vấn đề / chỉnh sửa tay:** `PROMPTING_LOG.csv` dùng dấu phẩy làm dấu phân cách nên phải escape toàn bộ trường chứa dấu phẩy bằng dấu nháy kép.
 
+### P-035 | 2026-12-04 | Cursor | OK
+- **Mục tiêu:** Bỏ 3 lớp cảm xúc mở rộng (contempt, boredom, excited) và thu về thang 7 lớp cơ bản
+- **Prompt:**
+  ```text
+  bỏ 3 lớp kia đi
+  ```
+- **Kết quả:** Xoá `contempt`/`boredom`/`excited` khỏi toàn bộ hệ thống: `src/data/labels.py`, `src/data/make_splits.py` (`ASVP_MAP` còn 6 mã), `src/data/{face,audio}_dataset.py`, `src/models/architecture.py` + `__main__.py` (default `num_classes=7`), `configs/{model,data}_config.yaml` + `configs/face.yaml`, web client (`web/src/types/emotion.ts`, `web/src/config/runtimeModel.ts` → `UI_NUM_CLASSES=7`, logic AU-boost trong `faceEmotionEngine.ts` và pitch-prosody trong `pitchProsody.ts` chuyển sang lớp 7 tương đương, `web/public/demo_samples/manifest.json` còn 7 mục mặt + 7 mục tiếng). Xoá `src/data/add_face_extra.py` và `configs/face_10c.yaml` bằng `git rm`. Lý do: checkpoint thật là 7 lớp, `excited` nhánh mặt chỉ là proxy từ ảnh `happy` (nhãn nhiễu), `boredom` chỉ 358 ảnh, `contempt` không có ground truth chuẩn; web UI 10 lớp khiến 3 lớp luôn có xác suất 0.
+- **File thay đổi:** `src/data/labels.py`, `src/data/make_splits.py`, `src/data/face_dataset.py`, `src/data/audio_dataset.py`, `src/models/architecture.py`, `src/models/__main__.py`, `configs/model_config.yaml`, `configs/data_config.yaml`, `configs/face.yaml`, `web/src/types/emotion.ts`, `web/src/config/runtimeModel.ts`, `web/src/services/faceEmotionEngine.ts`, `web/src/utils/pitchProsody.ts`, `web/public/demo_samples/manifest.json` (xoá: `src/data/add_face_extra.py`, `configs/face_10c.yaml`)
+- **Cách kiểm chứng:** `pytest tests/unit -q` pass; `python -m src.models` in ra shape `[B,7]` cho cả 2 nhánh; `npm run build` trong `web/` pass (tsc + vite).
+- **Vấn đề / chỉnh sửa tay:** Cần cập nhật đồng bộ toàn bộ 19 file `docs/` + `README.md` vì docs mô tả thang 10 lớp trong khi code đã là 7 lớp — thực hiện ở phiên `P-036`.
+
+### P-036 | 2026-12-04 | Cursor | OK
+- **Mục tiêu:** Cập nhật toàn bộ docs cho khớp thang 7 lớp, sắp xếp file cho logic và không hỏng đường dẫn
+- **Prompt:**
+  ```text
+  nhớ cập nhật lại các docs cho phù hợp, sắp xếp file cho logic và không hỏng đường dẫn
+  ```
+- **Kết quả:** Viết lại 8 file docs theo thang 7 lớp (`description.md`, `progress_status.md`, `models.md`, `architecture.md`, `eda.md`, `decisions.md`, `api.md`, `data.md`), sửa 8 file (`data-flow.md`, `evaluation.md`, `visualization.md`, `training.md`, `demo.md`, `setup.md`, `runbook.md`, `plan_remaining.md`, `AI_Usage.md`, `CHANGELOG.md`) và `README.md` gốc. Thêm quyết định **D-13** vào `docs/decisions.md` (thu về 7 lớp, đánh dấu D-10 đã hủy) và dòng module 17 + quyết định mới trong `docs/progress_status.md`. Sửa các đường dẫn hỏng do đợt tái cấu trúc: `src/models/face_cnn.py` + `audio_cnn.py` → `src/models/architectures.py`, `metrics.json` → `results.json`, `results/runs/<ts>_<branch>/` → `results/runs/<ts>/`, `src/models/fusion.py::EMOTIONS` → `src/data/labels.py::DANH_SACH_CAM_XUC_EN`. Sửa `docs/evaluation.md` (trạng thái EVAL đã có code thật, chỉ VISUALIZE chưa làm) và `docs/setup.md` (nguồn ASVP-ESD là Kaggle, không còn HF deprecated).
+- **File thay đổi:** 19 file trong `docs/` + `README.md`
+- **Cách kiểm chứng:** Kiểm tra tự động toàn bộ đường dẫn được nhắc trong docs đều tồn tại; grep toàn repo không còn tham chiếu thang 10 lớp ngoài các ghi chú lịch sử; `pytest tests/unit -q` + `python scripts/check_pending_modules.py` exit 0.
+- **Vấn đề / chỉnh sửa tay:** `plan_remaining.md` tồn tại ở cả gốc repo và `docs/` — bản gốc là bản trùng lặp cũ, cần dọn để tránh lệch nội dung.
+
 ## 📊 Tổng quan nhanh
 
 | Nhóm | Mã | Trạng thái |
@@ -395,6 +421,7 @@ Quy tắc: mỗi mục ghi rõ mục tiêu nhỏ, prompt theo bước, kết qu�
 | Bộ dữ liệu 10 lớp & train trên Colab | `P-025` → `P-029` | ✅ OK |
 | Rà soát dữ liệu mới + môi trường Node | `P-030` → `P-032` | ⚠️ PARTIAL |
 | Web client (React + Vite + ONNX) | `P-033` → `P-034` | ✅ OK |
+| Thu về thang 7 lớp + đồng bộ docs | `P-035` → `P-036` | ✅ OK |
 
-> Tổng: **34** mục · OK: **31** · PARTIAL: **3** · FAIL: **0**
+> Tổng: **36** mục · OK: **33** · PARTIAL: **3** · FAIL: **0**
 

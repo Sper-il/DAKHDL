@@ -2,10 +2,10 @@
 Nhận diện cảm xúc thời gian thực (Micro + Camera) - Mô hình kết hợp đa phương thức (FaceCNN + AudioCNN).
 Tương thích với Model-face-audio-test (ResNet-18 ảnh xám 48x48/96x96 + AudioCNN phổ Mel 128x128).
 
-Cách chạy:
-  python app_realtime_fusion.py
+Cách chạy (từ gốc repo):
+  python -m src.demo.realtime_app
   hoặc chỉ định checkpoint cụ thể:
-  python app_realtime_fusion.py --face-ckpt runs/face_resnet18_xxx/best.pt --audio-ckpt runs/audio_cnn_xxx/best.pt
+  python -m src.demo.realtime_app --face-ckpt results/runs/<ts>/best.pt --audio-ckpt results/runs/<ts>/best.pt
 """
 import argparse
 import glob
@@ -80,29 +80,14 @@ def ve_danh_sach_chu_tieng_viet(
     return khung_hinh
 
 
-# Thêm đường dẫn thư mục hiện tại để nạp src.models & src.labels
-THU_MUC_HIEN_TAI = Path(__file__).resolve().parent
-sys.path.insert(0, str(THU_MUC_HIEN_TAI))
+# Import tương đối (module nằm trong src/demo/)
+from ..data.labels import (CHI_SO_MAT_7_SANG_4, DANH_SACH_CAM_XUC_EN,
+                           DANH_SACH_CAM_XUC_VI, lay_ten_lop, lay_ten_lop_vi)
+from ..models.architectures import AudioCNN, FaceCNN
 
-try:
-    from src.models import FaceCNN, AudioCNN
-    from src.labels import (
-        DANH_SACH_CAM_XUC_EN,
-        DANH_SACH_CAM_XUC_VI,
-        CHI_SO_MAT_7_SANG_4,
-        lay_ten_lop,
-        lay_ten_lop_vi,
-    )
-except ImportError:
-    DANH_SACH_CAM_XUC_EN = ["angry", "disgust", "fear", "happy", "sad", "surprise", "neutral", "contempt", "boredom", "excited"]
-    DANH_SACH_CAM_XUC_VI = ["Giận dữ", "Ghê tởm", "Sợ hãi", "Vui vẻ", "Buồn", "Ngạc nhiên", "Trung tính", "Khinh bỉ", "Chán nản", "Hào hứng"]
-    CHI_SO_MAT_7_SANG_4 = [0, 3, 4, 6]
-
-    def lay_ten_lop(so_lop):
-        return ["angry", "happy", "sad", "neutral"] if so_lop == 4 else DANH_SACH_CAM_XUC_EN[:so_lop]
-
-    def lay_ten_lop_vi(so_lop):
-        return ["Giận dữ", "Vui vẻ", "Buồn", "Trung tính"] if so_lop == 4 else DANH_SACH_CAM_XUC_VI[:so_lop]
+# Gốc repo (để tìm file cascade Haar ở gốc và checkpoint trong results/runs/)
+THU_MUC_GOC_REPO = Path(__file__).resolve().parents[2]
+THU_MUC_HIEN_TAI = THU_MUC_GOC_REPO
 
 # ==========================================
 # HẰNG SỐ CẤU HÌNH THỜI GIAN THỰC
@@ -129,8 +114,8 @@ bo_doi_sang_db = T.AmplitudeToDB(stype="power", top_db=80)
 
 TEN_FILE_HAAR = "haarcascade_frontalface_default.xml"
 _danh_sach_ung_vien_haar = [
-    THU_MUC_HIEN_TAI / TEN_FILE_HAAR,
-    THU_MUC_HIEN_TAI.parent / "code lấy cam vs mic" / TEN_FILE_HAAR,
+    THU_MUC_GOC_REPO / TEN_FILE_HAAR,
+    THU_MUC_GOC_REPO / "code lấy cam vs mic" / TEN_FILE_HAAR,
     THU_MUC_HIEN_TAI.parent / TEN_FILE_HAAR,
 ]
 _duong_dan_haar = None
@@ -141,7 +126,57 @@ for duong_dan_thu in _danh_sach_ung_vien_haar:
 if _duong_dan_haar is None and hasattr(cv2, "data") and hasattr(cv2.data, "haarcascades"):
     _duong_dan_haar = cv2.data.haarcascades + TEN_FILE_HAAR
 
-bo_phat_hien_mat = cv2.CascadeClassifier(_duong_dan_haar if _duong_dan_haar else TEN_FILE_HAAR)
+# `opencv-python >= 5.0` đã bỏ `cv2.CascadeClassifier` (Haar cascade) — chỉ còn detector DNN.
+# Ưu tiên `FaceDetectorYN` (YuNet) nếu có; nếu không thì dùng Haar cascade khi bản OpenCV còn hỗ trợ.
+bo_phat_hien_mat = None
+bo_phat_hien_mat_yunet = None
+
+if hasattr(cv2, "FaceDetectorYN"):
+    try:
+        bo_phat_hien_mat_yunet = cv2.FaceDetectorYN_create()
+        # YuNet cần model ONNX; nạp nếu có sẵn trong repo, nếu không thì để None
+        _duong_dan_yunet = THU_MUC_GOC_REPO / "web" / "public" / "models" / "face_detection_yunet_2023mar.onnx"
+        if _duong_dan_yunet.is_file():
+            bo_phat_hien_mat_yunet.setInputSize((320, 320))
+            bo_phat_hien_mat_yunet.setModel(str(_duong_dan_yunet))
+        else:
+            bo_phat_hien_mat_yunet = None
+    except Exception:  # noqa: BLE001 - thiếu model thì fallback Haar
+        bo_phat_hien_mat_yunet = None
+
+if bo_phat_hien_mat_yunet is None and hasattr(cv2, "CascadeClassifier"):
+    bo_phat_hien_mat = cv2.CascadeClassifier(_duong_dan_haar if _duong_dan_haar else TEN_FILE_HAAR)
+
+
+def phat_hien_khuon_mat(anh_xam_nho, ty_le_thu: float = 0.5):
+    """Phát hiện khuôn mặt trong ảnh xám đã thu nhỏ -> khung [x, y, rong, cao] (đã nhân lại tỉ lệ).
+
+    Hỗ trợ 2 backend:
+      - `FaceDetectorYN` (YuNet) — ưu tiên, có sẵn ở `opencv-python >= 5.0`.
+      - `CascadeClassifier` (Haar) — fallback cho bản OpenCV cũ.
+
+    Trả về `None` nếu không phát hiện được.
+    """
+    if bo_phat_hien_mat_yunet is not None:
+        try:
+            _, ky_xam = bo_phat_hien_mat_yunet.detect(anh_xam_nho)
+            if ky_xam is not None and len(ky_xam) > 0:
+                # YuNet trả về (x, y, rong, cao, điểm mắt...) cho từng khuôn mặt
+                khung = np.asarray(ky_xam[0][:4], dtype=np.float32) / max(ty_le_thu, 1e-6)
+                return khung
+            return None
+        except Exception:  # noqa: BLE001 - lỗi detector -> thử backend còn lại
+            pass
+
+    if bo_phat_hien_mat is not None and not bo_phat_hien_mat.empty():
+        danh_sach = bo_phat_hien_mat.detectMultiScale(
+            anh_xam_nho, 1.2, 4, minSize=(int(50 * ty_le_thu), int(50 * ty_le_thu))
+        )
+        if len(danh_sach) > 0:
+            khung = np.array(max(danh_sach, key=lambda b: b[2] * b[3]),
+                             dtype=np.float32) / max(ty_le_thu, 1e-6)
+            return khung
+    return None
 
 
 def cat_khuon_mat(anh_xam, khung_bao):
@@ -241,13 +276,13 @@ def chay_ung_dung_thoi_gian_thuc():
 
     duong_dan_ckpt_mat = (
         tham_so.face_ckpt
+        or tim_checkpoint_moi_nhat("results/runs/*/best.pt")
         or tim_checkpoint_moi_nhat("runs/face_*/best.pt")
-        or tim_checkpoint_moi_nhat("runs/face_*/**/best.pt")
     )
     duong_dan_ckpt_tieng = (
         tham_so.audio_ckpt
+        or tim_checkpoint_moi_nhat("results/runs/*/best.pt")
         or tim_checkpoint_moi_nhat("runs/audio_*/best.pt")
-        or tim_checkpoint_moi_nhat("runs/audio_*/**/best.pt")
     )
 
     mo_hinh_mat, tb_mat, dlc_mat, so_lop_mat = nap_nhanh_mo_hinh(
@@ -266,9 +301,10 @@ def chay_ung_dung_thoi_gian_thuc():
     nhan_tieng_viet = lay_ten_lop_vi(so_lop)
 
     if mo_hinh_mat is None and mo_hinh_tieng is None:
-        print("\n[CHÚ Ý] Chưa tìm thấy checkpoint trong thư mục runs/!")
+        print("\n[CHÚ Ý] Chưa tìm thấy checkpoint trong thư mục results/runs/!")
         print("  --> Ứng dụng sẽ chạy ở chế độ DEMO / KIỂM TRA tín hiệu (mô phỏng xác suất).")
-        print("  --> Khi train xong, bạn chỉ cần để best.pt trong runs/ hoặc dùng --face-ckpt / --audio-ckpt\n")
+        print("  --> Khi train xong, bạn chỉ cần để best.pt trong results/runs/<ts>/ "
+              "hoặc dùng --face-ckpt / --audio-ckpt\n")
 
     trong_so_mat = float(tham_so.w_face)
 
@@ -361,16 +397,16 @@ def chay_ung_dung_thoi_gian_thuc():
             danh_sach_chu_ve.append(("ĐANG TẮT CAMERA (Chế độ riêng tư)", (350, 360), 30, (0, 0, 255)))
 
         # 1. Phát hiện & cắt khuôn mặt (thu nhỏ 0.5 mỗi 3 khung hình để giữ 60 FPS)
-        if cam_dang_hoat_dong and not bo_phat_hien_mat.empty():
+        if cam_dang_hoat_dong and (bo_phat_hien_mat_yunet is not None
+                                  or (bo_phat_hien_mat is not None
+                                      and not bo_phat_hien_mat.empty())):
             anh_xam = cv2.cvtColor(khung_hinh, cv2.COLOR_BGR2GRAY)
             if so_dem_khung_hinh % 3 == 0:
                 ty_le_thu = 0.5
                 anh_xam_nho = cv2.resize(anh_xam, (0, 0), fx=ty_le_thu, fy=ty_le_thu)
-                danh_sach_mat = bo_phat_hien_mat.detectMultiScale(
-                    anh_xam_nho, 1.2, 4, minSize=(int(50 * ty_le_thu), int(50 * ty_le_thu))
-                )
-                if len(danh_sach_mat) > 0:
-                    khung_lon_nhat = np.array(max(danh_sach_mat, key=lambda b: b[2] * b[3]), dtype=np.float32) / ty_le_thu
+                khung_tim_thay = phat_hien_khuon_mat(anh_xam_nho, ty_le_thu)
+                if khung_tim_thay is not None:
+                    khung_lon_nhat = khung_tim_thay
                     khung_mat_muot = (
                         khung_lon_nhat if khung_mat_muot is None else 0.7 * khung_mat_muot + 0.3 * khung_lon_nhat
                     )

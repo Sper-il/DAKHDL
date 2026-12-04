@@ -3,7 +3,7 @@
 
 Vì ảnh mặt và âm thanh KHÔNG thuộc cùng một video clip gốc, ta ghép cặp ngẫu nhiên một mẫu mặt và một mẫu
 tiếng CÙNG NHÃN CẢM XÚC (lặp qua nhiều hạt giống ngẫu nhiên). Trọng số kết hợp chọn trên tập val, báo cáo trên test:
-    python fuse_eval.py --face-run runs/face_... --audio-run runs/audio_... --method geometric
+    python -m src.evaluation.fuse_cli --face-run results/runs/face_... --audio-run results/runs/audio_... --method geometric
 """
 import argparse
 import csv
@@ -13,8 +13,8 @@ from pathlib import Path
 
 import numpy as np
 
-from src.data.labels import lay_ten_lop
-from src.evaluation.metrics_legacy import tom_tat_ket_qua
+from ..data.labels import lay_ten_lop
+from .metrics_legacy import tom_tat_ket_qua
 
 GHI_CHU_HAN_CHE = (
     "LƯU Ý HẠN CHẾ: mặt và tiếng đến từ các bộ data khác nhau nên cặp được ghép nhân tạo theo nhãn. "

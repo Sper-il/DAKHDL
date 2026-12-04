@@ -1,13 +1,14 @@
-"""Tai ASVP-ESD (bo sung surprise/contempt/boredom/excited) vao data/raw/asvp.
+"""Tai ASVP-ESD (bo sung surprise) vao data/raw/asvp.
 
 Chay: python -m src.data.download_asvp [--out data/raw/asvp]
 
 Nguon thuc te da dung: Kaggle dejolilandry/asvpesdspeech-nonspeech-emotional-
 utterances (ban ASVP-ESD-Update: 13.964 WAV Audio + Bonus, giu 12.227 file
 thuoc 9/13 nhan). Ten file dang 03-<01 Speech|02 NonSpeech>-<emotion 01-13>-...
-ma cam xuc nam o token thu 3 (pos2): 01 boredom->8, 02 neutral->6, 03 happy->3,
-04 sad->4, 05 angry->0, 06 fear->2, 07 disgust/contempt->7, 08 surprise->5,
-09 excited->9 (bo qua 10 pleasure, 11 pain, 12 disappointment, 13 breath).
+ma cam xuc nam o token thu 3 (pos2): 02 neutral->6, 03 happy->3, 04 sad->4,
+05 angry->0, 06 fear->2, 08 surprise->5. Cac ma cua 3 lop da bo
+(01 boredom, 07 contempt, 09 excited) biet, cung bo qua 10 pleasure, 11 pain,
+12 disappointment, 13 breath.
 
 Xong chay: python -m src.data.make_splits (tu gop RAVDESS + CREMA-D + ASVP,
 split theo speaker, seed 42).

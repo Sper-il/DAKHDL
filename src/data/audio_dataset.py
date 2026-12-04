@@ -4,8 +4,7 @@ import numpy as np
 import torch
 from torch.utils.data import Dataset
 
-EMOTIONS = ["angry", "disgust", "fear", "happy", "sad", "surprise", "neutral",
-            "contempt", "boredom", "excited"]
+EMOTIONS = ["angry", "disgust", "fear", "happy", "sad", "surprise", "neutral"]
 
 
 class AudioDataset(Dataset):

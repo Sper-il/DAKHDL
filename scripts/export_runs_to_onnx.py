@@ -15,7 +15,7 @@ import struct
 import zipfile
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[2]
+ROOT = Path(__file__).resolve().parents[1]
 FACE_RUN = ROOT / "runs" / "face_cnn_combined_10c"
 AUDIO_RUN = ROOT / "runs" / "audio_cnn_combined_10c"
 FUSION_RUN = ROOT / "runs" / "fusion_combined_10c"

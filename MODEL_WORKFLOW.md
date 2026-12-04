@@ -1,5 +1,9 @@
 # Tài Liệu Chi Tiết Luồng Xử Lý Mô Hình, Tham Số & Hiệu Năng (Model Workflow)
 
+> **Ghi chú (2026-12-04):** File này là **tài liệu kỹ thuật lịch sử** của các lần train (Lần 1 `20261115`, Lần 2 `20261117`, và thử nghiệm thang 10 lớp). Giữ nguyên số liệu để phục vụ minh bạch học thuật.
+> ⚠️ **Mục 7** mô tả thử nghiệm **thang 10 lớp** đã bị bỏ khỏi thiết kế cuối cùng — xem `docs/decisions.md` D-13.
+> Trạng thái thiết kế **hiện tại** (thang 7 lớp): `docs/progress_status.md` · `docs/models.md` · `docs/architecture.md`.
+
 Tài liệu này trình bày toàn bộ quy trình xử lý toán học, ý nghĩa từng ký hiệu, kiến trúc tham số chi tiết, báo cáo hiệu năng và phân tích nguyên nhân giúp **Lần huấn luyện 2 (`20261117`)** vượt trội so với **Lần huấn luyện 1 (`20261115`)** của hệ thống **Nhận diện cảm xúc đa phương thức (Khuôn mặt + Giọng nói — Late Fusion)**.
 
 ---
@@ -147,7 +151,7 @@ F6: Logits z_f ──► Softmax ──► Xác suất p_face          │
 
 ##### C. Khối Hợp Nhất & Quyết Định Cuối (`FUSE` $\to$ `OUT`)
 
-- **Bước `FUSE` — `Late Fusion (Arithmetic / Geometric với trọng số w_face)` (`fuse_eval.py`):**
+- **Bước `FUSE` — `Late Fusion (Arithmetic / Geometric với trọng số w_face)` (`src/evaluation/fuse_cli.py`):**
   - **Đầu vào:** Cặp vector xác suất $p_{\text{face}} \in (0, 1)^7$ (từ `F6`) và $p_{\text{audio}} \in (0, 1)^7$ (từ `A5`), cùng trọng số $w_{\text{face}} \in [0, 1]$ (trọng số tối ưu tìm được trên tập `val` là $w_{\text{face}} = 0.5$, tức đóng góp cân bằng $50\% - 50\%$).
   - **Xử lý:**
     - Vì bộ dữ liệu mặt và tiếng độc lập nhau, `make_pairs()` ghép ngẫu nhiên không lặp $n_c = \min(n_{\text{face}, c}, n_{\text{audio}, c})$ cặp mẫu cùng nhãn cảm xúc $c$ (lặp lại trên $20$ `seeds` độc lập để tính trung bình $\pm$ độ lệch chuẩn khách quan).
@@ -161,7 +165,7 @@ F6: Logits z_f ──► Softmax ──► Xác suất p_face          │
   - **Xử lý:** Chọn chỉ số lớp có xác suất lớn nhất $\hat{y} = \arg\max_{c \in \{0..6\}} p_{\text{final}, c}$, tra bảng nhãn chuẩn `EMOTIONS` / `EMOTIONS_VI` (`0: angry/Giận dữ`, `1: disgust/Ghê tởm`, `2: fear/Sợ hãi`, `3: happy/Vui vẻ`, `4: sad/Buồn`, `5: surprise/Ngạc nhiên`, `6: neutral/Trung tính`).
   - **Đầu ra & Ý nghĩa:** Nhãn cảm xúc dự đoán cuối cùng $\hat{y}$ kèm độ tự tin phần trăm ($p_{\text{final}, \hat{y}} \times 100\%$), dùng để tính Ma trận nhầm lẫn, Accuracy, Macro-F1 (khi đánh giá offline) hoặc hiển thị trực tiếp lên màn hình (khi chạy demo thời gian thực).
 
-### 1.2. Sơ đồ Suy luận Thời gian thực (`app_realtime_fusion.py`)
+### 1.2. Sơ đồ Suy luận Thời gian thực (`src/demo/realtime_app.py`)
 
 ```mermaid
 flowchart LR
@@ -303,7 +307,7 @@ $$\phi(t) = \begin{cases} \dfrac{t + 1}{T_w}, & \text{nếu } t < T_w \quad \tex
 
 ### Bước 4: Hợp Nhất Đa Phương Thức (Late Fusion) & Chỉ Số Đánh Giá
 
-#### 4.1. Hai phương pháp Late Fusion (`fuse_eval.py`)
+#### 4.1. Hai phương pháp Late Fusion (`src/evaluation/fuse_cli.py`)
 Cho phân bố xác suất nhánh mặt $p^{(f)} \in \mathbb{R}^K$, nhánh tiếng $p^{(a)} \in \mathbb{R}^K$ và trọng số mặt $w \in [0, 1]$:
 
 1. **Trung bình cộng tuyến tính (`arithmetic`):**
@@ -312,7 +316,7 @@ Cho phân bố xác suất nhánh mặt $p^{(f)} \in \mathbb{R}^K$, nhánh tiế
    $$\ell_c = w \ln\big(\max(p_c^{(f)}, 10^{-9})\big) + (1 - w) \ln\big(\max(p_c^{(a)}, 10^{-9})\big)$$
    $$p_c^{\text{geom}} = \frac{\exp(\ell_c - \ell_{\max})}{\sum_{j=0}^{K-1} \exp(\ell_j - \ell_{\max})} \propto \left(p_c^{(f)}\right)^w \cdot \left(p_c^{(a)}\right)^{1-w}$$
 
-#### 4.2. Xử lý làm mượt trong Suy luận Thời gian thực (`app_realtime_fusion.py`)
+#### 4.2. Xử lý làm mượt trong Suy luận Thời gian thực (`src/demo/realtime_app.py`)
 - **Làm mượt vị trí khung mặt (EMA Box):** $b_t = 0.7\, b_{t-1} + 0.3\, b_{\text{new}}$, chống rung khung xanh ở tốc độ 60 FPS.
 - **Ngưỡng kích hoạt tiếng nói:** $\text{RMS} = \sqrt{\frac{1}{L}\sum_{i=1}^{L} s_i^2} > 0.005$ ($L = 48,000$ mẫu). Nếu không có tiếng, hệ thống tự chuyển sang `FACE-ONLY`; nếu mất mặt quá `1.0s`, tự chuyển sang `AUDIO-ONLY`.
 - **Làm mượt xác suất dự đoán (EMA Probabilities):**
@@ -440,7 +444,7 @@ Sự bứt phá tổng thể từ **75.09% lên 82.13% (+7.05% Accuracy trên Te
 | **Late Fusion — Lần 1** (`arithmetic`, $w=0.5$) | 76.38% | 75.55% | — | 75.09% ± 0.53% | 73.16% ± 0.67% | — | — |
 | **Late Fusion — Lần 2** (`geometric`, $w=0.5$) | **82.81%** | **81.01%** | — | **82.13% ± 0.50%** | **78.95% ± 0.63%** | — | **+7.05%** |
 
-*(Ghi chú: Trong `fuse_eval.py`, chỉ số từng nhánh đơn lẻ `w=1.0` và `w=0.0` được tính trên tập con ghép cặp cân bằng theo $\min(n_{\text{face}, c}, n_{\text{audio}, c})$ qua 20 hạt giống ngẫu nhiên nên xê dịch nhẹ ~0.1–0.4% so với đánh giá toàn bộ tập Test đơn lẻ).*
+*(Ghi chú: Trong `src/evaluation/fuse_cli.py`, chỉ số từng nhánh đơn lẻ `w=1.0` và `w=0.0` được tính trên tập con ghép cặp cân bằng theo $\min(n_{\text{face}, c}, n_{\text{audio}, c})$ qua 20 hạt giống ngẫu nhiên nên xê dịch nhẹ ~0.1–0.4% so với đánh giá toàn bộ tập Test đơn lẻ).*
 
 ### 6.3. Hiệu năng Chi tiết Từng Lớp trên Tập Test (Model Tốt Nhất — Lần 2 `20261117`)
 
@@ -482,9 +486,14 @@ Sự bứt phá tổng thể từ **75.09% lên 82.13% (+7.05% Accuracy trên Te
 
 ---
 
-## 7. Nâng Cấp Hệ Thống 10 Lớp & Giao Diện Web (`web/`) — 1 FaceCNN + 1 AudioCNN (`data/` + `runs/`)
+## 7. Thử Nghiệm Thang 10 Lớp & Giao Diện Web (`web/`) — 1 FaceCNN + 1 AudioCNN (`data/` + `runs/`)
 
-Phiên bản hiện tại gỡ bỏ toàn bộ mô hình phân loại phụ (`enet_b0_8_best_afew.onnx`), chỉ giữ đúng **1 mô hình Khuôn mặt** và **1 mô hình Giọng nói** chạy **100% On-Device (Client-Side)** cho đủ **10 cảm xúc**: `angry` (Giận dữ), `disgust` (Ghê tởm), `fear` (Sợ hãi), `happy` (Vui vẻ), `sad` (Buồn), `surprise` (Ngạc nhiên), `neutral` (Trung tính), `contempt` (Khinh bỉ), `boredom` (Chán nản), `excited` (Hào hứng).
+> ⚠️ **Mục này ghi lại một thử nghiệm ĐÃ BỊ LOẠI khỏi thiết kế cuối cùng** (2026-12-04).
+> Lý do: checkpoint thực tế là 7 lớp, `excited` nhánh mặt chỉ là proxy từ ảnh `happy` (nhãn nhiễu), `boredom` chỉ 358 ảnh, `contempt` không có ground truth chuẩn; web UI 10 lớp khiến 3 lớp luôn có xác suất 0.
+> Thiết kế cuối cùng dùng **thang 7 lớp cơ bản** — xem `docs/decisions.md` (D-13) và `docs/progress_status.md`.
+> Các số liệu dưới đây giữ nguyên để phục vụ minh bạch học thuật, **không dùng làm kết quả chính thức của project**.
+
+Phiên bản thử nghiệm này gỡ bỏ toàn bộ mô hình phân loại phụ (`enet_b0_8_best_afew.onnx`), chỉ giữ đúng **1 mô hình Khuôn mặt** và **1 mô hình Giọng nói** chạy **100% On-Device (Client-Side)** cho đủ **10 cảm xúc**: `angry` (Giận dữ), `disgust` (Ghê tởm), `fear` (Sợ hãi), `happy` (Vui vẻ), `sad` (Buồn), `surprise` (Ngạc nhiên), `neutral` (Trung tính), `contempt` (Khinh bỉ), `boredom` (Chán nản), `excited` (Hào hứng).
 
 ### 7.1. Cách Ly Tuyệt Đối Tập Test (Zero Test Leakage) & Tiền Xử Lý 10 Lớp
 
@@ -534,7 +543,7 @@ flowchart LR
     F --> UI["Dashboard 10 Cảm Xúc + Biểu Đồ Cao Độ & Đường Nét Mặt"]
 ```
 
-Script [export_runs_to_onnx.py](file:///d:/DAKHDL-test-demo/web/scripts/export_runs_to_onnx.py) thực hiện gộp `Conv2d + BatchNorm2d` và xuất các nhánh `Slice -> GlobalAveragePool -> Flatten -> Concat -> Gemm` sang đồ thị ONNX IR v7 (Opset 13):
+Script [export_runs_to_onnx.py](file:///d:/DAKHDL-test-demo/scripts/export_runs_to_onnx.py) thực hiện gộp `Conv2d + BatchNorm2d` và xuất các nhánh `Slice -> GlobalAveragePool -> Flatten -> Concat -> Gemm` sang đồ thị ONNX IR v7 (Opset 13):
 - [face_cnn_runs.onnx](file:///d:/DAKHDL-test-demo/web/public/models/face_cnn_runs.onnx) (`44.13 MB`, input `[1, 1, 96, 96]`, output `[1, 10]`)
 - [audio_cnn_runs.onnx](file:///d:/DAKHDL-test-demo/web/public/models/audio_cnn_runs.onnx) (`5.87 MB`, input `[1, 1, 128, 128]`, output `[1, 10]`)
 - [runs_metadata.json](file:///d:/DAKHDL-test-demo/web/public/models/runs_metadata.json) & bộ 10 cặp mẫu kiểm thử từ tập `test` tại [manifest.json](file:///d:/DAKHDL-test-demo/web/public/demo_samples/manifest.json).
@@ -549,7 +558,7 @@ Script [export_runs_to_onnx.py](file:///d:/DAKHDL-test-demo/web/scripts/export_r
 
 ### 7.5. Kiểm Thử Tự Động E2E (`npm run test:e2e`) & Lệnh Khởi Chạy
 
-Kết quả chạy [e2e_verify_devices.mjs](file:///d:/DAKHDL-test-demo/web/scripts/e2e_verify_devices.mjs) trên cả **Vite Dev Server** và **Production Build Preview** (`0` lỗi Console/Runtime):
+Kết quả chạy [e2e_verify_devices.mjs](file:///d:/DAKHDL-test-demo/scripts/e2e_verify_devices.mjs) trên cả **Vite Dev Server** và **Production Build Preview** (`0` lỗi Console/Runtime):
 - **10/10 cặp ghép cảm xúc từ tập `test`** nhận diện chính xác: Giận dữ (`98.9%`), Ghê tởm (`97.2%`), Sợ hãi (`99.7%`), Vui vẻ (`99.3%`), Buồn (`97.6%`), Ngạc nhiên (`98.6%`), Trung tính (`97.0%`), Khinh bỉ (`75.6%`), Chán nản (`92.2%`), Hào hứng (`94.2%`).
 - **4/4 kích thước thiết bị** (`Laptop 1440×900`, `iPad Dọc 820×1180`, `iPad Ngang 1180×820`, `Mobile 390×844`): không tràn ngang (`overflowX <= 0`), bật/tắt lưới 478 điểm đường nét, Camera/Micro trực tiếp và Canvas Retina DPI hoạt động ổn định.
 

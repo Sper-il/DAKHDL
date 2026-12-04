@@ -15,12 +15,12 @@
 ## 1. Nguyên tắc
 - Một lần chạy chỉ sinh một `report.html` duy nhất trong `results/runs/<ts>/`.
 - Offline 100%: không CDN, không font ngoài, ảnh nhúng base64, CSS inline.
-- Số trong HTML phải khớp `metrics.json`, không sửa tay.
+- Số trong HTML phải khớp `results.json`, không sửa tay.
 - Dung lượng mục tiêu dưới 10 MB để nộp bài và chấm offline.
 
 ## 2. Luồng render
 ```
-metrics.json + plots/*.png + config.yaml
+results.json + plots/*.png + config.yaml
   → src/evaluation/visualize_html.py::build_report(run_dir)
   → results/runs/<ts>/report.html
 ```
@@ -50,8 +50,6 @@ python -m src.evaluation \
 # Mở báo cáo
 start results/runs/<ts>/report.html
 ```
-
-Kiểm tra: copy `report.html` sang máy khác không có mạng, double-click vẫn hiện đủ bảng và ảnh.
 
 ## 5. Xử lý sự cố
 - Thiếu ảnh: placeholder hiện "Chưa có ảnh mẫu", cần chạy `visualize.py` để sinh plots trước.

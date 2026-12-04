@@ -30,8 +30,13 @@ IMPLEMENTED_MODULES: dict[str, list[str]] = {
         "__main__.py",
         "audio_dataset.py",
         "dataloaders.py",
+        "datasets.py",
+        "data_utils.py",
+        "download_asvp.py",
+        "download_cremad.py",
         "face_dataset.py",
         "labels.py",
+        "make_demo.py",
         "make_processed.py",
         "make_splits.py",
         "split.py",
@@ -45,12 +50,17 @@ IMPLEMENTED_MODULES: dict[str, list[str]] = {
     ],
     "src/training": [
         "__main__.py",
+        "logging_utils.py",
+        "param_tracker.py",
+        "train_cli.py",
         "trainer.py",
         "trainer_legacy.py",
     ],
     "src/evaluation": [
         "__main__.py",
         "data.py",
+        "evaluate_cli.py",
+        "fuse_cli.py",
         "metrics.py",
         "metrics_legacy.py",
         "visualize.py",
@@ -59,6 +69,8 @@ IMPLEMENTED_MODULES: dict[str, list[str]] = {
     "src/demo": [
         "__init__.py",
         "__main__.py",
+        "emotion_predictor.py",
+        "realtime_app.py",
     ],
 }
 

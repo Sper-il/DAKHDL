@@ -3,15 +3,15 @@
 > Tài liệu kiến trúc model duy nhất. Đồng bộ với `configs/model_config.yaml` và `src/models/`.
 
 ## 1. Tổng quan
-Hệ thống gồm 2 nhánh độc lập cùng thang 10 lớp, sau đó gộp bằng late fusion có trọng số:
+Hệ thống gồm 2 nhánh độc lập cùng thang **7 lớp**, sau đó gộp bằng late fusion có trọng số:
 
 ```
-[Ảnh xám 48x48] → Face-CNN (ResNet-18 grayscale) → probs_face[10]
-[WAV 16 kHz mono 4s] → Mel 128x128 → Audio-CNN (4 khối conv + GAP) → probs_audio[10]
+[Ảnh xám 48x48] → Face-CNN (ResNet-18 grayscale) → probs_face[7]
+[WAV 16 kHz mono 4s] → Mel 128x128 → Audio-CNN (4 khối conv + GAP) → probs_audio[7]
 probs_face + probs_audio → Late Fusion (w_face * p_face + w_audio * p_audio) → emotion + confidence
 ```
 
-Mã nguồn: `src/models/face_cnn.py`, `src/models/audio_cnn.py`, `src/models/fusion.py`, dựng chung qua `src/models/architecture.py::build_model(kind)`.
+Mã nguồn: `src/models/architectures.py` (định nghĩa `FaceCNN` + `AudioCNN`), `src/models/fusion.py` (`fuse_probs`), dựng chung qua `src/models/architecture.py::build_model(kind)`.
 
 ## 1b. Các biến thể model (hyperparameter tuning)
 
@@ -33,7 +33,7 @@ Mã nguồn: `src/models/face_cnn.py`, `src/models/audio_cnn.py`, `src/models/fu
 > **Quy tắc:** chỉ chọn siêu tham số trên **val**. Test set giữ kín tới bước eval cuối. Chi tiết ở `docs/plan_remaining.md` khối T (T0–T6).
 
 ## 2. Danh mục cảm xúc
-Thứ tự cố định dùng chung cho **cả 2 nhánh**, 10 lớp:
+Thứ tự cố định dùng chung cho **cả 2 nhánh**, 7 lớp:
 
 | ID | Nhãn | Ghi chú |
 |----|------|---------|
@@ -44,33 +44,32 @@ Thứ tự cố định dùng chung cho **cả 2 nhánh**, 10 lớp:
 | 4 | sad | Buồn |
 | 5 | surprise | Ngạc nhiên (CREMA-D không có, bù từ ASVP-ESD) |
 | 6 | neutral | Trung tính (gộp calm) |
-| 7 | contempt | Khinh bỉ — ảnh từ AffectNet, tiếng từ ASVP-ESD |
-| 8 | boredom | Chán nản — ảnh từ Student Engagement, tiếng từ ASVP-ESD |
-| 9 | excited | Hào hứng — ảnh là proxy từ AffectNet happy, tiếng từ ASVP-ESD |
 
-Hằng số: `EMOTIONS` (10 lớp) và `EMOTIONS_7` (7 lớp gốc, dùng để đối chiếu) trong `src/models/fusion.py`. Cả `src/data/face_dataset.py` và `src/data/audio_dataset.py` dùng cùng thứ tự.
+Hằng số `DANH_SACH_CAM_XUC_EN` / `DANH_SACH_CAM_XUC_VI` trong `src/data/labels.py`. Cả `src/data/face_dataset.py` và `src/data/audio_dataset.py` dùng cùng thứ tự.
 
-## 3. Face-CNN — nhánh khuôn mặt (10 lớp)
+> 3 lớp mở rộng (contempt, boredom, excited) đã bị loại khỏi thiết kế — xem `docs/decisions.md` (2026-12-04).
+
+## 3. Face-CNN — nhánh khuôn mặt (7 lớp)
 - **Backbone**: ResNet-18, `pretrained=True` theo `configs/model_config.yaml`.
-- **Thích ứng ảnh xám**: `conv1` từ 3 kênh về 1 kênh, khởi tạo bằng trung bình trọng số RGB (`old.weight.mean(dim=1)`), giữ lại khả năng transfer learning. Xem `src/models/face_cnn.py`.
-- **Head**: `fc` thay bằng `Linear(in_features, 10)`.
+- **Thích ứng ảnh xám**: `conv1` từ 3 kênh về 1 kênh, khởi tạo bằng trung bình trọng số RGB (`old.weight.mean(dim=1)`), giữ lại khả năng transfer learning. Xem `src/models/architectures.py`.
+- **Head**: `fc` thay bằng `Linear(in_features, 7)`.
 - **Input**: batch `[B,1,48,48]`, normalize mean 0,5 std 0,5.
-- **Output**: logits `[B,10]`, softmax thành `probs[10]`.
+- **Output**: logits `[B,7]`, softmax thành `probs[7]`.
 - **Tham số**: khoảng 11,17M (ResNet-18 chuẩn).
-- **Loss**: `CrossEntropyLoss` có trọng số lớp khi mất cân bằng (FER2013 disgust 436 mẫu, lớp mới boredom 358), dựng qua `build_loss(class_weights)`.
+- **Loss**: `CrossEntropyLoss` có trọng số lớp khi mất cân bằng (FER2013 disgust 436 mẫu), dựng qua `build_loss(class_weights)`.
 
-## 4. Audio-CNN — nhánh giọng nói (10 lớp)
-- **Kiến trúc**: 4 khối `Conv2d-BatchNorm-ReLU x2 + MaxPool2d(2)`, kênh tăng dần 32 → 64 → 128 → 256, sau đó `AdaptiveAvgPool2d(1)`. Xem `src/models/audio_cnn.py`.
-- **Head**: `Flatten → Dropout(0,3) → Linear(256,128) → ReLU → Dropout(0,3) → Linear(128,10)`.
-- **Input**: Mel-spectrogram log-mel `[B,1,128,128]` (128 mel x 128 khung, chuẩn hóa mean/std theo mẫu).
-- **Output**: logits `[B,10]` (7 lớp gốc + contempt/boredom/excited), softmax thành `probs[10]`.
+## 4. Audio-CNN — nhánh giọng nói (7 lớp)
+- **Kiến trúc**: 4 khối `Conv2d-BatchNorm-ReLU x2 + MaxPool2d(2)`, kênh tăng dần 32 → 64 → 128 → 256, sau đó `AdaptiveAvgPool2d(1)`. Xem `src/models/architectures.py`.
+- **Head**: `Flatten → Dropout(0,3) → Linear(256,128) → ReLU → Dropout(0,3) → Linear(128,7)`.
+- **Input**: Mel-spectrogram log-mel `[B,1,128,128]` (128 mel × 128 khung, chuẩn hóa mean/std theo mẫu).
+- **Output**: logits `[B,7]`, softmax thành `probs[7]`.
 - **Tham số**: khoảng 1,21M, nhẹ hơn nhánh mặt nhiều, train nhanh trên CPU.
-- **Nguồn nhãn**: RAVDESS (7 lớp) + CREMA-D (6 lớp, thiếu surprise) + ASVP-ESD (bù surprise/contempt/boredom/excited). Xem `ASVP_MAP` trong `src/data/make_splits.py`.
+- **Nguồn nhãn**: RAVDESS (7 lớp) + CREMA-D (6 lớp, thiếu surprise) + ASVP-ESD (bù surprise). Xem `ASVP_MAP` trong `src/data/make_splits.py`.
 
 ## 5. Late Fusion
 - **Công thức**: `p_fused = w_face * p_face + w_audio * p_audio`, sau đó chuẩn hóa tổng bằng 1. Mặc định `w_face=0,5`, `w_audio=0,5`.
-- **Căn lớp**: cả 2 nhánh đều `[10]` cùng thứ tự label → `_align_probs` căn theo `min` nên giữ nguyên 10 lớp. Vẫn hỗ trợ fallback cắt về 7 lớp nếu 1 nhánh dùng checkpoint cũ.
-- **Hàm**: `fuse_probs(p_face, p_audio, w_face, w_audio)` và `predict_fused(face_logits, audio_logits, ...)` trong `src/models/fusion.py`.
+- **Căn lớp**: cả 2 nhánh đều `[7]` cùng thứ tự label → `_align_probs` căn theo `min` nên giữ nguyên 7 lớp. Vẫn hỗ trợ fallback cắt về số lớp nhỏ hơn nếu 1 nhánh dùng checkpoint cũ.
+- **Hàm**: `fuse_probs(p_face, p_audio, w_face, w_audio)` trong `src/models/fusion.py`. Hỗ trợ cả **NumPy** (vòng eval) lẫn **PyTorch** (forward trong lúc train) qua cơ chế tự phát hiện kiểu tensor.
 - **Tune trọng số**: `tune_on_val: true` trong `model_config.yaml`, học trên tập val ở giai đoạn eval, không tune trong lúc train nhánh.
 - **Vì sao late fusion**: 2 modalities khác tốc độ học, train riêng ổn định hơn early fusion; dễ ablation mặt đơn / tiếng đơn / fusion; thêm nhánh mới chỉ cần thêm trọng số.
 
@@ -81,12 +80,12 @@ File `configs/model_config.yaml`:
 face:
   name: face_resnet18_gray
   in_channels: 1
-  num_classes: 10
+  num_classes: 7
   pretrained: true
 audio:
   name: audio_cnn_4blocks
   in_channels: 1
-  num_classes: 10
+  num_classes: 7
   dropout: 0.3
 fusion:
   method: weighted_average
@@ -103,11 +102,11 @@ pytest tests/unit -q
 python -m src.models  # forward 1 batch giả, in shape + số tham số
 ```
 
-Forward 1 batch phải đúng shape mặt `[B,10]`, tiếng `[B,10]`, fusion ra `[B,10]` chuẩn hóa tổng bằng 1. Test suite gồm 7 case: fusion 10 lớp, fusion tương thích ckpt 7 lớp, fusion cùng shape, forward `FaceCNN`, forward `AudioCNN`, shape SpecAugment, label range.
+Forward 1 batch phải đúng shape mặt `[B,7]`, tiếng `[B,7]`, fusion ra `[B,7]` chuẩn hóa tổng bằng 1. Test suite gồm 10 case: fusion 7 lớp, fusion fallback số lớp nhỏ hơn, fusion NumPy↔Torch parity, forward `FaceCNN`/`AudioCNN` ở 7 và 10 lớp, shape SpecAugment, label range.
 
 ## 8. Giới hạn và hướng nâng cấp
 - Chỉ ảnh xám 48x48, chưa chịu mặt nghiêng mạnh hay che khuất.
 - Chỉ WAV 16 kHz mono 3–5 giây, chưa chịu nhiễu nền lớn.
-- Ảnh lớp mới (contempt/boredom/excited) đến từ nguồn ngoài FER2013, khác domain; `excited` là proxy từ ảnh `happy`.
+- Lớp `surprise` ở nhánh tiếng chỉ có ở ASVP-ESD → model có thể học "bộ nào thu âm"; đã tách kết quả theo nguồn để đối chiếu.
 - Fusion tuyến tính đơn giản, chưa học attention theo mẫu.
 - Hướng nâng cấp: SpecAugment mạnh hơn, học trọng số fusion trên val, thử backbone nhẹ (MobileNet) để chạy edge.

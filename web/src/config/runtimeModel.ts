@@ -2,26 +2,24 @@
  * Cấu hình runtime của model đang chạy trên web.
  *
  * ⚠️ KHÔNG hardcode ở nhiều nơi. Giá trị dưới đây được sinh tự động bởi
- * `web/scripts/export_runs_to_onnx.py` (đọc từ checkpoint `best.pt`).
+ * `scripts/export_runs_to_onnx.py` (đọc từ checkpoint `best.pt`).
  * Khi export lại ONNX, hãy chạy lại script để cập nhật file này.
  *
- * Hiện tại checkpoint thực tế trong repo là **7 lớp** (angry..neutral),
- * khác với bản `runs_metadata.json` gốc (10 lớp). Vì vậy:
- *  - `MODEL_NUM_CLASSES` = số lớp thật của model (7)
- *  - `MODEL_TO_UI_INDEX` = ánh xạ index của model -> vị trí trong EMOTION_KEYS (10 lớp)
- *  - 3 lớp UI không có model (contempt, boredom, excited) luôn nhận xác suất 0.
+ * Thiết kế đã thu về **7 lớp cảm xúc cơ bản** (angry, disgust, fear,
+ * happy, sad, surprise, neutral) — khớp với checkpoint thực tế trong repo.
+ * Model và giao diện dùng chung một thứ tự lớp nên index ánh xạ là đồng nhất.
  */
 
 /** Số lớp thật của model đang load (khớp output của file ONNX). */
 export const MODEL_NUM_CLASSES = 7;
 
-/** Số lớp hiển thị trên giao diện (10 cảm xúc). */
-export const UI_NUM_CLASSES = 10;
+/** Số lớp hiển thị trên giao diện (7 cảm xúc cơ bản). */
+export const UI_NUM_CLASSES = 7;
 
 /**
- * Ánh xạ index của model (0..MODEL_NUM_CLASSES-1) -> index trong EMOTION_KEYS (10 lớp).
+ * Ánh xạ index của model (0..MODEL_NUM_CLASSES-1) -> index trong EMOTION_KEYS.
  * Model 7 lớp theo thứ tự: angry, disgust, fear, happy, sad, surprise, neutral
- * -> khớp với 7 phần tử đầu của EMOTION_KEYS.
+ * -> khớp 1-1 với 7 phần tử của EMOTION_KEYS.
  */
 export const MODEL_TO_UI_INDEX: number[] = [0, 1, 2, 3, 4, 5, 6];
 

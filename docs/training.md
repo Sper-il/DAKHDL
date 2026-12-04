@@ -4,7 +4,7 @@
 
 ## 1. Nguyên tắc
 - Train riêng từng nhánh (face, audio), không train chung để tránh lệch tốc độ học.
-- Mỗi lần train sinh một folder `results/runs/<ts>_<branch>/` mới, không ghi đè.
+- Mỗi lần train sinh một folder `results/runs/<ts>/` mới, không ghi đè.
 - Best checkpoint chọn theo `val_f1_macro`, không theo loss train.
 - Mọi lần train đều lưu `config.yaml` để reproduce từ seed + config.
 
@@ -124,14 +124,22 @@ models/checkpoints/<branch>/
 
 ## 6. Output mỗi lần train
 ```
-results/runs/<ts>_<branch>/
+results/runs/<ts>/
 ├── config.yaml   # branch + train + data + model đã dùng
-├── tb/           # log TensorBoard (loss/train, loss/val, f1/val)
+├── train.log     # nhật ký văn bản có dấu thời gian (bộ trainer_legacy)
+├── epochs.csv    # mỗi epoch: train/val loss, acc, macro_f1, lr
+├── per_class.csv # mỗi epoch, mỗi lớp: precision/recall/F1/support
+├── params.csv    # mỗi epoch, mừi tensor tham số: w_norm, delta_norm, update_ratio, grad_norm
+├── steps.csv     # mỗi N bước: loss, batch_acc, lr, grad_norm
+├── plots/        # đồ thị train/val + heatmap tham số
+└── tb/           # log TensorBoard (loss/train, loss/val, f1/val, histogram)
 models/checkpoints/<branch>/
 ├── best.pt       # full checkpoint tốt nhất
 ├── best.state.pt # chỉ state_dict model tốt nhất
 └── last.pt       # checkpoint epoch cuối
 ```
+
+> Bộ log chi tiết (`train.log`, `epochs.csv`, `per_class.csv`, `params.csv`, `steps.csv`) do `src/training/trainer_legacy.py` sinh ra — đây là bộ code đã tạo ra checkpoint trong `results/runs/`.
 
 ## 7. Tiền kiểm bắt buộc
 - Overfit 1 batch nhỏ (`--sanity`) phải giảm loss về gần 0 trước khi train full.

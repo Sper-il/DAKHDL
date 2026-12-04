@@ -21,11 +21,11 @@ RAVDESS_MAP = {"01": 6, "02": 6, "03": 3, "04": 4, "05": 0, "06": 2, "07": 1, "0
 CREMA_MAP = {"ANG": 0, "DIS": 1, "FEA": 2, "HAP": 3, "SAD": 4, "NEU": 6}
 
 # ASVP-ESD filename: data/raw/asvp/Speech/actor_0/08_01_90_00_01_02_02_04.wav
-# 2 so dau la ma cam xuc 01-13: 01 boredom->8, 02 neutral->6, 03 happy->3,
-# 04 sad->4, 05 angry->0, 06 fear->2, 07 disgust/contempt->7,
-# 08 surprise->5, 09 excited->9 (bo qua 10 pleasure, 11 pain, 12 disappointment, 13 breath)
-ASVP_MAP = {"01": 8, "02": 6, "03": 3, "04": 4, "05": 0,
-            "06": 2, "07": 7, "08": 5, "09": 9}
+# 2 so dau la ma cam xuc 01-13: 02 neutral->6, 03 happy->3, 04 sad->4,
+# 05 angry->0, 06 fear->2, 08 surprise->5.
+# Cac ma cua 3 lop da bo (01 boredom, 07 contempt, 09 excited) biet,
+# cung bo qua 10 pleasure, 11 pain, 12 disappointment, 13 breath.
+ASVP_MAP = {"02": 6, "03": 3, "04": 4, "05": 0, "06": 2, "08": 5}
 
 
 def normalize_fer(raw_dir: Path) -> Path:
@@ -79,9 +79,9 @@ def build_audio_filelist(audio_root: Path, out_csv: Path, crema_root: Path | Non
                          "label": CREMA_MAP[emo_code], "source": "crema"})
     # 3. ASVP-ESD: data/raw/asvp/{Audio,Bonus}/actor_X/03-01-02-...wav
     # Format Kaggle: 03-<01 Speech|02 NonSpeech>-<emotion 01-13>-... ; emotion o token pos2
-    # Map: 01 boredom->8, 02 neutral->6, 03 happy->3, 04 sad->4, 05 angry->0,
-    #      06 fear->2, 07 disgust/contempt->7, 08 surprise->5, 09 excited->9
-    # (bo qua 10 pleasure, 11 pain, 12 disappointment, 13 breath)
+    # Map: 02 neutral->6, 03 happy->3, 04 sad->4, 05 angry->0, 06 fear->2, 08 surprise->5
+    # (bo qua 01 boredom, 07 contempt, 09 excited + 10 pleasure, 11 pain,
+    #  12 disappointment, 13 breath)
     if asvp_root is not None and asvp_root.exists():
         wavs = sorted(asvp_root.rglob("*.wav"))
         for w in wavs:

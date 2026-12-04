@@ -1,11 +1,11 @@
 """Module suy luận gọn nhẹ để tích hợp vào giao diện (Web/FastAPI, PyQt, Tkinter, Streamlit...).
 
 Cách dùng cho bạn làm giao diện:
-    from emotion_predictor import BoDuDoanCamXuc
+    from src.demo.emotion_predictor import BoDuDoanCamXuc
 
     bo_du_doan = BoDuDoanCamXuc(
-        face_ckpt="runs/face_resnet18_7c_10k_20261202_044024/best.pt",
-        audio_ckpt="runs/audio_cnn_20261117_063812/best.pt",
+        face_ckpt="results/runs/20261202_055803/best.pt",
+        audio_ckpt="results/runs/20261117_063812/best.pt",
         phuong_phap="geometric",   # hoặc "arithmetic"
         trong_so_mat=0.5,
     )
@@ -23,10 +23,11 @@ import torch
 import torch.nn.functional as F
 import torchaudio.transforms as T
 
-from src.data.labels import CHI_SO_MAT_7_SANG_4, lay_ten_lop, lay_ten_lop_vi
-from src.models.architectures import AudioCNN, FaceCNN
+from ..data.labels import CHI_SO_MAT_7_SANG_4, lay_ten_lop, lay_ten_lop_vi
+from ..models.architectures import AudioCNN, FaceCNN
 
-THU_MUC_GOC = Path(__file__).resolve().parent
+# Gốc repo (để tìm file cascade Haar)
+THU_MUC_GOC = Path(__file__).resolve().parents[2]
 
 
 class BoDuDoanCamXuc:
@@ -57,10 +58,24 @@ class BoDuDoanCamXuc:
         self.mel_tf = T.MelSpectrogram(sample_rate=16000, n_fft=1024, hop_length=512, n_mels=128)
         self.to_db = T.AmplitudeToDB(stype="power", top_db=80)
 
-        haar_path = THU_MUC_GOC / "haarcascade_frontalface_default.xml"
-        if not haar_path.exists() and hasattr(cv2, "data") and hasattr(cv2.data, "haarcascades"):
-            haar_path = Path(cv2.data.haarcascades) / "haarcascade_frontalface_default.xml"
-        self.face_cascade = cv2.CascadeClassifier(str(haar_path))
+        # `opencv-python >= 5.0` đã bỏ `cv2.CascadeClassifier` — dùng FaceDetectorYN (YuNet) nếu có.
+        self.face_cascade = None
+        self.face_detector_yunet = None
+        if hasattr(cv2, "FaceDetectorYN"):
+            try:
+                detector = cv2.FaceDetectorYN_create()
+                duong_dan_yunet = (THU_MUC_GOC / "web" / "public" / "models"
+                                   / "face_detection_yunet_2023mar.onnx")
+                if duong_dan_yunet.is_file():
+                    detector.setModel(str(duong_dan_yunet))
+                    self.face_detector_yunet = detector
+            except Exception:  # noqa: BLE001 - thiếu model -> fallback Haar
+                self.face_detector_yunet = None
+        if self.face_detector_yunet is None and hasattr(cv2, "CascadeClassifier"):
+            haar_path = THU_MUC_GOC / "haarcascade_frontalface_default.xml"
+            if not haar_path.exists() and hasattr(cv2, "data") and hasattr(cv2.data, "haarcascades"):
+                haar_path = Path(cv2.data.haarcascades) / "haarcascade_frontalface_default.xml"
+            self.face_cascade = cv2.CascadeClassifier(str(haar_path))
 
     def _nap_nhanh(self, ckpt_path: str | None, nhanh: str):
         if not ckpt_path or not os.path.exists(ckpt_path):
@@ -87,15 +102,23 @@ class BoDuDoanCamXuc:
     def _cat_khuon_mat(self, anh_bgr: np.ndarray):
         anh_xam = cv2.cvtColor(anh_bgr, cv2.COLOR_BGR2GRAY) if anh_bgr.ndim == 3 else anh_bgr
         khung = None
-        if not self.face_cascade.empty():
+        ds = None
+        if self.face_detector_yunet is not None:
+            try:
+                _, ky = self.face_detector_yunet.detect(anh_xam)
+                if ky is not None and len(ky) > 0:
+                    ds = [tuple(int(v) for v in ky[0][:4])]
+            except Exception:  # noqa: BLE001 - lỗi detector -> thử backend còn lại
+                ds = None
+        if not ds and self.face_cascade is not None and not self.face_cascade.empty():
             ds = self.face_cascade.detectMultiScale(anh_xam, 1.2, 4, minSize=(40, 40))
-            if len(ds) > 0:
-                x, y, w, h = [int(v) for v in max(ds, key=lambda b: b[2] * b[3])]
-                le = int(0.1 * max(w, h))
-                H, W = anh_xam.shape
-                cat = anh_xam[max(0, y - le):min(H, y + h + le), max(0, x - le):min(W, x + w + le)]
-                khung = (x, y, w, h)
-                anh_xam = cat if cat.size > 0 else anh_xam
+        if ds is not None and len(ds) > 0:
+            x, y, w, h = [int(v) for v in max(ds, key=lambda b: b[2] * b[3])]
+            le = int(0.1 * max(w, h))
+            H, W = anh_xam.shape
+            cat = anh_xam[max(0, y - le):min(H, y + h + le), max(0, x - le):min(W, x + w + le)]
+            khung = (x, y, w, h)
+            anh_xam = cat if cat.size > 0 else anh_xam
         anh_48 = cv2.equalizeHist(cv2.resize(anh_xam, (48, 48), interpolation=cv2.INTER_AREA))
         arr = (anh_48.astype(np.float32) / 255.0 - self.face_mean) / (self.face_std + 1e-6)
         return torch.from_numpy(arr).unsqueeze(0).unsqueeze(0).to(self.device), khung

@@ -43,7 +43,7 @@ python -m src.demo \
 ## 4. Output
 ```
 results/demo/<ts>/
-├── result.json  # {emotion, confidence, probs_fused[10], inference_time_ms}
+├── result.json  # {emotion, confidence, probs_fused[7], inference_time_ms}
 └── index.html   # bản rút gọn của report.html, mở bằng double-click
 ```
 
@@ -52,7 +52,7 @@ Ví dụ `result.json`:
 {
   "emotion": "happy",
   "confidence": 0.87,
-  "probs_fused": [0.02, 0.01, 0.01, 0.87, 0.03, 0.05, 0.01, 0.00, 0.00, 0.00],
+  "probs_fused": [0.02, 0.01, 0.01, 0.87, 0.03, 0.05, 0.01],
   "inference_time_ms": 42.0
 }
 ```
@@ -60,20 +60,19 @@ Ví dụ `result.json`:
 Đồng bộ khối Example Input → Output trong `README.md` với schema này.
 
 ## 5. Yêu cầu kỹ thuật khi viết lại
-- **Suy `num_classes` từ shape checkpoint** thay vì hardcode 10 — đọc `backbone.fc.weight` (mặt) và `head.5.weight` (tiếng). Nhờ vậy tương thích cả checkpoint 7 lớp cũ lẫn 10 lớp mới, không crash `load_state_dict`.
-- Label lấy từ `EMOTIONS` trong `src/models/fusion.py` (10 phần tử, cùng thứ tự với cả 2 nhánh).
+- **Suy `num_classes` từ shape checkpoint** thay vì hardcode — đọc `backbone.fc.weight` (mặt) và `head.5.weight` (tiếng). Nhờ vậy tương thích mọi checkpoint bất kể số lớp, không crash `load_state_dict`.
+- Label lấy từ `DANH_SACH_CAM_XUC_EN` trong `src/data/labels.py` (7 phần tử, cùng thứ tự với cả 2 nhánh).
 - Có `--w-face` / `--w-audio` để chỉnh trọng số fusion khi demo.
 
 ## 6. Checklist nghiệm thu
 - [ ] Chạy được trên máy sạch sau khi `pip install -r requirements.txt`.
-- [ ] Output JSON đủ 4 trường, `probs_fused` tổng bằng 1 và **đủ 10 phần tử**.
+- [ ] Output JSON đủ 4 trường, `probs_fused` tổng bằng 1 và **đủ 7 phần tử**.
 - [ ] `index.html` mở offline được, hiện đúng emotion và latency.
 - [ ] Latency end-to-end ≤ 200 ms trên GPU lab.
 
 ## 7. Output cũ còn trong repo (tham chiếu, KHÔNG phải kết quả hợp lệ)
 
-`results/demo/20261109-1706/` là output của lần demo cũ, chạy trên model **7 lớp**:
-- `probs_fused` chỉ có **7 phần tử** → sai schema 10 lớp hiện tại.
+`results/demo/20261109-1706/` là output của lần demo cũ:
 - `inference_time_ms: 11759.4` (11,7 giây) — vượt ngưỡng 200 ms rất xa, do chạy CPU lạnh chưa warm-up.
 
-**Không được trích dẫn số này trong báo cáo.** Cần demo lại sau khi viết lại code và train full.
+**Không được trích dẫn số này trong báo cáo.** Cần demo lại sau khi viết lại code.

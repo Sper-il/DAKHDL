@@ -36,8 +36,13 @@ IMPLEMENTED_MODULES: dict[str, list[str]] = {
         "__main__.py",
         "audio_dataset.py",
         "dataloaders.py",
+        "datasets.py",
+        "data_utils.py",
+        "download_asvp.py",
+        "download_cremad.py",
         "face_dataset.py",
         "labels.py",
+        "make_demo.py",
         "make_processed.py",
         "make_splits.py",
         "split.py",
@@ -51,12 +56,17 @@ IMPLEMENTED_MODULES: dict[str, list[str]] = {
     ],
     "src/training": [
         "__main__.py",
+        "logging_utils.py",
+        "param_tracker.py",
+        "train_cli.py",
         "trainer.py",
         "trainer_legacy.py",
     ],
     "src/evaluation": [
         "__main__.py",
         "data.py",
+        "evaluate_cli.py",
+        "fuse_cli.py",
         "metrics.py",
         "metrics_legacy.py",
         "visualize.py",
@@ -65,6 +75,8 @@ IMPLEMENTED_MODULES: dict[str, list[str]] = {
     "src/demo": [
         "__init__.py",
         "__main__.py",
+        "emotion_predictor.py",
+        "realtime_app.py",
     ],
 }
 
@@ -185,8 +197,11 @@ def test_pending_modules_have_no_stale_imports():
     )
 
 
-def test_demo_module_not_imported_elsewhere():
-    """`src.demo` chưa triển khai — không module nào khác được import tới nó."""
+def test_demo_module_is_not_imported_by_other_modules():
+    """`src.demo` là module CLI độc lập — không module nào khác được import tới nó.
+
+    (`src/evaluation/visualize_html.py` chỉ dùng hàm dựng HTML, không import `src.demo`.)
+    """
     offenders: list[str] = []
     for py_file in (REPO_ROOT / "src").rglob("*.py"):
         rel = py_file.relative_to(REPO_ROOT).as_posix()
@@ -196,5 +211,6 @@ def test_demo_module_not_imported_elsewhere():
         if "from ..demo" in text or "from .demo" in text or "import src.demo" in text:
             offenders.append(rel)
     assert not offenders, (
-        "Các file sau import tới module demo chưa triển khai: " + ", ".join(offenders)
+        "Các file sau import tới module demo (module này nên độc lập): "
+        + ", ".join(offenders)
     )

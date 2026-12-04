@@ -31,7 +31,7 @@ python -c "import torch, librosa, albumentations; print(torch.__version__)"
 pytest tests/unit -q
 ```
 
-Kết quả mong đợi: `pytest` pass 7/7, `torch` in ra version 2.x, không lỗi import `librosa` hay `albumentations`.
+Kết quả mong đợi: `pytest` pass toàn bộ test trong `tests/unit`, `torch` in ra version 2.x, không lỗi import `librosa` hay `albumentations`.
 
 ## 4. Chuẩn bị dữ liệu
 - Đặt `fer2013.csv` (hoặc `icml_face_data.csv`) vào `data/raw/`.
@@ -43,12 +43,12 @@ python -m src.data.download_cremad
 # Tải thủ công nếu không có mạng/key: https://www.kaggle.com/datasets/ejlok1/cremad
 # Giải nén thư mục AudioWAV vào data/raw/crema/AudioWAV/ rồi chạy split
 ```
-- (Khuyến nghị) Tải thêm ASVP-ESD vào `data/raw/asvp/` để bù 4 nhóm cảm xúc mới (surprise, contempt, boredom, excited):
+- (Khuyến nghị) Tải thêm ASVP-ESD vào `data/raw/asvp/` để bù lớp `surprise` (5) từ 192 lên 1.778 mẫu:
 ```bash
-pip install datasets soundfile
+pip install kagglehub
 python -m src.data.download_asvp
-# Nguồn: https://huggingface.co/datasets/EdwardLin2023/ASVP_ESD (không cần key)
-# Giữ nguyên cấu trúc data/raw/asvp/Speech/actor_X/*.wav và NonSpeech/...
+# Nguồn: https://www.kaggle.com/datasets/dejolilandry/asvpesdspeech-nonspeech-emotional-utterances
+# Giữ nguyên cấu trúc data/raw/asvp/{Audio,Bonus}/actor_X/*.wav
 ```
 - Chạy split (tự gộp RAVDESS + CREMA-D + ASVP nếu có, chia theo speaker, seed 42):
 ```bash

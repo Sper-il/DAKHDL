@@ -6,7 +6,7 @@
       "labelVi": "Giận dữ",
       "url": "/demo_samples/faces/face_0_angry.png",
       "dataset": "Face-10K Test Split",
-      "runsConfidence": 0.9597
+      "runsConfidence": 0.1466
     },
     {
       "id": "face-disgust",
@@ -14,7 +14,7 @@
       "labelVi": "Ghê tởm",
       "url": "/demo_samples/faces/face_1_disgust.png",
       "dataset": "Face-10K Test Split",
-      "runsConfidence": 0.6609
+      "runsConfidence": 0.1011
     },
     {
       "id": "face-fear",
@@ -22,7 +22,7 @@
       "labelVi": "Sợ hãi",
       "url": "/demo_samples/faces/face_2_fear.png",
       "dataset": "Face-10K Test Split",
-      "runsConfidence": 0.9686
+      "runsConfidence": 0.134
     },
     {
       "id": "face-happy",
@@ -30,7 +30,7 @@
       "labelVi": "Vui vẻ",
       "url": "/demo_samples/faces/face_3_happy.png",
       "dataset": "Face-10K Test Split",
-      "runsConfidence": 0.9246
+      "runsConfidence": 0.1685
     },
     {
       "id": "face-sad",
@@ -38,7 +38,7 @@
       "labelVi": "Buồn",
       "url": "/demo_samples/faces/face_4_sad.png",
       "dataset": "Face-10K Test Split",
-      "runsConfidence": 0.8616
+      "runsConfidence": 0.1597
     },
     {
       "id": "face-surprise",
@@ -46,7 +46,7 @@
       "labelVi": "Ngạc nhiên",
       "url": "/demo_samples/faces/face_5_surprise.png",
       "dataset": "Face-10K Test Split",
-      "runsConfidence": 0.9872
+      "runsConfidence": 0.1406
     },
     {
       "id": "face-neutral",
@@ -54,31 +54,7 @@
       "labelVi": "Trung tính",
       "url": "/demo_samples/faces/face_6_neutral.png",
       "dataset": "Face-10K Test Split",
-      "runsConfidence": 0.8977
-    },
-    {
-      "id": "face-contempt",
-      "emotion": "contempt",
-      "labelVi": "Khinh bỉ",
-      "url": "/demo_samples/faces/face_7_contempt.png",
-      "dataset": "Face-10K Test Split",
-      "runsConfidence": 0.5785
-    },
-    {
-      "id": "face-boredom",
-      "emotion": "boredom",
-      "labelVi": "Chán nản",
-      "url": "/demo_samples/faces/face_8_boredom.png",
-      "dataset": "Face-10K Test Split",
-      "runsConfidence": 0.7839
-    },
-    {
-      "id": "face-excited",
-      "emotion": "excited",
-      "labelVi": "Hào hứng",
-      "url": "/demo_samples/faces/face_9_excited.png",
-      "dataset": "Face-10K Test Split",
-      "runsConfidence": 0.9778
+      "runsConfidence": 0.1494
     }
   ],
   "voices": [
@@ -87,80 +63,56 @@
       "emotion": "angry",
       "labelVi": "Giận dữ",
       "url": "/demo_samples/audio/voice_0_angry.wav",
-      "dataset": "Audio-10K Test (val_0_00174)",
-      "runsConfidence": 0.9957
+      "dataset": "Audio-10K Val Split",
+      "runsConfidence": 0.1786
     },
     {
       "id": "voice-disgust",
       "emotion": "disgust",
       "labelVi": "Ghê tởm",
       "url": "/demo_samples/audio/voice_1_disgust.wav",
-      "dataset": "Audio-10K Test (val_1_00048)",
-      "runsConfidence": 0.9951
+      "dataset": "Audio-10K Val Split",
+      "runsConfidence": 0.106
     },
     {
       "id": "voice-fear",
       "emotion": "fear",
       "labelVi": "Sợ hãi",
       "url": "/demo_samples/audio/voice_2_fear.wav",
-      "dataset": "Audio-10K Test (val_2_00376)",
-      "runsConfidence": 0.9975
+      "dataset": "Audio-10K Val Split",
+      "runsConfidence": 0.1344
     },
     {
       "id": "voice-happy",
       "emotion": "happy",
       "labelVi": "Vui vẻ",
       "url": "/demo_samples/audio/voice_3_happy.wav",
-      "dataset": "Audio-10K Test (val_3_00301)",
-      "runsConfidence": 0.9992
+      "dataset": "Audio-10K Val Split",
+      "runsConfidence": 0.2214
     },
     {
       "id": "voice-sad",
       "emotion": "sad",
       "labelVi": "Buồn",
       "url": "/demo_samples/audio/voice_4_sad.wav",
-      "dataset": "Audio-10K Test (val_4_00190)",
-      "runsConfidence": 0.9951
+      "dataset": "Audio-10K Val Split",
+      "runsConfidence": 0.1297
     },
     {
       "id": "voice-surprise",
       "emotion": "surprise",
       "labelVi": "Ngạc nhiên",
       "url": "/demo_samples/audio/voice_5_surprise.wav",
-      "dataset": "Audio-10K Test (val_5_00134)",
-      "runsConfidence": 0.9035
+      "dataset": "Audio-10K Val Split",
+      "runsConfidence": 0.1038
     },
     {
       "id": "voice-neutral",
       "emotion": "neutral",
       "labelVi": "Trung tính",
       "url": "/demo_samples/audio/voice_6_neutral.wav",
-      "dataset": "Audio-10K Test (val_6_00255)",
-      "runsConfidence": 0.987
-    },
-    {
-      "id": "voice-contempt",
-      "emotion": "contempt",
-      "labelVi": "Khinh bỉ",
-      "url": "/demo_samples/audio/voice_7_contempt.wav",
-      "dataset": "Audio-10K Test (val_7_00010)",
-      "runsConfidence": 0.5786
-    },
-    {
-      "id": "voice-boredom",
-      "emotion": "boredom",
-      "labelVi": "Chán nản",
-      "url": "/demo_samples/audio/voice_8_boredom.wav",
-      "dataset": "Audio-10K Test (val_8_00042)",
-      "runsConfidence": 0.9398
-    },
-    {
-      "id": "voice-excited",
-      "emotion": "excited",
-      "labelVi": "Hào hứng",
-      "url": "/demo_samples/audio/voice_9_excited.wav",
-      "dataset": "Audio-10K Test (val_9_00007)",
-      "runsConfidence": 0.6525
+      "dataset": "Audio-10K Val Split",
+      "runsConfidence": 0.1261
     }
   ]
 }

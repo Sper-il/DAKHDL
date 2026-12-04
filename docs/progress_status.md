@@ -28,6 +28,7 @@
 
 ## Active Module: Thu về thang 7 lớp cảm xúc + hoàn thiện VISUALIZE & DEMO
 - **Describe** — Loại bỏ 3 lớp mở rộng (contempt, boredom, excited) khỏi toàn bộ thiết kế: code Python, web client, config, docs. Thiết kế và checkpoint thực tế trở về cùng thang 7 lớp.
+| 2026-12-04 | **Don file thua: xoa `web/scripts/` (ban sao), dua 4 script goc vao `src/`** | Giu script o goc + ban sao trong `web/scripts/` | `web/scripts/` trung lap 8/11 file voi `scripts/` va ban cu (commit `328b71a`); script o goc da co ban thay the trong `src/`, de o goc lam repo roi va lech cau truc skill. `Run/` (195 MB) la ban sao byte-for-byte cua `results/runs/` → xoa. |
 - **Goal / purpose** — Đồng bộ thiết kế với dữ liệu và checkpoint thực tế; loại bỏ mọi lớp "chết" (UI 10 lớp nhưng model chỉ 7 lớp, 3 lớp luôn xác suất 0).
 - **Pipeline** `quyết định → sửa code → sửa docs → test → build web → commit`.
 - **How / experiment plan (sub-tasks)**
@@ -73,6 +74,8 @@ esult.json (du emotion, confidence, probs_fused 7 phan tu tong = 1, inference_ti
 | 15 | Bảo toàn công việc chưa commit | 2026-12-04 | ✅ | `144d6df` | commit skill files + `src/evaluation/` + `src/fusion.py` + `configs/eval_config.yaml` + `plan_remaining.md` |
 | 16 | **Tái cấu trúc project theo chuẩn skill** | 2026-12-04 | ✅ | `042bc1f` | gộp `docs/`+`tests/`+`configs` từ `main`; dọn file trùng lặp; `src/` chia 5 module; `Run/` → `results/runs/<ts>/`; `.gitignore` + docs viết lại theo số liệu thật |
 | 17 | **Thu về thang 7 lớp cảm xúc** | 2026-12-04 | ✅ | — | bỏ 3 lớp mở rộng khỏi code Python + web client + config + toàn bộ docs; xoá `add_face_extra.py` + `face_10c.yaml` |
+| 18 | **VISUALIZE + DEMO (buoc 3 & 4)** | 2026-12-04 | ✅ | — | `src/evaluation/visualize.py` (confusion matrix, loss curve, F1 tung lop, weight curve), `src/evaluation/visualize_html.py` (`report.html` offline), `src/demo/__main__.py` (CLI 1 lenh); `tests/unit/test_visualize_and_demo.py` 20 test |
+| 19 | **Don file thua + chuyen script goc vao src/** | 2026-12-04 | ✅ | — | xoa `web/scripts/` (11 file trung lap), `plan_remaining.md` o goc, `configs/audio_datviet*.yaml`, `Run/` (195 MB trung lap); chuyen `train.py`→`src/training/train_cli.py`, `evaluate.py`→`src/evaluation/evaluate_cli.py`, `fuse_eval.py`→`src/evaluation/fuse_cli.py`, `app_realtime_fusion.py`→`src/demo/realtime_app.py`, `emotion_predictor.py`→`src/demo/emotion_predictor.py`; sua import tuong doi + duong dan tai 6 file docs |
 
 ## Decisions Log
 | Ngày | Quyết định | Lựa chọn khác | Lý do |
@@ -103,6 +106,7 @@ esult.json (du emotion, confidence, probs_fused 7 phan tu tong = 1, inference_ti
 | Fusion đánh giá bằng cặp **ghép giả lập** (ảnh mặt và âm thanh không cùng người) | Chắc chắn | Trung bình | Ghi rõ cảnh báo `PAIRING_NOTE` trong `metrics.json`; không claim là cặp thật | `metrics.json` → `notes` |
 | Lệch mean/std giữa Python và web client | Trung bình | Cao | `web/src/config/runtimeModel.ts` là nguồn duy nhất cho web; giá trị export từ checkpoint đã train | So sánh `runtimeModel.ts` với `data_summary.json` |
 | VRAM thiếu khi train 2 nhánh | Trung bình | Trung bình | Train riêng từng nhánh, mixed precision | Log GPU trong train |
+| `opencv-python >= 5.0` bo `cv2.CascadeClassifier` (Haar cascade) | Trung bình | Trung bình | Dung `FaceDetectorYN` (YuNet) neu co model ONNX, fallback Haar cho ban OpenCV cu; `src/demo/realtime_app.py` + `emotion_predictor.py` da xu ly ca 2 backend | Chay `python -m src.demo.realtime_app --help` |
 | Lớp `surprise` ở nhánh tiếng chỉ có ở ASVP → model học "bộ nào thu âm" | Trung bình | Trung bình | Đánh giá kết quả tách theo nguồn (`results.json` → theo source) | So sánh ASVP vs RAVDESS/CREMA-D |
 | Chưa có `report.html` và demo 1 lệnh | Chắc chắn | Trung bình | Bước 3 + 4 của `docs/plan_remaining.md` | `src/evaluation/visualize.py`, `src/demo/__main__.py` còn rỗng |
 

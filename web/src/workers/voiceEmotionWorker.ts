@@ -34,7 +34,7 @@ async function ensureAudioCnn(): Promise<ort.InferenceSession> {
       .catch((err) => {
         throw new Error(
           `Không đọc được file ONNX của AudioCNN (/models/audio_cnn_runs.onnx). ` +
-            `Hãy chạy: python web/scripts/export_runs_to_onnx.py  — ${err?.message ?? err}`,
+            `Hãy chạy: python scripts/export_runs_to_onnx.py  — ${err?.message ?? err}`,
         );
       });
     audioCnnSession = sess;
@@ -55,7 +55,7 @@ async function ensureAudioCnn(): Promise<ort.InferenceSession> {
 
 function logitsToProbabilities(logits: Float32Array): EmotionProbabilities {
   const p = softmax(logits);
-  // Model có thể khác 10 lớp (checkpoint thực tế là 7 lớp) -> ánh xạ sang UI 10 lớp.
+  // Model có khác số lớp của UI -> ánh xạ sang vị trí trong EMOTION_KEYS.
   const raw: Partial<Record<EmotionKey, number>> = {};
   for (const k of EMOTION_KEYS) raw[k] = 0;
   const n = Math.min(p.length, MODEL_NUM_CLASSES, MODEL_TO_UI_INDEX.length);

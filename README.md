@@ -5,8 +5,8 @@
 ## 1. Project Overview
 Dự án nghiên cứu và xây dựng hệ thống nhận diện cảm xúc đa mô hình cho đồ án môn học. Hệ thống gồm hai nhánh độc lập:
 
-- **Nhánh mặt** — ResNet-18 trên ảnh xám 48×48, nguồn FER2013 + ảnh bổ sung cho 3 lớp cảm xúc mới.
-- **Nhánh tiếng** — CNN 4 khối trên Mel-spectrogram 128×128, nguồn RAVDESS + CREMA-D + ASVP-ESD.
+- **Nhánh mặt** — ResNet-18 trên ảnh xám 48×48, nguồn FER2013 (35.887 mẫu).
+- **Nhánh tiếng** — CNN 4 khối trên Mel-spectrogram 128×128, nguồn RAVDESS + CREMA-D + ASVP-ESD (21.109 mẫu).
 - **Late fusion** — gộp xác suất hai nhánh (trung bình số học hoặc trung bình nhân), trọng số chọn trên tập validation.
 
 Đối tượng dùng là sinh viên và giảng viên: chạy trên GPU lab, xem kết quả qua `report.html` mở bằng double-click, demo bằng một lệnh duy nhất. Mọi quyết định Define và Design được chốt trong `docs/progress_status.md`.
@@ -15,7 +15,7 @@ Dự án nghiên cứu và xây dựng hệ thống nhận diện cảm xúc đa
 > Kế hoạch công việc còn lại: **`docs/plan_remaining.md`**.
 
 ## 2. Problem Statement
-Nhận diện cảm xúc từ khuôn mặt và giọng nói trên **thang 10 lớp**: 7 lớp cơ bản (angry, disgust, fear, happy, sad, surprise, neutral) cộng 3 lớp mới (contempt, boredom, excited). Bài toán khó vì FER2013 mất cân bằng lớp, ảnh nhỏ 48×48, âm thanh nhiễu nền và khác speaker, 3 lớp mới rất ít mẫu.
+Nhận diện cảm xúc từ khuôn mặt và giọng nói trên **thang 7 lớp cơ bản**: angry, disgust, fear, happy, sad, surprise, neutral. Bài toán khó vì FER2013 mất cân bằng lớp (disgust chỉ 1,5% train), ảnh nhỏ 48×48, âm thanh nhiễu nền và khác speaker.
 
 **Kết quả đạt được (checkpoint 7 lớp, `results/runs/`):**
 
@@ -25,7 +25,7 @@ Nhận diện cảm xúc từ khuôn mặt và giọng nói trên **thang 10 l�
 | Audio (CNN 4 khối) | **64,80 %** | **64,11 %** | test 3.151 mẫu; theo nguồn: ASVP 70,57 % · CREMA-D 59,26 % · RAVDESS 57,50 % |
 | Fusion (late) | xem `results/runs/20261204-0100/fusion_results.json` | — | trọng số chọn trên val |
 
-> ⚠️ Checkpoint hiện tại là **7 lớp**, khác với thiết kế 10 lớp trong docs. Bước tiếp theo là train lại 2 nhánh trên thang 10 lớp.
+> ✅ Thiết kế, dữ liệu, checkpoint và web client đều dùng chung **thang 7 lớp**.
 
 ## 3. Main Features
 | Độ ưu tiên | Tính năng | Lý do |
@@ -47,6 +47,7 @@ Out of scope MVP: nhiều người cùng lúc, video dài, 4 nhãn ASVP còn l�
                                                            ├─► [Late Fusion] ──► emotion + confidence
 [WAV 16 kHz] ──► [Mel 128×128] ──► [AudioCNN: 4 khối] ──► p_tiếng[7] ─┘
 ```
+
 Chi tiết xem `docs/architecture.md`, luồng dữ liệu xem `docs/data-flow.md`, API từng module xem `docs/api.md`.
 
 ## 5. Folder Structure
@@ -56,12 +57,13 @@ DAKHDL/
 ├── src/                   # source code Python
 │   ├── data/              # load, augment, split (mặt + tiếng)
 │   ├── models/            # FaceCNN, AudioCNN, fusion
-│   ├── training/          # vòng train + log
-│   ├── evaluation/        # metrics + CLI + visualize (⏳ visualize chưa làm)
-│   └── demo/              # demo 1 lệnh (⏳ chưa làm)
+│   ├── training/          # vòng train + log + train_cli.py
+│   ├── evaluation/        # metrics + CLI + visualize (✅ đã làm)
+│   └── demo/              # demo 1 lệnh + app realtime (✅ đã làm)
 ├── configs/               # data_config / model_config / train_config / eval_config + face.yaml / audio.yaml
 ├── results/
-│   ├── runs/<timestamp>/  # metrics.json, config.yaml, logs.txt, plots/, report.html
+│   ├── runs/<timestamp>/  # results.json, config.yaml, epochs.csv, plots/, report.html
+│   ├── demo/<timestamp>/  # result.json + index.html
 │   └── eda/               # biểu đồ EDA
 ├── notebooks/             # EDA, train_colab.ipynb
 ├── scripts/               # check_data, export_runs_to_onnx, plot_logs, check_pending_modules...
@@ -90,15 +92,26 @@ pip install -r requirements.txt
 python scripts/check_data.py --data-root <data_root>
 
 # 5. Train (2 nhánh)
-python train.py --config configs/face.yaml  --set data_root=<data_root>
-python train.py --config configs/audio.yaml --set data_root=<data_root>
+python -m src.training.train_cli --config configs/face.yaml  --set data_root=<data_root>
+python -m src.training.train_cli --config configs/audio.yaml --set data_root=<data_root>
 
-# 6. Evaluate (model + fusion) → results/runs/<ts>/metrics.json
+# 6. Evaluate (model + fusion) → results/runs/<ts>/results.json
 python -m src.evaluation --face-ckpt <ckpt> --audio-ckpt <ckpt> --data-root <data_root>
 
-# 7. Test
+# 7. Visualize (sinh report.html offline) + Demo 1 lệnh
+python -m src.evaluation.visualize --run-dir results/runs/<timestamp>
+python -m src.demo --image <anh_mat> --audio <wav> \
+  --face-ckpt results/runs/<timestamp>/best.pt --audio-ckpt results/runs/<timestamp>/best.pt
+
+# 8. Test
 python -m pytest tests/unit -q
 python scripts/check_pending_modules.py
+```
+
+### App realtime (camera + micro)
+```bash
+./run_realtime.sh                    # Linux/Mac
+# Windows: python -m src.demo.realtime_app
 ```
 
 ### Web client realtime
@@ -113,9 +126,9 @@ npm run dev       # http://localhost:5173
 ### Ghi đè cấu hình
 Mọi tham số trong `configs/*.yaml` ghi đè được bằng `--set`:
 ```bash
-python train.py --config configs/face.yaml --set num_classes=10 train.lr=0.0005 model.input_size=96
+python -m src.training.train_cli --config configs/face.yaml --set num_classes=7 train.lr=0.0005 model.input_size=96
 ```
-Tiếp tục run bị ngắt: `python train.py --config configs/face.yaml --run-dir results/runs/<tên> --resume`
+Tiếp tục run bị ngắt: `python -m src.training.train_cli --config configs/face.yaml --run-dir results/runs/<tên> --resume`
 
 ## 7. Example Input → Output
 **Input**
@@ -154,19 +167,18 @@ Lần chạy mới nhất nằm ở `results/runs/<timestamp>/` — mỗi run c�
 | `report.html` | < 10 MB, offline | ⏳ bước VISUALIZE chưa làm | — |
 
 ## 9. Limitations
-- **Checkpoint là 7 lớp, thiết kế là 10 lớp** — cần train lại trước khi nộp.
 - **Fusion đánh giá bằng cặp ghép giả lập**: ảnh mặt và âm thanh đến từ các bộ dữ liệu độc lập, không cùng một người. Lợi ích fusion có thể **cao hơn** so với dữ liệu ghép cặp thật. Cần data audio-video cùng clip để kết luận chắc hơn.
-- **Lớp `excited` ở nhánh mặt là proxy từ `happy` (AffectNet)**, không phải ground truth thật.
-- **3 lớp mới rất ít mẫu** (mặt boredom 358, excited 600; tiếng excited 401) → F1 từng lớp mới thấp hơn trung bình.
-- **Nguồn dữ liệu có thể bị model học** (nhãn 7–9 chỉ có ở ASVP) → đã tách kết quả theo nguồn để đối chiếu.
-- Chưa có `report.html` và demo 1 lệnh; chưa đo latency end-to-end trên đúng phần cứng mục tiêu.
+- **Lớp `surprise` ở nhánh tiếng chỉ có ở ASVP-ESD** → model có thể học "bộ nào thu âm"; đã tách kết quả theo nguồn để đối chiếu.
+- **Mất cân bằng lớp** (FER2013 disgust chỉ 1,5% train) → báo F1 macro, không chỉ accuracy.
+- **Chưa có `report.html` và demo 1 lệnh**; chưa đo latency end-to-end trên đúng phần cứng mục tiêu.
+- Chưa chạy hyperparameter tuning (random search 160 trial/nhánh) — baseline hiện tại dùng config mặc định.
 
 ## 10. Future Improvements
-- Train lại 2 nhánh trên **thang 10 lớp** và chạy hyperparameter tuning (160 trial/nhánh, random search seed 42) — xem `docs/plan_remaining.md`.
-- Viết `src/evaluation/visualize.py` + `visualize_html.py` sinh `report.html` offline 1 file từ `metrics.json`.
+- Chạy hyperparameter tuning (160 trial/nhánh, random search seed 42) để vượt baseline — xem `docs/plan_remaining.md`.
+- Viết `src/evaluation/visualize.py` + `visualize_html.py` sinh `report.html` offline 1 file từ `results.json`.
 - Viết `src/demo/__main__.py` — demo 1 lệnh, đo latency live, xuất `results/demo/<ts>/index.html`.
-- Ablation: ảnh extra có làm giảm accuracy 7 lớp FER2013 gốc không.
-- Thu thập ảnh `excited` thật thay cho proxy `happy`.
+- Tune trọng số late fusion trên tập val (`tune_on_val: true`).
+- Thu thập dữ liệu audio-video cùng clip để đánh giá fusion trên cặp thật.
 
 ---
 

@@ -2,12 +2,12 @@
 face:
   name: face_resnet18_gray
   in_channels: 1
-  num_classes: 10
+  num_classes: 7
   pretrained: true
 audio:
   name: audio_cnn_4blocks
   in_channels: 1
-  num_classes: 10
+  num_classes: 7
   dropout: 0.3
 fusion:
   method: weighted_average

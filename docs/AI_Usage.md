@@ -10,21 +10,21 @@
 | Debugging | Cursor + Agent | 2026-11 | Sửa `IndentationError` trong `face_cnn.py`; chẩn đoán lỗi ONNX `ERROR_CODE: 7` (protobuf parsing failed) |
 | Research | Cursor + Agent | 2026-11 → 2026-12 | Đối chiếu FER2013 + RAVDESS/CREMA-D/ASVP-ESD + late fusion với yêu cầu đề tài |
 | Review | Cursor + Agent | 2026-11 → 2026-12 | Review skill define/design trước khi áp vào đề tài; review lại toàn bộ import sau khi tái cấu trúc |
-| Cross-check | Cursor + Agent | 2026-11-15 → 2026-12-04 | Đối chiếu code ↔ docs sau khi mở rộng nhánh mặt lên 10 lớp; sau khi tái cấu trúc repo |
+| Cross-check | Cursor + Agent | 2026-11-15 → 2026-12-04 | Đối chiếu code ↔ docs sau khi mở rộng nhánh mặt lên 10 lớp; sau khi tái cấu trúc repo; sau khi thu về thang 7 lớp |
 
 ## 2. Plain Purposes
 - **Code generation** — scaffold khung project từ skill, viết file mẫu, viết module `data`/`models`/`training`/`evaluation`.
 - **Documentation** — nháp Define, Design, README, architecture, api, data-flow.
-- **Debugging** — sửa lỗi `IndentationError` trong `face_cnn.py`; chẩn đoán lỗi ONNX Runtime `ERROR_CODE: 7` (thiếu file `.onnx` hợp lệ khiến Vite SPA fallback trả `index.html`); viết `web/scripts/export_runs_to_onnx.py` để export model hợp lệ từ `.pt`.
-- **Research** — đối chiếu FER2013 + RAVDESS + late fusion với yêu cầu đề tài; tra cứu cách map model 7 lớp sang UI 10 lớp mà không làm hỏng `NaN`.
+- **Debugging** — sửa lỗi `IndentationError` trong `src/models/architectures.py`; chẩn đoán lỗi ONNX Runtime `ERROR_CODE: 7` (thiếu file `.onnx` hợp lệ khiến Vite SPA fallback trả `index.html`); viết `scripts/export_runs_to_onnx.py` để export model hợp lệ từ `.pt`.
+- **Research** — đối chiếu FER2013 + RAVDESS + late fusion với yêu cầu đề tài; tra cứu cách đồng bộ thang nhãn giữa model Python và web client mà không làm hỏng `NaN`.
 - **Review** — kiểm tra skill đủ Define/Design trước khi code.
 - **Cross-check** — đọc trực tiếp `results/runs/*/results.json` và `data/splits/*.csv` để lấy số liệu thật, rồi sửa docs theo số liệu đó (không sửa theo trí nhớ).
 
 ## 3. Student Contributions
-- Tự tìm nguồn ảnh cho 3 lớp mới của nhánh mặt (AffectNet, Student Engagement) và viết `src/data/add_face_extra.py` để gộp vào splits.
-- Chọn dùng ảnh `happy` từ AffectNet làm proxy cho `excited` — đã ghi rõ giới hạn này trong docs và Open Questions.
+- Tự tìm nguồn ảnh cho 3 lớp mở rộng của nhánh mặt (AffectNet, Student Engagement) và viết `src/data/add_face_extra.py` để gộp vào splits — **đã bỏ khỏi thiết kế 2026-12-04**.
+- Chọn dùng ảnh `happy` từ AffectNet làm proxy cho `excited` — đã ghi rõ giới hạn này trong docs, và chính giới hạn đó là lý do bỏ lớp.
 - Bổ sung rule vào skill `ai-fusion-workflow`: module chỉ xong khi docs đã cập nhật theo code.
-- **Quyết định xây lại EVAL/VISUALIZE/DEMO** (2026-11-15) để khớp thang 10 lớp — đây là quyết định của sinh viên, AI thực hiện việc xác định đặc tả thiết kế và cập nhật docs cho khớp.
+- **Quyết định bỏ 3 lớp mở rộng, thu về thang 7 lớp** (2026-12-04) — checkpoint thực tế là 7 lớp, `excited` chỉ là proxy từ `happy`, web UI 10 lớp khiến 3 lớp luôn có xác suất 0. AI thực hiện việc cập nhật đồng bộ toàn bộ code + docs theo quyết định này.
 - **Quyết định bỏ nhánh `main`, dùng `test-demo` làm nhánh chính** (2026-12-04) — nhánh `main` thiếu toàn bộ web client (88 file) và thiếu code đã train thật. AI thực hiện việc gộp nội dung `main` vào `test-demo` theo chuẩn skill.
 - **Quyết định giữ `web/` làm bản authoritative của React app** (2026-11-17) — bản ở gốc repo thiếu `src/config/runtimeModel.ts` và dùng sai mean/std audio nên build hỏng.
 
@@ -35,14 +35,15 @@
 | `README.md` | README 10 mục cho đề tài | Viết từ progress_status đã duyệt |
 | `docs/architecture.md` | Sơ đồ late fusion 2 nhánh | Vẽ từ Design đã chốt |
 | `configs/*.yaml` | Config data/model/train/eval | Sinh từ shape 48×48 và mel 128×128 |
-| `src/models/fusion.py` | `_align_probs` căn theo `min`; hỗ trợ **cả NumPy lẫn Torch** | Sửa để cả 2 nhánh cùng thang 10 lớp, giữ fallback ckpt 7 lớp; sau tái cấu trúc: thêm nhánh Torch để test forward không lỗi kiểu |
+| `src/models/fusion.py` | `_align_probs` căn theo `min`; hỗ trợ **cả NumPy lẫn Torch** | Sửa để cả 2 nhánh cùng thang 7 lớp, giữ fallback checkpoint số lớp khác; sau tái cấu trúc: thêm nhánh Torch để test forward không lỗi kiểu |
 | `src/models/architectures.py` | `FaceCNN` (ResNet-18 ảnh xám) + `AudioCNN` (CNN 4 khối) — nguồn sự thật cho checkpoint đã train | Giữ nguyên tên thuộc tính (`backbone`, `features`, `head`) để khớp `state_dict` trong `best.pt` |
 | `src/evaluation/{metrics,data,__main__}.py` | Suy `num_classes` từ shape checkpoint; ghép cặp face/audio cho fusion | Tránh hardcode số lớp, tương thích checkpoint cũ |
 | `src/evaluation/metrics_legacy.py` | Hàm metric thuần NumPy dùng trong vòng train | Tách khỏi `metrics.py` (bản PyTorch cho bước EVAL) để không mất tốc độ trong train loop |
 | `src/training/trainer_legacy.py` | Vòng train giàu log: `train.log`, `epochs.csv`, `per_class.csv`, `params.csv`, `steps.csv`, TensorBoard | Giữ nguyên vì đây là bộ code đã tạo ra checkpoint trong `results/runs/` |
-| `web/src/config/runtimeModel.ts` | Nguồn duy nhất cho config runtime ONNX của web: `MODEL_NUM_CLASSES`, `UI_NUM_CLASSES`, `MODEL_TO_UI_INDEX`, mean/std | Tách hằng số khỏi engine để tránh lệch mean/std giữa face và audio |
-| `web/scripts/export_runs_to_onnx.py` | Export `.pt` → ONNX hợp lệ (fold Conv+BatchNorm, không cần PyTorch ONNX runtime) | Chữa lỗi `ERROR_CODE: 7` — ONNX Runtime parse HTML do Vite SPA fallback |
-| `tests/unit/test_model_shapes.py` | 10 test: fusion 10 lớp, fallback 7 lớp, NumPy↔Torch parity, forward 2 backbone (7 và 10 lớp) | Bổ sung test forward thật; thêm test NumPy path sau khi `fusion.py` hỗ trợ 2 backend |
+| `web/src/config/runtimeModel.ts` | Nguồn duy nhất cho config runtime ONNX của web: `MODEL_NUM_CLASSES`, `UI_NUM_CLASSES`, `MODEL_TO_UI_INDEX`, mean/std | Tách hằng số khỏi engine để tránh lệch mean/std giữa face và audio; đổi `UI_NUM_CLASSES` 10 → 7 sau khi bỏ 3 lớp |
+| `web/src/types/emotion.ts` | `EmotionKey`, `EMOTION_KEYS`, `EMOTION_INFO` — thang 7 lớp | Bỏ `contempt`/`boredom`/`excited` khỏi type, mảng và bảng thông tin |
+| `scripts/export_runs_to_onnx.py` | Export `.pt` → ONNX hợp lệ (fold Conv+BatchNorm, không cần PyTorch ONNX runtime) | Chữa lỗi `ERROR_CODE: 7` — ONNX Runtime parse HTML do Vite SPA fallback |
+| `tests/unit/test_model_shapes.py` | Test: fusion 7 lớp, fallback số lớp nhỏ hơn, NumPy↔Torch parity, forward 2 backbone (7 và 10 lớp) | Bổ sung test forward thật; thêm test NumPy path sau khi `fusion.py` hỗ trợ 2 backend |
 | `tests/unit/test_pending_modules.py` + `scripts/check_pending_modules.py` | Cơ chế tự động bảo đảm file của module chưa triển khai luôn trống/placeholder | Yêu cầu AI đảm bảm các code của các bước chưa làm luôn trống; cập nhật danh sách sau khi `src/evaluation` có code thật |
 | `docs/plan_remaining.md` | Plan 4 bước (1 Train+tuning · 2 Eval · 3 Visualize · 4 Demo) | Yêu cầu AI viết plan các bước chưa làm để giao cho thành viên |
 | 19 file trong `docs/` | Đặc tả thiết kế + tài liệu kiến trúc | Yêu cầu AI đồng bộ docs theo số liệu thật, không để docs mô tả code không tồn tại |
@@ -54,18 +55,20 @@
 - **`configs/`** — yêu cầu AI ghim shape, seed và đường dẫn đúng folder chuẩn.
 - **Đợt đồng bộ 2026-11-15** — yêu cầu AI đọc số liệu thật từ `data/splits/*.csv` và `configs/`, đối chiếu từng câu trong docs.
 - **Đợt tái cấu trúc 2026-12-04** — yêu cầu AI đọc toàn bộ project và `.cursor/skills/ai-fusion-workflow/`, dọn file trùng lặp, đưa repo về đúng `templates/folder-structure.md`, sửa mọi import sau khi di chuyển, chạy test, và cập nhật docs **theo số liệu thật** (đọc `results/runs/*/results.json` chứ không tin docs cũ).
+- **Đợt thu về 7 lớp 2026-12-04** — yêu cầu AI bỏ 3 lớp mở rộng khỏi code Python + web client + config, xoá file không còn dùng, và cập nhật lại **toàn bộ 19 file docs** cho khớp, không hỏng đường dẫn.
 
 ## 6. Student Modifications
-- Tự tìm nguồn ảnh cho 3 lớp mới của nhánh mặt (AffectNet, Student Engagement) và viết `src/data/add_face_extra.py` để gộp vào splits.
-- Chọn dùng ảnh `happy` từ AffectNet làm proxy cho `excited` — đã ghi rõ giới hạn này trong docs và Open Questions.
+- Tự tìm nguồn ảnh cho 3 lớp mở rộng của nhánh mặt (AffectNet, Student Engagement) và viết `src/data/add_face_extra.py` để gộp vào splits — **đã bỏ 2026-12-04**.
+- Chọn dùng ảnh `happy` từ AffectNet làm proxy cho `excited` — đã ghi rõ giới hạn này trong docs, và chính giới hạn đó là lý do bỏ lớp.
 - Bổ sung rule vào skill `ai-fusion-workflow`: module chỉ xong khi docs đã cập nhật theo code.
 - Quyết định giữ cả hai bộ trainer/metrics (chuẩn skill và bản giàu tính năng đã train thật) thay vì để AI xoá bản nào đi.
 - Quyết định bỏ nhánh `main`, dùng `test-demo` làm nhánh chính sau khi gộp nội dung.
+- **Quyết định bỏ 3 lớp mở rộng (contempt, boredom, excited) và thu về thang 7 lớp** (2026-12-04).
 
 ## 7. Validation Method
 - [ ] Chạy code end-to-end trên môi trường sạch.
 - [ ] So sánh output với baseline đã biết.
-- [x] Viết unit/integration test mà không có thay đổi thì sẽ fail (22/22 test trong `tests/unit`, gồm forward thật 2 backbone ở 7 và 10 lớp, parity NumPy↔Torch của `fuse_probs`).
+- [x] Viết unit/integration test mà không có thay đổi thì sẽ fail (test trong `tests/unit`, gồm forward thật 2 backbone ở 7 và 10 lớp, parity NumPy↔Torch của `fuse_probs`).
 - [x] Chạy `python scripts/check_pending_modules.py` → exit 0 (4 file placeholder, 20 file có code thật).
 - [x] Chạy `python -m src.models` / `python -m src.data --help` / `python -m src.training --help` → cả 3 CLI chạy được sau khi tái cấu trúc.
 - [ ] Reproduce kết quả từ fresh clone + ghi lại command.

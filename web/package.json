@@ -4,12 +4,12 @@
   "version": "3.0.0",
   "type": "module",
   "scripts": {
-    "setup": "node scripts/setup_assets.mjs && python scripts/export_runs_to_onnx.py && python scripts/prepare_demo_dataset.py",
+    "setup": "node ../scripts/setup_assets.mjs && python ../scripts/export_runs_to_onnx.py && python ../scripts/prepare_demo_dataset.py",
     "dev": "vite --host",
     "dev:https": "vite --host --config vite.https.config.ts",
     "build": "tsc -b && vite build",
     "preview": "vite preview --host",
-    "test:e2e": "node scripts/e2e_verify_devices.mjs"
+    "test:e2e": "node ../scripts/e2e_verify_devices.mjs"
   },
   "dependencies": {
     "@mediapipe/tasks-vision": "^0.10.21",

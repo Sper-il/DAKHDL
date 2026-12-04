@@ -263,7 +263,7 @@ export const MultimodalFusionPanel: React.FC<MultimodalFusionPanelProps> = ({
           />
         </div>
 
-        {/* Phân bố 10 lớp cảm xúc */}
+        {/* Phân bố 7 lớp cảm xúc */}
         <div className="mt-4 space-y-2.5">
           <p className="text-xs font-semibold text-slate-300">
             Phân bố xác suất {EMOTION_KEYS.length} lớp cảm xúc

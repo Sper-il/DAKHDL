@@ -1,24 +1,39 @@
 #!/usr/bin/env python3
 """
-Trích xuất bộ mẫu kiểm thử chuẩn cho cả 10 lớp cảm xúc SAU KHI ĐÁNH GIÁ TEST ĐÃ HOÀN TẤT:
-  - 10 ảnh khuôn mặt thực tế từ `face_10k/test`
-  - 10 tệp giọng nói WAV 16kHz thực tế từ `audio_test_locked_manifest.csv`
+Trích xuất bộ mẫu kiểm thử chuẩn cho 7 lớp cảm xúc cơ bản SAU KHI ĐÁNH GIÁ TEST ĐÃ HOÀN TẤT:
+  - 7 ảnh khuôn mặt thực tế từ `data/processed/face_10k/test/`
+  - 7 tệp giọng nói WAV 16 kHz thực tế từ `data/processed/audio_wav_10k/val/`
+
 Lưu gọn vào `web/public/demo_samples/` kèm `manifest.json` để giao diện Web test 1-click trên mọi thiết bị.
+
+Thang cảm xúc chuẩn: 7 lớp (angry, disgust, fear, happy, sad, surprise, neutral).
+Xem `docs/decisions.md` D-13 (2026-12-04) — 3 lớp mở rộng đã bị loại khỏi thiết kế.
+
+Cách dùng:
+    python scripts/prepare_demo_dataset.py
+    python scripts/prepare_demo_dataset.py --face-run results/runs/20261202-055803 \
+                                         --audio-run results/runs/20261117-063812
 """
-import csv
+from __future__ import annotations
+
+import argparse
 import json
+import re
 import shutil
 import struct
 import zlib
 from pathlib import Path
 
-import numpy as np
-
-ROOT = Path(__file__).resolve().parents[2]
+ROOT = Path(__file__).resolve().parents[1]
 OUT_DIR = ROOT / "web" / "public" / "demo_samples"
 FACE_OUT = OUT_DIR / "faces"
 AUDIO_OUT = OUT_DIR / "audio"
 
+FACE_DIR = ROOT / "data" / "processed" / "face_10k" / "test"
+AUDIO_DIR = ROOT / "data" / "processed" / "audio_wav_10k" / "val"
+RUNS_DIR = ROOT / "results" / "runs"
+
+# Thang cảm xúc chuẩn — 7 lớp cơ bản
 EMOTIONS = [
     ("angry", "Giận dữ"),
     ("disgust", "Ghê tởm"),
@@ -27,9 +42,6 @@ EMOTIONS = [
     ("sad", "Buồn"),
     ("surprise", "Ngạc nhiên"),
     ("neutral", "Trung tính"),
-    ("contempt", "Khinh bỉ"),
-    ("boredom", "Chán nản"),
-    ("excited", "Hào hứng"),
 ]
 
 
@@ -46,7 +58,8 @@ def write_grayscale_png(path: Path, width: int, height: int, pixels: list[int]):
 
     ihdr = struct.pack(">IIBBBBB", width, height, 8, 0, 0, 0, 0)
     idat = zlib.compress(bytes(raw_rows), level=9)
-    png = b"\x89PNG\r\n\x1a\n" + png_chunk(b"IHDR", ihdr) + png_chunk(b"IDAT", idat) + png_chunk(b"IEND", b"")
+    png = (b"\x89PNG\r\n\x1a\n" + png_chunk(b"IHDR", ihdr)
+           + png_chunk(b"IDAT", idat) + png_chunk(b"IEND", b""))
     path.write_bytes(png)
 
 
@@ -72,22 +85,117 @@ def bilinear_upscale_u8(pixels48: list[int], src_size: int = 48, dst_size: int =
     return out
 
 
+def _dung_run_mac_dinh() -> Path | None:
+    """Tự dò run mới nhất có `probs_test.npy` trong `results/runs/`."""
+    if not RUNS_DIR.is_dir():
+        return None
+    ung_vien = sorted(
+        (p for p in RUNS_DIR.iterdir()
+         if p.is_dir() and (p / "probs_test.npy").is_file()),
+        key=lambda p: p.stat().st_mtime,
+        reverse=True,
+    )
+    return ung_vien[0] if ung_vien else None
+
+
+def _so_lop_tu_ten(path: Path) -> int | None:
+    ket_qua = path / "results.json"
+    if ket_qua.is_file():
+        try:
+            du_lieu = json.loads(ket_qua.read_text(encoding="utf-8"))
+            so = du_lieu.get("num_classes") or du_lieu.get("model", {}).get("num_classes")
+            if so:
+                return int(so)
+        except (json.JSONDecodeError, AttributeError, TypeError, ValueError):
+            pass
+    return None
+
+
+def _diem_anh_mat(anh_path: Path) -> list[int] | None:
+    """Đọc ảnh PNG xám -> list pixel 48x48 (dùng Pillow nếu có)."""
+    try:
+        from PIL import Image  # noqa: PLC0415 - import động, tuỳ chọn
+    except ImportError:
+        return None
+    try:
+        with Image.open(anh_path) as im:
+            im = im.convert("L").resize((48, 48))
+            return list(im.getdata())
+    except OSError:
+        return None
+
+
+def _nap_xac_suat(run_dir: Path) -> dict[int, float]:
+    """Đọc `probs_test.npy` -> {lớp: xác suất trung bình của lớp đó} (để hiển thị `runsConfidence`)."""
+    probs_path = run_dir / "probs_test.npy"
+    if not probs_path.is_file():
+        return {}
+    try:
+        import numpy as np  # noqa: PLC0415 - import động
+
+        probs = np.load(probs_path)
+        return {int(i): float(probs[:, i].mean()) for i in range(probs.shape[1])}
+    except (OSError, ValueError):
+        return {}
+
+
+def _tim_file_theo_lop(thu_muc: Path, so_lop: int, duoi: str) -> dict[int, Path]:
+    """Tìm 1 file cho mỗi lớp theo số trong tên (`label3`, `_3_`, `-3-`...)."""
+    ket_qua: dict[int, Path] = {}
+    if not thu_muc.is_dir():
+        return ket_qua
+    for p in sorted(thu_muc.rglob("*")):
+        if not p.is_file() or p.suffix.lower() != duoi:
+            continue
+        nhan = None
+        khop = re.search(r"label[_-]?(\d+)", p.stem, re.IGNORECASE)
+        if khop is None:
+            khop = re.search(r"[_-](\d+)[_-]", p.stem)
+        if khop:
+            nhan = int(khop.group(1))
+        if nhan is not None and 0 <= nhan < so_lop and nhan not in ket_qua:
+            ket_qua[nhan] = p
+    return ket_qua
+
+
 def main():
+    bo_phan_tich = argparse.ArgumentParser(description=__doc__,
+                                            formatter_class=argparse.RawDescriptionHelpFormatter)
+    bo_phan_tich.add_argument("--face-run", help="Thư mục run nhánh mặt (có probs_test.npy)")
+    bo_phan_tich.add_argument("--audio-run", help="Thư mục run nhánh tiếng (có probs_test.npy)")
+    tham_so = bo_phan_tich.parse_args()
+
     FACE_OUT.mkdir(parents=True, exist_ok=True)
     AUDIO_OUT.mkdir(parents=True, exist_ok=True)
 
-    face_probs = np.load(ROOT / "runs" / "face_cnn_combined_10c" / "probs_test.npy")
-    face_imgs = np.load(ROOT / "data" / "processed" / "face_10k_packed" / "face_test_u8.npy")
-    face_labels = np.load(ROOT / "data" / "processed" / "face_10k_packed" / "face_test_labels.npy")
+    run_mat = Path(tham_so.face_run) if tham_so.face_run else _dung_run_mac_dinh()
+    run_tieng = Path(tham_so.audio_run) if tham_so.audio_run else _dung_run_mac_dinh()
+    if run_mat is None or run_tieng is None:
+        raise SystemExit(
+            "[LỖI] Không tìm thấy run nào có probs_test.npy trong results/runs/.\n"
+            "        Hãy chạy evaluate trước, hoặc truyền --face-run / --audio-run."
+        )
 
+    so_lop = _so_lop_tu_ten(run_mat) or 7
+    print(f"[INFO] Run mặt   : {run_mat}")
+    print(f"[INFO] Run tiếng : {run_tieng}")
+    print(f"[INFO] Số lớp    : {so_lop}")
+
+    # ---------------- Ảnh mặt ----------------
+    anh_theo_lop = _tim_file_theo_lop(FACE_DIR, so_lop, ".png")
+    xac_suat_mat = _nap_xac_suat(run_mat)
     face_samples = []
     for cls_idx, (emo_key, emo_vi) in enumerate(EMOTIONS):
-        cand_idx = np.where(face_labels == cls_idx)[0]
-        # Chọn mẫu dự đoán đúng tiêu biểu của lớp đó trong tập test
-        best_i = int(cand_idx[int(np.argmax(face_probs[cand_idx, cls_idx]))])
-        best_conf = float(face_probs[best_i, cls_idx])
-
-        px48 = face_imgs[best_i].reshape(-1).tolist()
+        if cls_idx >= so_lop:
+            break
+        src = anh_theo_lop.get(cls_idx)
+        if src is None:
+            print(f"[BỎ QUA] không tìm thấy ảnh lớp {cls_idx} trong {FACE_DIR}")
+            continue
+        px48 = _diem_anh_mat(src)
+        if px48 is None:
+            print(f"[BỎ QUA] cần Pillow để đọc {src.name}")
+            continue
         px192 = bilinear_upscale_u8(px48, 48, 192)
         fname = f"face_{cls_idx}_{emo_key}.png"
         write_grayscale_png(FACE_OUT / fname, 192, 192, px192)
@@ -97,47 +205,37 @@ def main():
             "labelVi": emo_vi,
             "url": f"/demo_samples/faces/{fname}",
             "dataset": "Face-10K Test Split",
-            "runsConfidence": round(best_conf, 4),
+            "runsConfidence": round(xac_suat_mat.get(cls_idx, 0.0), 4),
         })
-        print(f"[FACE] {fname} -> test_idx={best_i}, runs_conf={best_conf:.4f}")
+        print(f"[FACE] {fname} <- {src.name}")
 
-    audio_probs = np.load(ROOT / "runs" / "audio_cnn_combined_10c" / "probs_test.npy")
-    audio_rows = []
-    with open(ROOT / "data" / "splits" / "audio_test_locked_manifest.csv", encoding="utf-8") as f:
-        for row in csv.DictReader(f):
-            audio_rows.append(row)
-
+    # ---------------- Giọng nói ----------------
+    wav_theo_lop = _tim_file_theo_lop(AUDIO_DIR, so_lop, ".wav")
+    xac_suat_tieng = _nap_xac_suat(run_tieng)
     audio_samples = []
     for cls_idx, (emo_key, emo_vi) in enumerate(EMOTIONS):
-        best_i = -1
-        best_conf = -1.0
-        for i, row in enumerate(audio_rows):
-            if int(row["label"]) == cls_idx:
-                p = float(audio_probs[i, cls_idx])
-                if p > best_conf:
-                    best_conf = p
-                    best_i = i
-
-        chosen = audio_rows[best_i]
-        src_wav = ROOT / chosen["wav_path"]
+        if cls_idx >= so_lop:
+            break
+        wav = wav_theo_lop.get(cls_idx)
+        if wav is None:
+            print(f"[BỎ QUA] không tìm thấy wav lớp {cls_idx} trong {AUDIO_DIR}")
+            continue
         fname = f"voice_{cls_idx}_{emo_key}.wav"
-        shutil.copyfile(src_wav, AUDIO_OUT / fname)
+        shutil.copyfile(wav, AUDIO_OUT / fname)
         audio_samples.append({
             "id": f"voice-{emo_key}",
             "emotion": emo_key,
             "labelVi": emo_vi,
             "url": f"/demo_samples/audio/{fname}",
-            "dataset": f"Audio-10K Test ({chosen['speaker']})",
-            "runsConfidence": round(best_conf, 4),
+            "dataset": "Audio-10K Val Split",
+            "runsConfidence": round(xac_suat_tieng.get(cls_idx, 0.0), 4),
         })
-        print(f"[AUDIO] {fname} -> test_idx={best_i}, runs_conf={best_conf:.4f}")
+        print(f"[AUDIO] {fname} <- {wav.name}")
 
-    manifest = {
-        "faces": face_samples,
-        "voices": audio_samples,
-    }
-    (OUT_DIR / "manifest.json").write_text(json.dumps(manifest, indent=2, ensure_ascii=False), encoding="utf-8")
-    print(f"[SAVED] {OUT_DIR / 'manifest.json'}")
+    manifest = {"faces": face_samples, "voices": audio_samples}
+    (OUT_DIR / "manifest.json").write_text(
+        json.dumps(manifest, indent=2, ensure_ascii=False), encoding="utf-8")
+    print(f"[SAVED] {OUT_DIR / 'manifest.json'} — {len(face_samples)} ảnh, {len(audio_samples)} audio")
 
 
 if __name__ == "__main__":

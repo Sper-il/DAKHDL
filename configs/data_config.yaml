@@ -24,4 +24,4 @@ splits:
   val_ratio: 0.15
   test_ratio: 0.15
   split_by_speaker: true
-labels: [angry, disgust, fear, happy, sad, surprise, neutral, contempt, boredom, excited]
+labels: [angry, disgust, fear, happy, sad, surprise, neutral]

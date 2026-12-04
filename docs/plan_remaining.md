@@ -1,9 +1,9 @@
 # Plan công việc còn lại — Giao cho thành viên
 
-> Cập nhật: 2026-11-15
+> Cập nhật: 2026-12-04 (thu về thang 7 lớp — bỏ 3 lớp mở rộng)
 > Mỗi bước ghi rõ: **Làm file gì** → **Chức năng** → **Làm thêm sau được gì**
 >
-> Trạng thái repo: DATA ✅ · MODELS ✅ · TRAINING (code ✅, chưa train full) · EVALUATION ⏳ · VISUALIZE ⏳ · DEMO ⏳
+> Trạng thái repo: DATA ✅ · MODELS ✅ · TRAINING ✅ (đã train, checkpoint 7 lớp) · EVALUATION ✅ (code) · VISUALIZE ⏳ · DEMO ⏳ · WEB CLIENT ✅
 
 ---
 
@@ -12,12 +12,14 @@
 | Bước | Làm gì | Kết quả | Thời gian |
 |------|--------|---------|-----------|
 | **1** | Train + tìm model tối ưu | `best.pt` cho mặt và tiếng | 4–6 ngày GPU |
-| **2** | Đánh giá (EVAL) | `metrics.json` có 3 nhánh | 2 ngày |
+| **2** | Đánh giá (EVAL) | `results.json` có 3 nhánh | 2 ngày |
 | **3** | Vẽ báo cáo (VISUALIZE) | `report.html` offline | 1–2 ngày |
 | **4** | Demo 1 lệnh (DEMO) | `result.json` + `index.html` | 1 ngày |
 
-> Thứ tự bắt buộc **1 → 2 → 3 → 4**. Bước 2 và 4 cần checkpoint tốt từ bước 1; bước 3 cần `metrics.json` từ bước 2.
+> Thứ tự bắt buộc **1 → 2 → 3 → 4**. Bước 2 và 4 cần checkpoint tốt từ bước 1; bước 3 cần `results.json` từ bước 2.
 > Bước 2, 3, 4 chia được cho 3 người làm song song (sau khi bước 1 xong).
+>
+> **Baseline đã có** (từ 2026-12-04): face 0,7121 / audio 0,6480 accuracy — xem `results/runs/20261202-055803` và `results/runs/20261117-063812`. Bước 1 chỉ cần chạy lại nếu muốn cải thiện baseline bằng tuning.
 
 ---
 
@@ -66,23 +68,22 @@ python -m src.training --branch audio \
 **Đạt khi:** `best_f1_macro` ≥ 0,60 mỗi nhánh. Ghi lại số này làm baseline để so sánh.
 
 **Làm thêm sau được gì:**
-- F1 thấp → bật `class_weights` trong `configs/model_config.yaml`; lớp mới rất ít mẫu (mặt boredom 358, excited 600; tiếng excited 401) nên tăng `class_weight`.
-- 7 lớp gốc tụt → ảnh extra khác domain FER2013, xem bước 1.6.
+- F1 thấp → bật `class_weights` trong `configs/model_config.yaml`; lớp `disgust` (436 mẫu) và lớp `surprise` nhánh tiếng (chỉ có ở ASVP) cần tăng `class_weight`.
 - Train thêm epoch nếu loss train còn giảm mạnh khi val đã đứng.
 
 ### 1.3 — Chuẩn bị không gian tìm kiếm (T0 + T0b)
 
 **Làm file gì:**
 - Tạo mới `configs/tuning_space.yaml`
-- Sửa `src/models/face_cnn.py`, `src/models/audio_cnn.py`, `src/models/architecture.py`
+- Sửa `src/models/architectures.py`, `src/models/architecture.py`
 
 **Chức năng:**
 
 | File | Việc |
 |------|------|
 | `configs/tuning_space.yaml` | Khai báo **4 model variants** + **6 siêu tham số**, mỗi tham số **6–7 giá trị** |
-| `src/models/face_cnn.py` | Thêm `build_face_cnn(backbone=...)` cho resnet18 / mobilenet_v2 / small_cnn |
-| `src/models/audio_cnn.py` | Cho phép đổi `n_blocks`, `channels` |
+| `src/models/architectures.py` | Thêm `build_face_cnn(backbone=...)` cho resnet18 / mobilenet_v2 / small_cnn |
+| `src/models/architectures.py` | Cho phép đổi `n_blocks`, `channels` cho Audio-CNN |
 | `src/models/architecture.py` | `build_model(branch, variant=...)` chọn kiến trúc theo config |
 
 **Model variants:**
@@ -109,7 +110,7 @@ python -m src.training --branch audio \
 | 5 | `label_smoothing` | 0,0 / 0,05 / 0,1 / 0,15 / 0,2 / 0,3 | (giống mặt) |
 | 6 | `class_weight_power` | 0,0 / 0,25 / 0,5 / 0,75 / 1,0 / 1,5 | `spec_augment_prob`: 0,0 / 0,1 / 0,2 / 0,3 / 0,4 / 0,5 |
 
-**Đạt khi:** YAML hợp lệ, mỗi tham số có 6–7 giá trị, có 4 variant mỗi nhánh, và `pytest tests/unit -q` vẫn pass (gọi `build_model("face", num_classes=10)` không có `variant` phải ra model như cũ).
+**Đạt khi:** YAML hợp lệ, mỗi tham số có 6–7 giá trị, có 4 variant mỗi nhánh, và `pytest tests/unit -q` vẫn pass (gọi `build_model("face", num_classes=7)` không có `variant` phải ra model như cũ).
 
 **Làm thêm sau được gì:** thêm `efficientnet_b0` cho mặt; thêm `n_mels` ∈ {64, 96, 128, 160} cho tiếng.
 
@@ -212,15 +213,15 @@ python -m src.training --branch audio \
 - Bắt buộc: `evaluate_fusion` assert `yf == ya`.
 - Dùng `fuse_probs` có sẵn từ `src/models/fusion.py` — đừng viết lại logic fusion.
 
-**Đạt khi:** gọi được trên loader test, ra đủ 4 trường, confusion đúng 10×10.
+**Đạt khi:** gọi được trên loader test, ra đủ 4 trường, confusion đúng 7×7.
 
-**Làm thêm sau được gì:** `per_class_f1()` (cần cho báo cáo vì 3 lớp mới ít mẫu); `top_k_accuracy()`; `evaluate_by_source()` (breakdown RAVDESS/CREMA-D/ASVP để kiểm tra domain shift).
+**Làm thêm sau được gì:** `per_class_f1()` (cần cho báo cáo vì lớp `disgust` ít mẫu); `top_k_accuracy()`; `evaluate_by_source()` (breakdown RAVDESS/CREMA-D/ASVP để kiểm tra domain shift).
 
 ### 2.2 — Viết `src/evaluation/__main__.py`
 
 **Làm file gì:** Mở file rỗng có sẵn `src/evaluation/__main__.py` và viết vào.
 
-**Chức năng:** CLI entry point. Đọc checkpoint → chạy test → ghi `metrics.json`.
+**Chức năng:** CLI entry point. Đọc checkpoint → chạy test → ghi `results.json`.
 
 ```bash
 python -m src.evaluation \
@@ -231,9 +232,9 @@ python -m src.evaluation \
   --run-dir results/runs/<ts>
 ```
 
-- **Suy `num_classes` từ shape checkpoint** (`backbone.fc.weight` cho mặt, `head.5.weight` cho tiếng) — không hardcode 10.
+- **Suy `num_classes` từ shape checkpoint** (`backbone.fc.weight` cho mặt, `head.5.weight` cho tiếng) — không hardcode số lớp.
 - Đọc target từ `configs/eval_config.yaml`, không hardcode.
-- Ghi `results/runs/<ts>/metrics.json`:
+- Ghi `results/runs/<ts>/results.json`:
 ```json
 {
   "time": "20261115-1900",
@@ -246,7 +247,7 @@ python -m src.evaluation \
 }
 ```
 
-**Đạt khi:** `metrics.json` có đủ 3 nhánh, số khớp target trong config.
+**Đạt khi:** `results.json` có đủ 3 nhánh, số khớp target trong config.
 
 **Làm thêm sau được gì:** `--split val` để eval trên val mà không đụng test; ghi `git rev-parse HEAD` vào JSON để truy vết checkpoint.
 
@@ -258,7 +259,7 @@ python -m src.evaluation \
 
 **Cách làm:** mỗi mẫu mặt ghép với 1 mẫu tiếng **cùng label**, lấy random `seed=42`. Lớp nào không đủ mẫu thì bỏ qua, ghi vào `error_analysis`.
 
-**Bắt buộc:** ghi cách ghép vào `metrics.json` để tái tạo được:
+**Bắt buộc:** ghi cách ghép vào `results.json` để tái tạo được:
 ```json
 {"pairing": "random_same_label", "n_pairs": 4175, "seed": 42}
 ```
@@ -306,7 +307,7 @@ python -m src.evaluation \
 - Template: `.cursor/skills/ai-fusion-workflow/templates/report.html`.
 - Placeholder: `PROJECT`, `RUN_ID`, `COMMIT`, `TIME`, `CHECKPOINT`, `METRICS_TABLE`, `LOSS_CURVE_IMG`, `GOOD_SAMPLES`, `BAD_CASES`, `E2E_LATENCY_MS`.
 - **Offline 100%:** không CDN, không font ngoài, CSS inline, ảnh base64.
-- Số trong HTML phải khớp **100%** `metrics.json` — không hardcode, không sửa tay.
+- Số trong HTML phải khớp **100%** `results.json` — không hardcode, không sửa tay.
 
 **6 nhóm nội dung bắt buộc trong `report.html`:**
 1. Bảng metric pass/fail theo `configs/eval_config.yaml`
@@ -355,7 +356,7 @@ python -m src.demo \
   --w-face 0.5 --w-audio 0.5
 ```
 
-- **Suy `num_classes` từ shape checkpoint** (`backbone.fc.weight` cho mặt, `head.5.weight` cho tiếng) — không hardcode 10.
+- **Suy `num_classes` từ shape checkpoint** (`backbone.fc.weight` cho mặt, `head.5.weight` cho tiếng) — không hardcode số lớp.
 - Label lấy từ `EMOTIONS` trong `src/models/fusion.py` (10 phần tử, thứ tự khớp cả 2 nhánh).
 - Tiền xử lý: ảnh resize 48×48 grayscale, normalize mean/std 0,5; audio resample 16 kHz mono, pad/cắt 4 giây, mel 128×128.
 - Có `--w-face` / `--w-audio` để chỉnh trọng số fusion.
@@ -382,9 +383,8 @@ python -m src.demo \
 
 | # | Việc | Làm gì | Ghi kết quả ở đâu |
 |---|------|--------|-------------------|
-| P1 | Dọn output cũ 7 lớp | Xoá hoặc chuyển `results/runs/20261109-1704/`, `results/demo/20261109-1706/` sang `results/archive/` | `docs/decisions.md` |
-| P2 | Ablation ảnh extra | Train lại nhánh mặt chỉ với 7 lớp gốc FER2013, so sánh với bước 1.5 | `docs/progress_status.md` |
-| P3 | Chốt trọng số fusion | Quét `w_face` ∈ {0,3 / 0,4 / 0,5 / 0,6 / 0,7} trên **val** | `docs/progress_status.md` (Decisions Log) |
+| P1 | Dọn output cũ | Xoá hoặc chuyển `results/runs/20261109-1704/`, `results/demo/20261109-1706/` sang `results/archive/` | `docs/decisions.md` |
+| P2 | Chốt trọng số fusion | Quét `w_face` ∈ {0,3 / 0,4 / 0,5 / 0,6 / 0,7} trên **val** | `docs/progress_status.md` (Decisions Log) |
 
 > ⛔ P3 **cấm** tune trên test — sẽ là rò rỉ test set.
 
@@ -396,8 +396,7 @@ python -m src.demo \
 |------|-----------|------|
 | `configs/tuning_space.yaml` | Tạo mới | 1.3 |
 | `src/training/tuner.py` | Tạo mới | 1.4 |
-| `src/models/face_cnn.py` | Sửa có sẵn | 1.3 |
-| `src/models/audio_cnn.py` | Sửa có sẵn | 1.3 |
+| `src/models/architectures.py` | Sửa có sẵn | 1.3 |
 | `src/models/architecture.py` | Sửa có sẵn | 1.3 |
 | `src/training/__main__.py` | Sửa có sẵn | 1.4 |
 | `src/evaluation/metrics.py` | **Rỗng có sẵn** | 2.1 |
@@ -417,7 +416,7 @@ python -m src.demo \
 2. **Viết vào file rỗng có sẵn.** Mở file ra viết, đừng tạo file tên khác.
 3. **File của bước chưa làm phải trống.** Chạy `python scripts/check_pending_modules.py` trước khi commit — lệnh này chặn việc tạo file rỗng rồi tưởng đã làm xong, và chặn việc sửa file chưa tới bước.
 4. **Cập nhật `docs/progress_status.md`** sau mỗi bước: Module Log thêm dòng, Active Module cập nhật trạng thái, Last run ghi lệnh + kết quả thật.
-5. **Không bịa số liệu.** Mọi con số phải truy được về 1 file output cụ thể (`metrics.json`, `trials.csv`, TensorBoard log, checkpoint).
+5. **Không bịa số liệu.** Mọi con số phải truy được về 1 file output cụ thể (`results.json`, `trials.csv`, TensorBoard log, checkpoint).
 6. **Tune chỉ trên val.** Tuyệt đối không dùng test set để chọn siêu tham số hay trọng số fusion.
 7. **Không trích dẫn output cũ 7 lớp** — sai thang, sai schema.
 8. **Chạy `pytest tests/unit -q` trước khi commit** — phải pass hết.
@@ -431,7 +430,7 @@ python -m src.demo \
 |-------|------|-------|
 | **Thành viên 1** | 1.1 → 1.2 → 1.3 → 1.4 → 1.5 → 1.6 | Tốn GPU nhất, làm trước để unblock tất cả |
 | **Thành viên 2** | 2.1 → 2.2 → 2.3 (+ P3) | Xử lý số liệu, không phụ thuộc GPU lâu |
-| **Thành viên 3** | 3.1 → 3.2 | Làm sau bước 2, có thể viết `visualize.py` trước khi có metrics.json |
+| **Thành viên 3** | 3.1 → 3.2 | Làm sau bước 2, có thể viết `visualize.py` trước khi có results.json |
 | **Thành viên 4** | 4.1 → 4.2 (+ P1) | Làm sau bước 1, độc lập với bước 2/3 |
 | **Trưởng nhóm** | P2, review, commit, cập nhật `progress_status.md` | Việc tổng hợp |
 
@@ -456,8 +455,8 @@ python -m src.demo \
 
 ## Definition of Done chung
 
-- [ ] Accuracy mặt ≥ 0,65 trên test 10 lớp
-- [ ] Accuracy tiếng ≥ 0,70 trên test 10 lớp
+- [ ] Accuracy mặt ≥ 0,65 trên test 7 lớp
+- [ ] Accuracy tiếng ≥ 0,60 trên test 7 lớp
 - [ ] Accuracy fusion ≥ 0,70 và hơn nhánh đơn tốt nhất ≥ 3 điểm
 - [ ] F1 macro ≥ 0,60
 - [ ] Đã tune: mỗi nhánh có ≥ 4 model variants × ≥ 20 trial, có bảng top-10 trong docs
@@ -465,8 +464,8 @@ python -m src.demo \
 - [ ] Có bảng so sánh baseline vs tuned trong `docs/progress_status.md`
 - [ ] Latency end-to-end ≤ 200 ms/mẫu trên GPU
 - [ ] `report.html` mở offline được, < 10 MB, đủ 6 nhóm nội dung bắt buộc
-- [ ] Demo 1 lệnh chạy được, JSON đủ schema 10 lớp
+- [ ] Demo 1 lệnh chạy được, JSON đủ schema 7 lớp
 - [ ] `pytest tests/unit` pass hết
-- [ ] Không còn output cũ 7 lớp bị trích dẫn
+- [ ] Không còn output cũ bị trích dẫn
 - [ ] Tất cả docs khớp code, `docs/progress_status.md` là single source of truth
 - [ ] Đã commit (Conventional Commits)

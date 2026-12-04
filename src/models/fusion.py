@@ -3,7 +3,7 @@
 Đây là **nguồn sự thật duy nhất** cho logic fusion — dùng chung cho:
   - `src/evaluation/metrics.py` (đo metric fusion trong bước EVAL)
   - `fuse_eval.py` (quét trọng số w_face)
-  - `emotion_predictor.py` (demo thời gian thực)
+  - `src/demo/emotion_predictor.py` (module suy luận cho giao diện)
 
 Hai cơ chế hợp nhất:
   - `arithmetic`: p = w_face * p_face + w_audio * p_audio   (trung bình cộng)

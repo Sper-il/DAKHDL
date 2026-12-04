@@ -5,10 +5,7 @@ export type EmotionKey =
   | 'happy'
   | 'sad'
   | 'surprise'
-  | 'neutral'
-  | 'contempt'
-  | 'boredom'
-  | 'excited';
+  | 'neutral';
 
 export const EMOTION_KEYS: EmotionKey[] = [
   'angry',
@@ -18,9 +15,6 @@ export const EMOTION_KEYS: EmotionKey[] = [
   'sad',
   'surprise',
   'neutral',
-  'contempt',
-  'boredom',
-  'excited',
 ];
 
 export interface EmotionInfo {
@@ -96,33 +90,6 @@ export const EMOTION_INFO: Record<EmotionKey, EmotionInfo> = {
     hex: '#94a3b8',
     barClass: 'bg-slate-400',
     badgeClass: 'border-slate-500/40 bg-slate-500/15 text-slate-300',
-  },
-  contempt: {
-    key: 'contempt',
-    labelVi: 'Khinh bỉ',
-    labelEn: 'Contempt',
-    emoji: '😏',
-    hex: '#f43f5e',
-    barClass: 'bg-rose-500',
-    badgeClass: 'border-rose-500/40 bg-rose-500/15 text-rose-300',
-  },
-  boredom: {
-    key: 'boredom',
-    labelVi: 'Chán nản',
-    labelEn: 'Boredom',
-    emoji: '😒',
-    hex: '#6366f1',
-    barClass: 'bg-indigo-400',
-    badgeClass: 'border-indigo-500/40 bg-indigo-500/15 text-indigo-300',
-  },
-  excited: {
-    key: 'excited',
-    labelVi: 'Hào hứng',
-    labelEn: 'Excited',
-    emoji: '🤩',
-    hex: '#ec4899',
-    barClass: 'bg-pink-500',
-    badgeClass: 'border-pink-500/40 bg-pink-500/15 text-pink-300',
   },
 };
 

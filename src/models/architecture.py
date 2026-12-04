@@ -21,14 +21,14 @@ def build_loss(class_weights=None) -> nn.Module:
     return nn.CrossEntropyLoss(weight=weight)
 
 
-def build_model(kind: str = "face", num_classes: int = 10, pretrained: bool = True,
+def build_model(kind: str = "face", num_classes: int = 7, pretrained: bool = True,
                 dropout: float = 0.3, input_size: int = 48,
                 remove_maxpool: bool = False) -> nn.Module:
     """Dựng model theo nhánh.
 
     Args:
         kind: ``"face"`` (ResNet-18 ảnh xám) hoặc ``"audio"`` (CNN 4 khối trên phổ Mel).
-        num_classes: số lớp đầu ra (7 cho checkpoint hiện có, 10 cho thang đầy đủ).
+        num_classes: số lớp đầu ra (7 = thang chuẩn của project).
         pretrained: nạp trọng số ImageNet cho backbone mặt.
         dropout: xác suất dropout (chỉ dùng cho nhánh tiếng).
         input_size: cạnh ảnh đầu vào cho nhánh mặt (48 hoặc 96).

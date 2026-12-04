@@ -2,6 +2,7 @@
 node_modules/
 dist/
 web/.vite/
+web/tsconfig.tsbuildinfo
 web/public/wasm/
 web/public/models/*.onnx
 web/public/models/*.tflite
@@ -22,8 +23,7 @@ env/
 
 # --- Data (gitignore hoàn toàn — file lớn, không track) ---
 data/raw/
-data/processed/face/
-data/processed/audio/
+data/processed/
 data/splits/
 data_datviet/
 data_datviet.zip
@@ -54,7 +54,7 @@ results/runs/*/sources_*.npy
 results/demo/*
 !results/demo/.gitkeep
 
-# --- Legacy run dir (đã gộp sang results/runs/<timestamp>/) ---
+# --- Legacy run dir (đã gộp sang results/runs/<timestamp>/ và đã xóa khỏi đĩa) ---
 /runs/
 /Run/
 
