@@ -21,14 +21,17 @@ Nhận diện cảm xúc từ khuôn mặt và giọng nói trên **thang 7 lớ
 
 **Kết quả đạt được (checkpoint 7 lớp, `results/runs/`):**
 
-| Nhánh | Model | Test Accuracy | Test Macro-F1 | Ghi chú |
+| Nhánh | Model | Test Accuracy | Test Macro-F1 | Nguồn |
 |---|---|---|---|---|
-| Face | ResNet-18 1 kênh (96×96) | **71,21 %** | **71,40 %** | tập cân bằng 10k: val 10.500 mẫu, test 10.500 mẫu, best epoch 19 |
-| Audio | CNN VGG4 4 khối (128×128) | **64,80 %** | **64,11 %** | test 3.151 mẫu; theo nguồn: ASVP 70,57 % · CREMA-D 59,26 % · RAVDESS 57,50 % |
-| Fusion (late, geometric, w=0,5) | — | **82,92 %** | **82,58 %** | trọng số chọn trên val; +11,71 điểm so với nhánh mặt |
+| Face | ResNet-18 1 kênh (96×96) | **71,21 %** | **71,40 %** | đánh giá độc lập (`20261202-055803`) |
+| Audio | CNN VGG4 4 khối (128×128) | **64,80 %** | **64,11 %** | đánh giá độc lập (`20261117-063812`) |
+| Fusion (late, geometric, w=0,5) | — | **82,92 %** ± 0,47 | **82,58 %** ± 0,46 | tập ghép cặp 20 seeds (`20261204-0100`) |
 
+> Trên tập ghép cặp (cùng điều kiện đánh giá fusion): chỉ mặt 71,74 % · chỉ tiếng 64,80 % → fusion **hơn +11,18 điểm** so với nhánh đơn tốt nhất.
+>
 > ✅ Thiết kế, dữ liệu, checkpoint và web client đều dùng chung **thang 7 lớp** và **đúng 2 model**.
 > ⚠️ Fusion được đánh giá bằng **cặp ghép giả lập** (ảnh mặt và âm thanh từ 2 bộ dữ liệu độc lập, không cùng một người) — lợi ích fusion có thể cao hơn thực tế. Xem `docs/evaluation.md`.
+> ⚠️ Nhánh tiếng **chưa đạt** ngưỡng 0,70 của `configs/eval_config.yaml` (thiếu 5,2 điểm) — cần hyperparameter tuning.
 
 ## 3. Main Features
 | Độ ưu tiên | Tính năng | Lý do |
@@ -173,7 +176,7 @@ Lần chạy mới nhất nằm ở `results/runs/<timestamp>/` — mỗi run c�
 | Audio macro-F1 (7 lớp) | ≥ 0,60 | **0,6411** | `20261117-063812` | ✅ ĐẠT |
 | Fusion accuracy (geometric, w=0,5) | ≥ 0,70 | **0,8292** | `20261204-0100` | ✅ ĐẠT |
 | Fusion macro-F1 | ≥ 0,60 | **0,8258** | `20261204-0100` | ✅ ĐẠT |
-| Fusion hơn nhánh đơn tốt nhất | ≥ +0,03 | **+0,1171** | `20261204-0100` | ✅ ĐẠT |
+| Fusion hơn nhánh đơn tốt nhất | ≥ +0,03 | **+0,1118** | `20261204-0100` | ✅ ĐẠT |
 | Latency end-to-end | ≤ 200 ms | chưa đo trên GPU lab | — | ⏳ |
 | `report.html` | < 10 MB, offline | **≈ 256 KB, 0 URL ngoài** | — | ✅ ĐẠT |
 

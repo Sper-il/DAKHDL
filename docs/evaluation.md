@@ -108,26 +108,39 @@ Bảng pass/fail render lại trong `report.html`, số phải khớp 100% với
 
 ## 7. Kết quả đã đạt (checkpoint 7 lớp)
 
+### 7a. Đánh giá từng nhánh độc lập (`results/runs/*/results.json`)
+
 | Nhánh | Run | Test Accuracy | Test Macro-F1 |
 |-------|-----|---------------|---------------|
 | Face (ResNet-18 96×96) | `results/runs/20261202-055803` | **0,7121** | **0,7140** |
 | Audio (CNN VGG4 128×128) | `results/runs/20261117-063812` | **0,6480** | **0,6411** |
-| Fusion (late, geometric, `w_face=0.5`) | `results/runs/20261204-0100` | **0,8292** | **0,8258** |
 
-Kết quả chi tiết theo từng lớp và theo nguồn dữ liệu nằm trong `results/runs/*/results.json` và `web/public/models/runs_metadata.json`.
+### 7b. Đánh giá trên tập ghép cặp 20 seeds (`results/runs/20261204-0100/fusion_results.json`)
 
-Đối chiếu ngưỡng trong `configs/eval_config.yaml`:
+> Tập ghép cặp được sinh ngẫu nhiên theo nhãn (20 seed) → số liệu nhánh đơn ở đây **khác nhẹ** so với đánh giá độc lập ở 7a.
+
+| Cấu hình | Test Accuracy | Test Macro-F1 |
+|---|---|---|
+| Chỉ mặt (`w_face=1.0`) | 0,7174 ± 0,0065 | 0,7154 ± 0,0074 |
+| Chỉ tiếng (`w_face=0.0`) | 0,6480 ± 0,0000 | 0,6411 ± 0,0000 |
+| **Fusion geometric (`w_face=0.5`)** | **0,8292 ± 0,0047** | **0,8258 ± 0,0046** |
+
+F1 từng lớp của fusion: happy 0,900 · surprise 0,908 · angry 0,830 · disgust 0,822 · neutral 0,791 · fear 0,773 · sad 0,756.
+
+`w_face=0.5` là giá trị tối ưu trên **val** (`fusion_curve.csv`: val macro-F1 tăng đều 0,658 → 0,817 cho `w_face` 0,0 → 0,4, đạt đỉnh ở 0,5).
+
+### 7c. Đối chiếu ngưỡng trong `configs/eval_config.yaml`
 
 | Ngưỡng | Yêu cầu | Thực tế | Kết quả |
 |---|---|---|---|
-| `accuracy_face` | ≥ 0,65 | 0,7121 | ✅ ĐẠT |
+| `accuracy_face` | ≥ 0,65 | 0,7121 (độc lập) / 0,7174 (ghép cặp) | ✅ ĐẠT |
 | `accuracy_audio` | ≥ 0,70 | 0,6480 | ❌ CHƯA ĐẠT (thiếu 5,2 điểm) |
 | `accuracy_fusion` | ≥ 0,70 | 0,8292 | ✅ ĐẠT |
-| `min_gain_over_best_branch` | ≥ +0,03 | +0,1171 | ✅ ĐẠT |
+| `min_gain_over_best_branch` | ≥ +0,03 | **+0,1118** (0,8292 − 0,7174) | ✅ ĐẠT |
 | `e2e_latency_ms` | ≤ 200 | chưa đo trên GPU lab | ⏳ |
 
 > ⚠️ **Nhánh tiếng chưa đạt ngưỡng 0,70** — cần tuning (khối T của `docs/plan_remaining.md`) hoặc nới ngưỡng sau khi chốt thang 7 lớp.
 >
-> ⚠️ Fusion được đánh giá bằng **cặp ghép giả lập** (ảnh mặt và âm thanh đến từ các bộ dữ liệu độc lập, không cùng một người). Lợi ích fusion có thể **cao hơn** so với dữ liệu ghép cặp thật — đã ghi rõ cảnh báo `PAIRING_NOTE` trong `metrics.json`.
+> ⚠️ Fusion được đánh giá bằng **cặp ghép giả lập** (ảnh mặt và âm thanh đến từ các bộ dữ liệu độc lập, không cùng một người). Lợi ích fusion có thể **cao hơn** so với dữ liệu ghép cặp thật — đã ghi rõ cảnh báo trong `fusion_results.json` (`note`) và `PAIRING_NOTE` trong `metrics.json`.
 
 > ⚠️ Output cũ `results/runs/20261109-1704/` chạy trên model 7 lớp trước khi sửa code (face acc 0,176 / audio acc 0,387 — đều fail, không có nhánh fusion). **Không được trích dẫn các số này trong báo cáo.**
