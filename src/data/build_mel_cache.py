@@ -32,8 +32,10 @@ logger = logging.getLogger(__name__)
 SAMPLE_RATE = 16000
 DURATION_SEC = 4.0
 N_MELS = 128
-# Giong AudioDataset (n_fft=1024 -> nhanh hon ~143 lan tren CPU)
-N_FFT = 1024
+# Chuẩn mel canonical (src/data/mel.py): n_fft=2048, hop=512, ref=max, top_db=80.
+# ⚠️ Không dùng n_fft=1024 — sẽ lệch với checkpoint đã train (D-19).
+N_FFT = 2048
+HOP_LENGTH = 512
 
 
 def mel_path_for(wav_path: str, cache_root: str | Path) -> str:
@@ -52,8 +54,9 @@ def mel_path_for(wav_path: str, cache_root: str | Path) -> str:
 def _compute_one(args) -> tuple[str, bool, str]:
     """Tính mel 1 file. Chạy trong worker process.
 
-    Dùng đúng công thức của ``AudioDataset._load_mel`` (soundfile + librosa
-    ``n_fft=1024``) để cache khớp 100% với lúc train không cache.
+    Dùng đúng công thức của ``src.data.mel.wav_sang_mel_128`` (librosa
+    ``n_fft=2048, hop_length=512``, ``power_to_db(ref=max, top_db=80)``)
+    để cache khớp 100% với lúc train không cache.
     """
     wav_path, out_path = args
     out = Path(out_path)
@@ -72,8 +75,9 @@ def _compute_one(args) -> tuple[str, bool, str]:
         else:
             y = y[:target]
         mel = librosa.feature.melspectrogram(y=y, sr=SAMPLE_RATE,
-                                            n_mels=N_MELS, n_fft=N_FFT)
-        mel = librosa.power_to_db(mel, ref=np.max).astype(np.float32)
+                                            n_mels=N_MELS, n_fft=N_FFT,
+                                            hop_length=HOP_LENGTH)
+        mel = librosa.power_to_db(mel, ref=np.max, top_db=80).astype(np.float32)
         # chuan hoa kich thuoc ve [n_mels, 128]
         if mel.shape[1] < 128:
             mel = np.pad(mel, ((0, 0), (0, 128 - mel.shape[1])))

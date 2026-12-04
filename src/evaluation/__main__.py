@@ -91,6 +91,45 @@ def _resolve_csv(explicit, splits_dir, branch: str, split: str) -> Path:
     return p
 
 
+def load_model(branch: str, ckpt_path: str, device: str,
+               variant: str | None = None, num_classes: int | None = None):
+    """Dựng model + nạp trọng số từ checkpoint (state_dict thuần hoặc dict có `model`).
+
+    Số lớp được **suy từ shape checkpoint** (không hardcode 7/10) — nếu không
+    truyền `num_classes`, hàm thử dựng với các giá trị khả dĩ cho tới khi
+    `load_state_dict` khớp.
+    """
+    from ..models.architecture import build_model
+
+    mc = {}
+    cfg_file = REPO_ROOT / "configs" / "model_config.yaml"
+    if cfg_file.is_file():
+        mc = yaml.safe_load(cfg_file.read_text(encoding="utf-8")) or {}
+    cfg = mc.get(branch, {}) or {}
+    variant = variant or cfg.get("variant")
+
+    ckpt = torch.load(ckpt_path, map_location=device, weights_only=False)
+    state = ckpt.get("model", ckpt) if isinstance(ckpt, dict) else ckpt
+    if num_classes is None:
+        num_classes = infer_num_classes(state)
+
+    model = build_model(branch, variant=variant, num_classes=num_classes,
+                        pretrained=False,
+                        dropout=cfg.get("dropout", 0.3),
+                        wav2vec2_cfg=cfg.get("wav2vec2"))
+    model.load_state_dict(state)
+    log(f"load {branch}: variant={variant} num_classes={num_classes}")
+    return model.to(device).eval()
+
+
+def plot_confusion(cm, path, title: str = "Ma trận nhầm lẫn") -> Path:
+    """Vẽ ma trận nhầm lẫn ra file PNG (matplotlib, không cần seaborn)."""
+    from .visualize import plot_confusion_matrix
+
+    return plot_confusion_matrix(cm, output_path=Path(path), title=title,
+                                 normalize=False)
+
+
 def _source_breakdown(branch, split, splits_dir, y_true, y_pred, num_classes):
     """Breakdown theo nguồn dữ liệu — chỉ có ở nhánh tiếng (CSV có cột `source`)."""
     if branch != "audio":

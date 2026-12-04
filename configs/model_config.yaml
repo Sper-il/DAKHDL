@@ -1,6 +1,7 @@
 # Model config — emotion-fusion
 face:
   name: face_resnet18_gray
+  variant: resnet18_gray      # resnet18_gray (đã train) | resnet50_gray | efficientnet_b0_gray | vit_small_gray
   in_channels: 1
   num_classes: 7
   pretrained: true
@@ -8,6 +9,7 @@ face:
   dropout: 0.35              # khớp checkpoint 20261202-055803
 audio:
   name: audio_cnn_4blocks
+  variant: cnn_mel_4blocks   # cnn_mel_4blocks (đã train) | bilstm_mel | wav2vec2_base
   in_channels: 1
   num_classes: 7
   dropout: 0.45              # khớp checkpoint 20261117-063812

@@ -20,12 +20,99 @@ import torch
 from sklearn.metrics import accuracy_score, confusion_matrix, f1_score
 
 from ..models.fusion import fuse_probs
+from ..data.labels import class_names, class_names_vi
 
 __all__ = [
     "evaluate_branch", "evaluate_fusion", "per_class_f1", "top_k_accuracy",
     "evaluate_by_source", "measure_latency",
     "summarize_probs", "evaluate_fusion_weights", "collect_pair_probs",
+    "compute_metrics", "format_report", "confusion_to_text",
 ]
+
+
+# ----------------------------------------------------------------- metrics cơ bản
+def compute_metrics(y_true, y_pred, n_classes: int = 7) -> dict:
+    """Metrics đầy đủ cho 1 nhánh (hoặc cho fusion).
+
+    F1-macro là chỉ số chính: val/test lệch mạnh theo lớp (mặt disgust ít mẫu,
+    happy rất nhiều) nên accuracy tổng không đáng tin.
+
+    Args:
+        y_true: nhãn thật (mảng 1D).
+        y_pred: nhãn dự đoán (mảng 1D).
+        n_classes: số lớp cảm xúc.
+
+    Returns:
+        dict với `accuracy`, `f1_macro`, `f1_weighted`, `precision_macro`,
+        `recall_macro`, `confusion_matrix`, `per_class`, `n_samples`.
+    """
+    from sklearn.metrics import (f1_score, precision_score, recall_score)
+
+    y_true = np.asarray(y_true)
+    y_pred = np.asarray(y_pred)
+
+    per_class = []
+    for i in range(n_classes):
+        tp = int(((y_pred == i) & (y_true == i)).sum())
+        fp = int(((y_pred == i) & (y_true != i)).sum())
+        fn = int(((y_pred != i) & (y_true == i)).sum())
+        prec = tp / (tp + fp) if (tp + fp) else 0.0
+        rec = tp / (tp + fn) if (tp + fn) else 0.0
+        f1 = 2 * prec * rec / (prec + rec) if (prec + rec) else 0.0
+        ten = class_names(n_classes)[i] if i < n_classes else str(i)
+        ten_vi = class_names_vi(n_classes)[i] if i < n_classes else ""
+        per_class.append({
+            "id": i,
+            "class": ten,
+            "emotion": ten,
+            "emotion_vi": ten_vi,
+            "precision": float(prec),
+            "recall": float(rec),
+            "f1": float(f1),
+            "support": int((y_true == i).sum()),
+            "tp": tp, "fp": fp, "fn": fn,
+        })
+
+    return {
+        "accuracy": float(accuracy_score(y_true, y_pred)),
+        "f1_macro": float(f1_score(y_true, y_pred, average="macro",
+                                   zero_division=0)),
+        "f1_weighted": float(f1_score(y_true, y_pred, average="weighted",
+                                     zero_division=0)),
+        "precision_macro": float(precision_score(y_true, y_pred, average="macro",
+                                                 zero_division=0)),
+        "recall_macro": float(recall_score(y_true, y_pred, average="macro",
+                                           zero_division=0)),
+        "confusion_matrix": confusion_matrix(y_true, y_pred,
+                                             labels=list(range(n_classes))).tolist(),
+        "per_class": per_class,
+        "n_samples": int(len(y_true)),
+        "n": int(len(y_true)),
+    }
+
+
+def format_report(name: str, m: dict) -> str:
+    """Bảng metrics dạng text (tiếng Việt, có dấu)."""
+    lines = [f"\n===== {name} =====",
+             f"  n={m['n_samples']}  accuracy={m['accuracy']:.4f}  "
+             f"F1-macro={m['f1_macro']:.4f}  F1-weighted={m['f1_weighted']:.4f}",
+             f"  {'lớp':<12}{'prec':>8}{'recall':>8}{'F1':>8}{'support':>9}"]
+    for c in m["per_class"]:
+        ten = c.get("class") or c.get("emotion") or str(c.get("id", ""))
+        lines.append(f"  {ten:<12}{c['precision']:>8.4f}"
+                     f"{c['recall']:>8.4f}{c['f1']:>8.4f}{c['support']:>9d}")
+    return "\n".join(lines)
+
+
+def confusion_to_text(cm: list[list[int]], n_classes: int = 7) -> str:
+    """Ma trận nhầm lẫn dạng bảng text (hàng = thật, cột = dự đoán)."""
+    head = "  " + " " * 12 + "".join(f"{i:>7d}" for i in range(n_classes))
+    lines = [head]
+    danh_sach = class_names(n_classes) if n_classes <= 7 else []
+    for i, row in enumerate(cm):
+        ten = danh_sach[i] if i < len(danh_sach) else str(i)
+        lines.append(f"  {ten:<12}" + "".join(f"{v:>7d}" for v in row))
+    return "\n".join(lines)
 
 
 # ----------------------------------------------------------------- tiện ích

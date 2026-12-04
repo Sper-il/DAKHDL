@@ -27,7 +27,7 @@ checks = [
     ("ô PERF tự chọn batch size", "tune_batch_size" in src_all),
     ("ô PERF tự chọn num_workers", "optimal_num_workers" in src_all),
     ("có ô cache mel", "build_mel_cache" in src_all),
-    ("cache dùng n_fft=1024 qua module", "src.data.build_mel_cache" in src_all),
+    ("cache dùng n_fft=2048 (chuẩn checkpoint) qua module", "src.data.build_mel_cache" in src_all),
     ("baseline có --optimize-perf", "--optimize-perf" in src_all),
     ("tuning có --optimize-perf", "src.training.tuner" in src_all),
     ("final train có --optimize-perf", "src.training.baseline" in src_all),
