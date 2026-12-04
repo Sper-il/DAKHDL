@@ -183,7 +183,7 @@ export const MultimodalFusionPanel: React.FC<MultimodalFusionPanelProps> = ({
         <div className="mt-3.5 rounded-xl border border-indigo-500/25 bg-indigo-500/5 p-3">
           <div className="mb-2 flex items-center gap-1.5 text-xs font-semibold text-indigo-300">
             <Zap className="h-3.5 w-3.5" />
-            Test Ghép Cặp Đa phương thức 1-chạm từ `data/` + `runs/`:
+            Test Ghép Cặp Đa phương thức 1-chạm từ `data/` + `results/runs/`:
           </div>
           <div className="flex flex-wrap gap-1.5">
             {EMOTION_KEYS.map((key) => {
@@ -209,7 +209,7 @@ export const MultimodalFusionPanel: React.FC<MultimodalFusionPanelProps> = ({
           <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
             <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-200">
               <SlidersHorizontal className="h-3.5 w-3.5 text-indigo-400" />
-              Thuật toán Hợp nhất ({runsMetadata?.fusion.run || '10 Lớp Late Fusion'})
+              Thuật toán Hợp nhất ({runsMetadata?.fusion.run || '7 Lớp Late Fusion'})
             </span>
 
             <div className="flex rounded-lg border border-slate-800 bg-slate-900 p-0.5 text-[11px]">
@@ -305,7 +305,7 @@ export const MultimodalFusionPanel: React.FC<MultimodalFusionPanelProps> = ({
             <div className="flex items-center gap-2">
               <BarChart3 className="h-4 w-4 text-emerald-400" />
               <h3 className="text-xs font-bold uppercase tracking-wider text-slate-200">
-                Thông số Checkpoint 10 Lớp Thực tế (`runs/`)
+                Thông số Checkpoint 7 Lớp Thực tế (`results/runs/`)
               </h3>
             </div>
             {showRunsBench ? (

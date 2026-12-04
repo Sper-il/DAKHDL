@@ -16,6 +16,7 @@ import {
   topEmotion,
   uniformProbabilities,
 } from '../utils/fusionMath';
+import { thongDiepLoiThietBi } from '../utils/devicePermissions';
 
 const WINDOW_SAMPLES = 64000; // 4.0s chuẩn AudioCNN
 const LIVE_INFER_INTERVAL_MS = 380;
@@ -62,7 +63,7 @@ export function useVoiceEmotion() {
     'idle' | 'loading' | 'ready' | 'error'
   >('loading');
   const [activeModelName, setActiveModelName] = useState<string>(
-    'AudioCNN 10 Lớp (runs/ + data/)',
+    'AudioCNN 7 Lớp (results/runs/ + data/)',
   );
   const [error, setError] = useState<string | null>(null);
 
@@ -327,9 +328,7 @@ export function useVoiceEmotion() {
     }
 
     if (!navigator.mediaDevices?.getUserMedia) {
-      setError(
-        'Thiết bị chặn Microphone trên HTTP LAN. Hãy dùng localhost hoặc chạy "npm run dev:https" cho điện thoại/iPad.',
-      );
+      setError(thongDiepLoiThietBi('Micro'));
       return;
     }
 
@@ -432,9 +431,7 @@ export function useVoiceEmotion() {
       setIsMicOn(true);
       startSpectrumAnimation();
     } catch (err) {
-      setError(
-        `Không thể mở Micro: ${err instanceof Error ? err.message : String(err)}`,
-      );
+      setError(thongDiepLoiThietBi('Micro', err));
     }
   }, [ensureAudioCtx, startSpectrumAnimation, vadThreshold]);
 

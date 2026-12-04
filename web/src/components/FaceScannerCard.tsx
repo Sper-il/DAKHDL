@@ -117,7 +117,7 @@ export const FaceScannerCard: React.FC<FaceScannerCardProps> = ({
               Mô hình Khuôn mặt FaceCNN (BBox + Đường nét + Confidence)
             </h2>
             <p className="text-xs text-slate-400">
-              1 Mô hình ResNet-18 Vùng Mặt (`data/` + `runs/`) • Lưới 478 Điểm Mày–Mắt–Miệng
+              1 Mô hình FaceCNN — ResNet-18 1 kênh 96×96 (`results/runs/`) • Lưới 478 Điểm Mày–Mắt–Miệng
             </p>
           </div>
         </div>

@@ -3,34 +3,39 @@
 > Tài liệu kiến trúc model duy nhất. Đồng bộ với `configs/model_config.yaml` và `src/models/`.
 
 ## 1. Tổng quan
-Hệ thống gồm 2 nhánh độc lập cùng thang **7 lớp**, sau đó gộp bằng late fusion có trọng số:
+Hệ thống dùng **đúng 2 model** — mỗi nhánh **một** kiến trúc, không có nhánh phụ, không có multi-head:
 
 ```
-[Ảnh xám 48x48] → Face-CNN (ResNet-18 grayscale) → probs_face[7]
-[WAV 16 kHz mono 4s] → Mel 128x128 → Audio-CNN (4 khối conv + GAP) → probs_audio[7]
+[Ảnh xám 48x48 → nội suy 96x96] → Face-CNN (ResNet-18 grayscale, 11,17M tham số) → probs_face[7]
+[WAV 16 kHz mono 4s] → Mel 128x128 → Audio-CNN (VGG-style 4 khối conv + GAP, 1,21M tham số) → probs_audio[7]
 probs_face + probs_audio → Late Fusion (w_face * p_face + w_audio * p_audio) → emotion + confidence
 ```
 
+| Nhánh | Model | Kiến trúc | Input | Tham số | Thang lớp |
+|---|---|---|---|---|---|
+| Mặt | `FaceCNN` | ResNet-18 1 kênh (backbone `self.backbone`) | ảnh xám 48×48 → nội suy 96×96 | 11,17M | 7 |
+| Tiếng | `AudioCNN` | VGG-style 4 khối Conv-BN-ReLU×2 + MaxPool + GAP (`self.features` + `self.head`) | log-mel 128×128 | 1,21M | 7 |
+
+> ✅ **Cố định 2 model.** Không có `part_head` (nhánh giải phẫu 3 vùng), không có `tone_head` (nhánh dải tần), không có model phụ thứ 3 — đã kiểm chứng trực tiếp từ `state_dict` của `best.pt` (`part_head.*` và `tone_head.*` đều vắng mặt).
+
 Mã nguồn: `src/models/architectures.py` (định nghĩa `FaceCNN` + `AudioCNN`), `src/models/fusion.py` (`fuse_probs`), dựng chung qua `src/models/architecture.py::build_model(kind)`.
 
-## 1b. Các biến thể model (hyperparameter tuning)
+## 1b. Các biến thể model (hyperparameter tuning) — CHƯA TRIỂN KHAI
 
-Để tìm model tối ưu, mỗi nhánh được thử **4 kiến trúc** × **6 siêu tham số** (mỗi siêu tham số 6–7 giá trị), random search 40 trial/variant = **160 trial mỗi nhánh**. Không gian tìm kiếm khai báo tại `configs/tuning_space.yaml`, engine tại `src/training/tuner.py`.
+> **Trạng thái: chưa làm.** Bước 1.3–1.6 của `docs/plan_remaining.md` chưa thực hiện — hiện chưa có `configs/tuning_space.yaml` và `src/training/tuner.py` trong repo.
+>
+> Kế hoạch dự kiến: mỗi nhánh thử **4 kiến trúc** × **6 siêu tham số** (mỗi siêu tham số 6–7 giá trị), random search 40 trial/variant = **160 trial mỗi nhánh**. Chi tiết ở `docs/plan_remaining.md` khối T (T0–T6) và `docs/training.md` mục 5.
+>
+> **Quy tắc:** chỉ chọn siêu tham số trên **val**. Test set giữ kín tới bước eval cuối.
+
+**Model hiện tại đang dùng (baseline đã train):**
 
 | Nhánh | Variant | Kiến trúc | Ghi chú |
 |-------|---------|-----------|---------|
-| Mặt | `resnet18_gray` | ResNet-18 1 kênh, pretrained | Baseline hiện tại |
-| Mặt | `resnet18_gray_nopretrain` | ResNet-18 1 kênh, không pretrained | Kiểm chứng pretrained có thật sự giúp không |
-| Mặt | `mobilenetv2_gray` | MobileNetV2 1 kênh, pretrained | Nhẹ hơn nhiều → hợp latency ≤ 200 ms |
-| Mặt | `small_cnn` | CNN tự viết 4 block | Baseline tối giản, đối chứng |
-| Tiếng | `cnn_4blocks` | 4 conv + GAP + MLP | Baseline hiện tại |
-| Tiếng | `cnn_3blocks_wide` | 3 conv, kênh `[64,128,256]` | Ít layer, nhiều capacity hơn |
-| Tiếng | `cnn_5blocks` | 5 conv, kênh `[16,32,64,128,256]` | Tăng độ sâu, tham khảo VGG-style |
-| Tiếng | `cnn_4blocks_deep` | 4 conv + dropout cao | Kiểm chứng dropout ảnh hưởng thế nào |
+| Mặt | `resnet18_gray` | ResNet-18 1 kênh, pretrained, `input_size=96` | Baseline — run `20261202-055803` |
+| Tiếng | `cnn_4blocks` | 4 khối conv + GAP + MLP, `dropout=0.45` | Baseline — run `20261117-063812` |
 
-**6 siêu tham số** mỗi nhánh: `learning_rate`, `weight_decay`, `batch_size`, `dropout`, `label_smoothing`, và `class_weight_power` (mặt) / `spec_augment_prob` (tiếng).
-
-> **Quy tắc:** chỉ chọn siêu tham số trên **val**. Test set giữ kín tới bước eval cuối. Chi tiết ở `docs/plan_remaining.md` khối T (T0–T6).
+**6 siêu tham số** dự kiến dùng khi tuning: `learning_rate`, `weight_decay`, `batch_size`, `dropout`, `label_smoothing`, và `class_weight_power` (mặt) / `spec_augment_prob` (tiếng).
 
 ## 2. Danh mục cảm xúc
 Thứ tự cố định dùng chung cho **cả 2 nhánh**, 7 lớp:
@@ -38,7 +43,7 @@ Thứ tự cố định dùng chung cho **cả 2 nhánh**, 7 lớp:
 | ID | Nhãn | Ghi chú |
 |----|------|---------|
 | 0 | angry | Giận dữ |
-| 1 | disgust | Ghê tởm (lớp hiếm nhất FER2013) |
+| 1 | disgust | Ghê tởm |
 | 2 | fear | Sợ hãi |
 | 3 | happy | Vui vẻ |
 | 4 | sad | Buồn |
@@ -52,19 +57,21 @@ Hằng số `DANH_SACH_CAM_XUC_EN` / `DANH_SACH_CAM_XUC_VI` trong `src/data/labe
 ## 3. Face-CNN — nhánh khuôn mặt (7 lớp)
 - **Backbone**: ResNet-18, `pretrained=True` theo `configs/model_config.yaml`.
 - **Thích ứng ảnh xám**: `conv1` từ 3 kênh về 1 kênh, khởi tạo bằng trung bình trọng số RGB (`old.weight.mean(dim=1)`), giữ lại khả năng transfer learning. Xem `src/models/architectures.py`.
-- **Head**: `fc` thay bằng `Linear(in_features, 7)`.
-- **Input**: batch `[B,1,48,48]`, normalize mean 0,5 std 0,5.
+- **Head**: `fc` thay bằng `Linear(in_features, 7)` (có `Dropout(0.35)` vì checkpoint dùng dropout > 0).
+- **Input**: batch `[B,1,48,48]` → `forward` nội suy bilinear lên **96×96** (`input_size=96` theo checkpoint) → normalize mean 0,4597 std 0,2667 (lấy từ checkpoint, không hardcode 0,5).
 - **Output**: logits `[B,7]`, softmax thành `probs[7]`.
-- **Tham số**: khoảng 11,17M (ResNet-18 chuẩn).
-- **Loss**: `CrossEntropyLoss` có trọng số lớp khi mất cân bằng (FER2013 disgust 436 mẫu), dựng qua `build_loss(class_weights)`.
+- **Tham số**: 11.173.831 (khớp `web/public/models/runs_metadata.json` → `params: 11173831`).
+- **Loss**: `CrossEntropyLoss` có trọng số lớp khi mất cân bằng, dựng qua `build_loss(class_weights)`. (Bộ train của checkpoint hiện tại đã cân bằng 7.000/lớp nên trọng số gần như đều — xem `docs/data.md` mục 2.)
+- **Không có** nhánh phụ `part_head` (3 vùng giải phẫu) — đã loại khỏi thiết kế cuối cùng.
 
 ## 4. Audio-CNN — nhánh giọng nói (7 lớp)
-- **Kiến trúc**: 4 khối `Conv2d-BatchNorm-ReLU x2 + MaxPool2d(2)`, kênh tăng dần 32 → 64 → 128 → 256, sau đó `AdaptiveAvgPool2d(1)`. Xem `src/models/architectures.py`.
-- **Head**: `Flatten → Dropout(0,3) → Linear(256,128) → ReLU → Dropout(0,3) → Linear(128,7)`.
-- **Input**: Mel-spectrogram log-mel `[B,1,128,128]` (128 mel × 128 khung, chuẩn hóa mean/std theo mẫu).
+- **Kiến trúc (VGG-style)**: 4 khối `Conv2d-BatchNorm-ReLU x2 + MaxPool2d(2)`, kênh tăng dần 32 → 64 → 128 → 256, sau đó `AdaptiveAvgPool2d(1)`. Xem `src/models/architectures.py`.
+- **Head**: `Flatten → Dropout(0,45) → Linear(256,128) → ReLU → Dropout(0,45) → Linear(128,7)`.
+- **Input**: Mel-spectrogram log-mel `[B,1,128,128]` (128 mel × 128 khung), chuẩn hóa theo mean `-58,3231` / std `21,0296` (lấy từ checkpoint, **không** dùng 0,5).
 - **Output**: logits `[B,7]`, softmax thành `probs[7]`.
-- **Tham số**: khoảng 1,21M, nhẹ hơn nhánh mặt nhiều, train nhanh trên CPU.
+- **Tham số**: 1.206.439 (khớp `runs_metadata.json` → `params: 1206439`), nhẹ hơn nhánh mặt nhiều, train nhanh trên CPU.
 - **Nguồn nhãn**: RAVDESS (7 lớp) + CREMA-D (6 lớp, thiếu surprise) + ASVP-ESD (bù surprise). Xem `ASVP_MAP` trong `src/data/make_splits.py`.
+- **Không có** nhánh phụ `tone_head` (dải tần / ngữ điệu) — đã loại khỏi thiết kế cuối cùng.
 
 ## 5. Late Fusion
 - **Công thức**: `p_fused = w_face * p_face + w_audio * p_audio`, sau đó chuẩn hóa tổng bằng 1. Mặc định `w_face=0,5`, `w_audio=0,5`.
@@ -96,13 +103,15 @@ fusion:
 
 Số lớp nằm trong config, không hardcode trong code. `build_model(kind)` đọc từ config; `demo/` và `evaluation/` tự suy `num_classes` từ shape checkpoint để tương thích checkpoint cũ.
 
+> **Lưu ý:** giá trị checkpoint đã train khác giá trị mặc định trong config — checkpoint mặt dùng `input_size=96`, `dropout=0.35`; checkpoint tiếng dùng `dropout=0.45`. `src/evaluation/data.py::build_branch_model()` đọc đúng giá trị từ `ckpt["cfg"]["model"]` nên không bị lệch.
+
 ## 7. Kiểm tra nhanh
 ```bash
 pytest tests/unit -q
 python -m src.models  # forward 1 batch giả, in shape + số tham số
 ```
 
-Forward 1 batch phải đúng shape mặt `[B,7]`, tiếng `[B,7]`, fusion ra `[B,7]` chuẩn hóa tổng bằng 1. Test suite gồm 10 case: fusion 7 lớp, fusion fallback số lớp nhỏ hơn, fusion NumPy↔Torch parity, forward `FaceCNN`/`AudioCNN` ở 7 và 10 lớp, shape SpecAugment, label range.
+Forward 1 batch phải đúng shape mặt `[B,7]`, tiếng `[B,7]`, fusion ra `[B,7]` chuẩn hóa tổng bằng 1. Test suite gồm các case: fusion 7 lớp, fusion fallback số lớp nhỏ hơn, fusion NumPy↔Torch parity, forward `FaceCNN`/`AudioCNN` ở 7 và 10 lớp, shape SpecAugment, label range.
 
 ## 8. Giới hạn và hướng nâng cấp
 - Chỉ ảnh xám 48x48, chưa chịu mặt nghiêng mạnh hay che khuất.

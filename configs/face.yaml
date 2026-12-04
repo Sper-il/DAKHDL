@@ -6,9 +6,9 @@ num_classes: 7                  # 7 = cảm xúc cơ bản (thang chuẩn của 
 
 model:
   pretrained: true
-  remove_maxpool: false         # thử true hoặc input_size: 96 để cải thiện với ảnh nhỏ
-  input_size: 48
-  dropout: 0.2
+  remove_maxpool: false
+  input_size: 96              # nội suy 48x48 -> 96x96 (khớp checkpoint 20261202-055803)
+  dropout: 0.35               # khớp checkpoint 20261202-055803
 
 train:
   epochs: 60

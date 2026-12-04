@@ -40,7 +40,7 @@ async function ensureAudioCnn(): Promise<ort.InferenceSession> {
     audioCnnSession = sess;
     self.postMessage({
       type: 'MODEL_READY',
-      modelId: 'AudioCNN 10 Lớp (runs/ + data/ • Quét Tần Số Trầm–Cao)',
+      modelId: 'AudioCNN 7 Lớp (results/runs/ + data/ • Quét Tần Số Trầm–Cao)',
     });
     return sess;
   })();

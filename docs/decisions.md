@@ -9,6 +9,36 @@
 
 ## 2. Quyết định đã chốt
 
+### D-14: Cố định **2 model** — không có nhánh phụ (2026-12-04)
+- **Ngày**: 2026-12-04
+- **Quyết định**: Hệ thống chỉ dùng **2 model**, mỗi nhánh đúng 1 kiến trúc:
+  1. Nhánh mặt — `FaceCNN` = **ResNet-18 1 kênh** (input 48×48 → nội suy 96×96), 11.173.831 tham số.
+  2. Nhánh tiếng — `AudioCNN` = **CNN VGG-style 4 khối** Conv-BN-ReLU×2 + MaxPool + GAP (input log-mel 128×128), 1.206.439 tham số.
+  Không có model phụ thứ 3, không có nhánh đa đầu (`part_head` 3 vùng giải phẫu, `tone_head` dải tần).
+- **Lý do**:
+  1. **Đã kiểm chứng từ `state_dict` của `best.pt`**: cả `results/runs/20261202-055803/best.pt` và `results/runs/20261117-063812/best.pt` đều **không có** key `part_head.*` hay `tone_head.*` → checkpoint thực tế chỉ có 2 model đơn giản này.
+  2. Thừa model phụ làm tăng độ phức tạp, khó reproduce, và khiến tài liệu mô tả sai so với code (web UI cũ từng ghi "ResNet-18 Vùng Mặt" / "Nhánh dải tần" — đã sửa).
+  3. Đề tài yêu cầu "hệ thống đa mô hình" = 2 nhánh modality (mặt + tiếng), không phải nhiều model trên cùng 1 modality.
+- **Loại bỏ**: Nhánh giải phẫu 3 vùng (`part_head`); nhánh dải tần & ngữ điệu (`tone_head`); ensemble nhiều backbone; model phụ thứ 3.
+- **Hệ quả**: `scripts/export_runs_to_onnx.py` vẫn giữ nhánh kiểm tra `has_part_head`/`has_tone_head` để tương thích ngược với checkpoint cũ, nhưng với checkpoint hiện tại cả hai đều là `False`. Mô tả trong `docs/models.md`, `docs/architecture.md`, `README.md` và UI web (`FaceScannerCard.tsx`) được đồng bộ theo quyết định này.
+
+### D-15: Sửa config cho khớp giá trị checkpoint (2026-12-04)
+- **Ngày**: 2026-12-04
+- **Quyết định**:
+  1. `configs/model_config.yaml`: `fusion.method: weighted_average` → **`geometric`** (giá trị cũ không hợp lệ vì `fuse_probs` chỉ nhận `arithmetic` | `geometric` → sẽ raise `ValueError`).
+  2. `configs/face.yaml`: `input_size: 48` → **`96`**, `dropout: 0.2` → **`0.35`** (khớp `ckpt["cfg"]["model"]` của run `20261202-055803`).
+  3. `configs/audio.yaml`: `dropout: 0.3` → **`0.45`** (khớp run `20261117-063812`).
+- **Lý do**: Config mặc định lệch với checkpoint đã train sẽ khiến người train lại ra một model khác hẳn mà tưởng là "tiếp nối kết quả cũ". Bước eval/demo vốn đã an toàn (đọc `ckpt["cfg"]["model"]`), nhưng config là nơi người dùng nhìn vào để reproduce.
+- **Loại bổ**: Giữ config mặc định 48×48 và coi như "mặc định chung"; ghi chú lệch trong docs (khiến docs không còn bám sát code).
+
+### D-16: Suy ra dataset thật từ `data_summary.json` thay vì mô tả FER2013 gốc (2026-12-04)
+- **Ngày**: 2026-12-04
+- **Quyết định**: Tài liệu phải nêu **2 bộ dữ liệu khác nhau**:
+  1. Nhánh mặt — bộ **cân bằng 10k**: train 49.000 (7.000/lớp) / val 10.500 (1.500/lớp) / test 10.500 (1.500/lớp), chuẩn hóa mean 0,4597 std 0,2667. Tạo bởi `scripts/prepare_data10k.py` từ `data/processed/face_10k/`.
+  2. Nhánh tiếng — 21.109 mẫu gộp 3 nguồn, split theo speaker, chuẩn hóa mean -58,3231 std 21,0296.
+- **Lý do**: Checkpoint nhánh mặt **không** train trên FER2013 35.887 mẫu. Docs cũ mô tả FER2013 gốc cho cả 2 nhánh → sai lệch với dữ liệu thật, dẫn tới kết luận sai (ví dụ "mất cân bằng lớp" không áp dụng cho checkpoint đang dùng).
+- **Loại bổ**: Ghi "35.887 mẫu" cho cả 2 nhánh; giữ EDA FER2013 mà không ghi chú phạm vi (đã giữ, nhưng thêm cảnh báo phạm vi trong `docs/eda.md`).
+
 ### D-13: Thu về thang 7 lớp — bỏ 3 lớp mở rộng (2026-12-04)
 - **Ngày**: 2026-12-04
 - **Quyết định**: Loại bỏ `contempt` (7), `boredom` (8), `excited` (9) khỏi toàn bộ thiết kế. Thang chuẩn còn lại: angry (0), disgust (1), fear (2), happy (3), sad (4), surprise (5), neutral (6). Cập nhật đồng bộ: `src/data/labels.py`, `src/data/make_splits.py` (`ASVP_MAP` còn 6 mã), `src/data/{face,audio}_dataset.py`, `src/models/architecture.py`, `configs/{model,data}_config.yaml`, `configs/face.yaml`, toàn bộ `web/src/` (`EmotionKey`, `EMOTION_KEYS`, `EMOTION_INFO`, `runtimeModel.ts`, logic AU-boost + pitch-prosody), `web/public/demo_samples/manifest.json`, và 19 file trong `docs/`.
@@ -45,8 +75,9 @@
 - **Loại bỏ**: Hardcode `num_classes` ở mọi nơi (vỡ khi đổi số lớp).
 
 ### D-02: FER2013 (mặt) + RAVDESS/CREMA-D/ASVP-ESD (tiếng)
-- **Ngày**: 2026-11-01 (rà soát 2026-11-09)
-- **Quyết định**: Mặt dùng FER2013 48x48 xám (35.887 mẫu); tiếng gộp 3 nguồn 21.109 WAV, 246 speaker (RAVDESS 1.440 + CREMA-D 7.442 + ASVP-ESD 12.227 file dùng được).
+- **Ngày**: 2026-11-01 (rà soát 2026-11-09; cập nhật dataset thực tế 2026-12-04, xem D-16)
+- **Quyết định**: Nhánh mặt dùng ảnh xám 48×48; nhánh tiếng gộp 3 nguồn 21.109 WAV, 246 speaker (RAVDESS 1.440 + CREMA-D 7.442 + ASVP-ESD 12.227 file dùng được).
+  - **Bộ ảnh dùng để train checkpoint thực tế**: tập cân bằng 10k (49.000/10.500/10.500), không phải FER2013 35.887 mẫu — xem D-16.
 - **Lý do**: Nhẹ, dễ tải, license nghiên cứu, đủ làm MVP trên GPU lab.
 - **Loại bỏ**: AffectNet + IEMOCAP (nặng, license phức tạp, vượt scope MVP).
 
@@ -70,7 +101,7 @@
 
 ### D-06: Split tiếng theo speaker, seed 42
 - **Ngày**: 2026-11-01 (rà soát 2026-11-09; cập nhật 2026-12-04)
-- **Quyết định**: Audio split theo speaker gộp 3 nguồn (train 14.457 / 172 speaker, val 3.200 / 36 speaker, test 3.452 / 38 speaker). Mặt giữ cột `Usage` gốc (28.709 / 3.589 / 3.589). Giao speaker train/val/test rỗng.
+- **Quyết định**: Audio split theo speaker gộp 3 nguồn (train 14.457 / 172 speaker, val 3.200 / 36 speaker, test 3.452 / 38 speaker). Mặt dùng bộ cân bằng 10k (49.000 / 10.500 / 10.500 — xem D-16); theo FER2013 gốc thì giữ cột `Usage` (28.709 / 3.589 / 3.589). Giao speaker train/val/test rỗng.
 - **Lý do**: Chống leakage speaker, split cố định bằng file CSV trong `data/splits/`.
 - **Loại bỏ**: Split random thuần (leakage speaker làm metric ảo).
 

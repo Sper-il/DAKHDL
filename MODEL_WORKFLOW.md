@@ -1,4 +1,4 @@
-# Tài Liệu Chi Tiết Luồng Xử Lý Mô Hình, Tham Số & Hiệu Năng (Model Workflow)
+﻿# Tài Liệu Chi Tiết Luồng Xử Lý Mô Hình, Tham Số & Hiệu Năng (Model Workflow)
 
 > **Ghi chú (2026-12-04):** File này là **tài liệu kỹ thuật lịch sử** của các lần train (Lần 1 `20261115`, Lần 2 `20261117`, và thử nghiệm thang 10 lớp). Giữ nguyên số liệu để phục vụ minh bạch học thuật.
 > ⚠️ **Mục 7** mô tả thử nghiệm **thang 10 lớp** đã bị bỏ khỏi thiết kế cuối cùng — xem `docs/decisions.md` D-13.
@@ -497,7 +497,7 @@ Phiên bản thử nghiệm này gỡ bỏ toàn bộ mô hình phân loại ph�
 
 ### 7.1. Cách Ly Tuyệt Đối Tập Test (Zero Test Leakage) & Tiền Xử Lý 10 Lớp
 
-Để tránh mô hình học vẹt hoặc rò rỉ dữ liệu kiểm thử ([scripts/prepare_data10k.py](file:///d:/DAKHDL-test-demo/scripts/prepare_data10k.py)):
+Để tránh mô hình học vẹt hoặc rò rỉ dữ liệu kiểm thử ([scripts/prepare_data10k.py](scripts/prepare_data10k.py)):
 1. **Nhánh Khuôn mặt (`face_10k`):**
    - Khử trùng lặp theo mã băm MD5 giữa `train` và `val`: giữ **`66,080`** ảnh `train` và **`13,436`** ảnh `val` sạch (đã loại bỏ `1,468` ảnh `val` trùng với `train`).
    - Tập `test` (**`15,000`** ảnh — `1,500` ảnh/lớp) được niêm phong riêng ở pha `--phase train_val` và chỉ mở khóa ở pha `--phase unlock_test` sau khi mọi quá trình huấn luyện kết thúc.
@@ -508,11 +508,11 @@ Phiên bản thử nghiệm này gỡ bỏ toàn bộ mô hình phân loại ph�
 
 ### 7.2. Kiến Trúc Kết Hợp `runs/` + `data/` Cho Đúng 2 Mô Hình Duy Nhất
 
-Cả hai nhánh sử dụng bộ lấy mẫu cân bằng xoay vòng (`EpochCyclingBalancedSampler` trong [src/trainer.py](file:///d:/DAKHDL-test-demo/src/trainer.py)) và **Chưng cất tri thức (Knowledge Distillation)** từ checkpoint Lần 2 (`runs/20261117`) kết hợp dữ liệu 10 lớp mới `data/` ([scripts/train_combined_runs_data.py](file:///d:/DAKHDL-test-demo/scripts/train_combined_runs_data.py)):
+Cả hai nhánh sử dụng bộ lấy mẫu cân bằng xoay vòng (`EpochCyclingBalancedSampler` trong `src/training/trainer_legacy.py`) và **Chưng cất tri thức (Knowledge Distillation)** từ checkpoint Lần 2 (`runs/20261117`) kết hợp dữ liệu 10 lớp mới `data/` (`scripts/train_combined_runs_data.py`):
 
-1. **Nhánh Khuôn mặt — `FaceCNN` ([src/models.py](file:///d:/DAKHDL-test-demo/src/models.py)):**
+1. **Nhánh Khuôn mặt — `FaceCNN` (`src/models/architectures.py`):**
    - Giữ backbone **ResNet-18 1 kênh xám `96×96`**, bổ sung **Nhánh giải phẫu 3 vùng (`part_head`)** tách bản đồ đặc trưng `[B, 512, 3, 3]` thành 3 hàng giải phẫu: **Hàng 0 (Lông mày & mí trên)**, **Hàng 1 (Độ nheo mắt, sống mũi & gò má)**, **Hàng 2 (Khóe miệng, hàm & cằm)** cộng gộp trực tiếp với logits toàn cục.
-2. **Nhánh Giọng nói — `AudioCNN` ([src/models.py](file:///d:/DAKHDL-test-demo/src/models.py)):**
+2. **Nhánh Giọng nói — `AudioCNN` (`src/models/architectures.py`):**
    - Chuyển giao trực tiếp `50` tensor tích chập + trọng số 7 lớp gốc từ `runs/audio_cnn_20261117_063812/best.pt`, bổ sung **Nhánh dải tần & ngữ điệu (`tone_head`)** tách bản đồ `[B, 256, 8, 8]` thành: **Nốt Trầm (`0–550 Hz`)**, **Nốt Trung (`550–2400 Hz`)**, **Nốt Cao (`2400–8000 Hz`)** và **Động học đầu câu vs cuối câu**.
 
 #### Bảng Hiệu Năng Thực Nghiệm 10 Lớp (Đánh giá độc lập trên Tập Test bị khóa)
@@ -543,22 +543,22 @@ flowchart LR
     F --> UI["Dashboard 10 Cảm Xúc + Biểu Đồ Cao Độ & Đường Nét Mặt"]
 ```
 
-Script [export_runs_to_onnx.py](file:///d:/DAKHDL-test-demo/scripts/export_runs_to_onnx.py) thực hiện gộp `Conv2d + BatchNorm2d` và xuất các nhánh `Slice -> GlobalAveragePool -> Flatten -> Concat -> Gemm` sang đồ thị ONNX IR v7 (Opset 13):
-- [face_cnn_runs.onnx](file:///d:/DAKHDL-test-demo/web/public/models/face_cnn_runs.onnx) (`44.13 MB`, input `[1, 1, 96, 96]`, output `[1, 10]`)
-- [audio_cnn_runs.onnx](file:///d:/DAKHDL-test-demo/web/public/models/audio_cnn_runs.onnx) (`5.87 MB`, input `[1, 1, 128, 128]`, output `[1, 10]`)
-- [runs_metadata.json](file:///d:/DAKHDL-test-demo/web/public/models/runs_metadata.json) & bộ 10 cặp mẫu kiểm thử từ tập `test` tại [manifest.json](file:///d:/DAKHDL-test-demo/web/public/demo_samples/manifest.json).
+Script [export_runs_to_onnx.py](scripts/export_runs_to_onnx.py) thực hiện gộp `Conv2d + BatchNorm2d` và xuất các nhánh `Slice -> GlobalAveragePool -> Flatten -> Concat -> Gemm` sang đồ thị ONNX IR v7 (Opset 13):
+- [face_cnn_runs.onnx](web/public/models/face_cnn_runs.onnx) (`44.13 MB`, input `[1, 1, 96, 96]`, output `[1, 10]`)
+- [audio_cnn_runs.onnx](web/public/models/audio_cnn_runs.onnx) (`5.87 MB`, input `[1, 1, 128, 128]`, output `[1, 10]`)
+- [runs_metadata.json](web/public/models/runs_metadata.json) & bộ 10 cặp mẫu kiểm thử từ tập `test` tại [manifest.json](web/public/demo_samples/manifest.json).
 
 ### 7.4. Quét Đường Nét Mặt & Tần Số Nốt Trầm–Cao Trên Giao Diện Web
 
-1. **Quét đường nét khuôn mặt ([faceEmotionEngine.ts](file:///d:/DAKHDL-test-demo/web/src/services/faceEmotionEngine.ts), [FaceScannerCard.tsx](file:///d:/DAKHDL-test-demo/web/src/components/FaceScannerCard.tsx)):**
+1. **Quét đường nét khuôn mặt ([faceEmotionEngine.ts](web/src/services/faceEmotionEngine.ts), [FaceScannerCard.tsx](web/src/components/FaceScannerCard.tsx)):**
    - Dùng MediaPipe `FaceLandmarker` (`face_landmarker.task`) vẽ trực tiếp đường nét **Lông mày (vàng)**, **Viền mắt (xanh ngọc)**, **Sống mũi (xám)** và **Môi ngoài/trong (hồng san hô)** kèm `Bounding Box`, `Class Name`, `CNN Confidence %` và góc nghiêng đầu.
    - Đo thời gian thực mức độ **Nhíu mày / Nhướn mày**, **Nheo mắt / Mở to mắt (`EAR`)**, **Khóe miệng cười / Trễ môi / Mở hàm (`MAR`) / Nhếch lệch mép** để tinh chỉnh hậu nghiệm cho `FaceCNN`.
-2. **Quét tần số giọng nói & nốt nhạc ([pitchProsody.ts](file:///d:/DAKHDL-test-demo/web/src/utils/pitchProsody.ts), [VoiceScannerCard.tsx](file:///d:/DAKHDL-test-demo/web/src/components/VoiceScannerCard.tsx)):**
+2. **Quét tần số giọng nói & nốt nhạc ([pitchProsody.ts](web/src/utils/pitchProsody.ts), [VoiceScannerCard.tsx](web/src/components/VoiceScannerCard.tsx)):**
    - Dùng thuật toán **McLeod Pitch Method (NSDF)** + nội suy Parabol đo tần số cơ bản $F_0$ (`65–560 Hz`), quy đổi sang nốt nhạc (`C2–C#5`), phân loại **Nốt Trầm (`<165 Hz`)**, **Nốt Trung (`165–255 Hz`)**, **Nốt Cao (`>255 Hz`)**, xu hướng ngữ điệu (`Vút cao lên ↗`, `Trầm xuống ↘`, `Biến thiên mạnh 〰`, `Đều ngang →`) và tỷ trọng năng lượng 3 dải `Trầm • Trung • Cao`.
 
 ### 7.5. Kiểm Thử Tự Động E2E (`npm run test:e2e`) & Lệnh Khởi Chạy
 
-Kết quả chạy [e2e_verify_devices.mjs](file:///d:/DAKHDL-test-demo/scripts/e2e_verify_devices.mjs) trên cả **Vite Dev Server** và **Production Build Preview** (`0` lỗi Console/Runtime):
+Kết quả chạy [e2e_verify_devices.mjs](scripts/e2e_verify_devices.mjs) trên cả **Vite Dev Server** và **Production Build Preview** (`0` lỗi Console/Runtime):
 - **10/10 cặp ghép cảm xúc từ tập `test`** nhận diện chính xác: Giận dữ (`98.9%`), Ghê tởm (`97.2%`), Sợ hãi (`99.7%`), Vui vẻ (`99.3%`), Buồn (`97.6%`), Ngạc nhiên (`98.6%`), Trung tính (`97.0%`), Khinh bỉ (`75.6%`), Chán nản (`92.2%`), Hào hứng (`94.2%`).
 - **4/4 kích thước thiết bị** (`Laptop 1440×900`, `iPad Dọc 820×1180`, `iPad Ngang 1180×820`, `Mobile 390×844`): không tràn ngang (`overflowX <= 0`), bật/tắt lưới 478 điểm đường nét, Camera/Micro trực tiếp và Canvas Retina DPI hoạt động ổn định.
 

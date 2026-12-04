@@ -1,8 +1,8 @@
 {
   "num_classes": 7,
-  "combined_sources": "runs/ (FaceCNN ResNet-18 + AudioCNN VGG4)",
+  "combined_sources": "results/runs/ (FaceCNN ResNet-18 + AudioCNN VGG4)",
   "face_cnn": {
-    "checkpoint": "runs/face_resnet18_7c_10k_ft_20261202_055803/best.pt",
+    "checkpoint": "results/runs/20261202-055803/best.pt",
     "architecture": "FaceCNN ResNet-18 (96x96, 7 lớp)",
     "params": 11173831,
     "best_epoch": 19,
@@ -64,7 +64,7 @@
     ]
   },
   "audio_cnn": {
-    "checkpoint": "runs/audio_cnn_20261117_063812/best.pt",
+    "checkpoint": "results/runs/20261117-063812/best.pt",
     "architecture": "AudioCNN VGG4 (128x128 Mel, 7 lớp)",
     "params": 1206439,
     "best_epoch": 56,
@@ -146,7 +146,7 @@
     }
   },
   "fusion": {
-    "run": "runs/fusion_new_face_old_audio",
+    "run": "results/runs/20261204-0100",
     "method": "geometric",
     "w_face_best": 0.5,
     "test_acc": 0.8292,

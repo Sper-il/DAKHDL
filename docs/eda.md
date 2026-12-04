@@ -1,6 +1,10 @@
 # EDA — Phân tích khám phá dữ liệu Emotion-Fusion
 
-> Chạy bằng `python notebooks/2026-11-03_eda.py`, plots lưu tại `results/eda/`. Dữ liệu chốt: FER2013 mặt 35.887 mẫu (7 lớp) + tiếng gộp 3 nguồn 21.109 WAV (1.440 RAVDESS + 7.442 CREMA-D + 12.227 ASVP-ESD, 246 speaker), seed 42.
+> ⚠️ **Tài liệu lịch sử.** Các script EDA gốc (`notebooks/2026-11-03_eda.py`, `notebooks/2026-11-03_eda_html.py`, `notebooks/2026-11-03_eda_samples.py`) **không còn trong repo** — đã dọn trong đợt dọn file thừa 2026-12-04. `results/eda/report.html` là artifact sinh từ các script đó, vẫn giữ lại làm minh hoạ.
+>
+> Dữ liệu chốt tại thời điểm EDA: FER2013 mặt 35.887 mẫu (7 lớp) + tiếng gộp 3 nguồn 21.109 WAV (1.440 RAVDESS + 7.442 CREMA-D + 12.227 ASVP-ESD, 246 speaker), seed 42.
+
+> ⚠️ **Phạm vi của tài liệu này:** đây là **EDA trên FER2013 gốc** (nguồn dữ liệu chuẩn của skill) + nhánh tiếng. **Checkpoint nhánh mặt hiện tại KHÔNG train trên FER2013 35.887 mẫu** mà trên bộ cân bằng 10k (49.000/10.500/10.500) — xem `docs/data.md` mục 2. Vì vậy nhận xét "mất cân bằng lớp" dưới đây **không áp dụng** cho checkpoint đang dùng (bộ 10k đã cân bằng tuyệt đối 1.500/lớp).
 
 ## 1. Nhánh mặt (FER2013, ảnh xám 48x48)
 FER2013 gốc: 35.887 mẫu, giữ cột `Usage` gốc: train 28.709 / val 3.589 / test 3.589.
@@ -43,10 +47,12 @@ Tổng 21.109 WAV (1.440 RAVDESS + 7.442 CREMA-D + 12.227 ASVP-ESD bản Kaggle,
 - Tiếng: giữ split speaker hiện tại, dùng SpecAugment time/freq mask, monitor per-class, đặc biệt lớp `surprise` (chỉ có ở ASVP).
 - Cả hai: input đã chuẩn (mặt `[1,48,48]`, mel `[1,128,128]`), `data/processed/audio/{train,val,test}` đủ 21.109 file `.npy` + `audio_*_proc.csv`, sẵn sàng train sanity.
 
-## 4. Plots và báo cáo HTML
-- `results/eda/report.html` — báo cáo EDA offline một file duy nhất (khoảng 5,1 MB, mở bằng double-click, ảnh và âm thanh nhúng base64, không cần mạng). Sinh bằng `python notebooks/2026-11-03_eda_html.py`.
+## 4. Plots và báo cáo HTML (artifact lịch sử)
+- `results/eda/report.html` — báo cáo EDA offline một file duy nhất (khoảng 5,1 MB, mở bằng double-click, ảnh và âm thanh nhúng base64, không cần mạng). Đã sinh từ `notebooks/2026-11-03_eda_html.py` (script không còn trong repo).
 - Mục 3 trong báo cáo là gallery 7 cảm xúc: ảnh mặt FER2013 48×48 + Mel + WAV cho từng lớp.
-- File mẫu: `face_emotion_<id>_<label>.png`, `mel_emotion_<id>_<label>.png`, `audio_emotion_<id>_<label>.wav` trong `results/eda/`. Trích bằng `python notebooks/2026-11-03_eda_samples.py`.
+- File mẫu: `face_emotion_<id>_<label>.png`, `mel_emotion_<id>_<label>.png`, `audio_emotion_<id>_<label>.wav` trong `results/eda/`. Trích bằng `notebooks/2026-11-03_eda_samples.py` (không còn trong repo).
 - `results/eda/face_train_dist.png`, `face_val_dist.png`, `face_test_dist.png`
 - `results/eda/audio_train_dist.png`, `audio_val_dist.png`, `audio_test_dist.png`
 - `results/eda/face_sample.png`, `results/eda/audio_mel_sample.png`
+
+> ⚠️ Các file trên là **artifact đã sinh sẵn**, không tự tái tạo được bằng lệnh hiện có trong repo. Nếu cần chạy lại EDA, phải viết lại script vào `notebooks/` hoặc `scripts/`.

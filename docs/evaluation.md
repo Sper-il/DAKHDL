@@ -2,16 +2,18 @@
 
 > Tài liệu đánh giá model + pipeline. Đồng bộ với `configs/eval_config.yaml` và `src/evaluation/`.
 
-## Trạng thái: ĐÃ LÀM (phần EVAL) · VISUALIZE chưa làm
+## Trạng thái: ĐÃ LÀM (EVAL ✅ · VISUALIZE ✅)
 
 | File | Trạng thái | Nội dung |
 |---|---|---|
-| `src/evaluation/__main__.py` | ✅ có code | CLI eval — suy `num_classes` từ shape checkpoint, ghi `results.json` |
+| `src/evaluation/__main__.py` | ✅ có code | CLI eval — suy `num_classes` từ shape checkpoint, ghi `metrics.json` |
 | `src/evaluation/metrics.py` | ✅ có code | `evaluate_branch()` + `evaluate_fusion()` (PyTorch) |
 | `src/evaluation/metrics_legacy.py` | ✅ có code | Bản metric thuần NumPy, dùng trong vòng train |
 | `src/evaluation/data.py` | ✅ có code | Nạp test split + ghép cặp face/audio cùng nhãn cho fusion |
-| `src/evaluation/visualize.py` | ⏳ rỗng (0 byte) | `plot_confusion_matrix()` + `plot_loss_curve()` |
-| `src/evaluation/visualize_html.py` | ⏳ rỗng (0 byte) | `build_report()` render HTML offline |
+| `src/evaluation/visualize.py` | ✅ có code | `plot_confusion_matrix()` + `plot_loss_curve()` + `plot_per_class_f1()` + `plot_weight_curve()` + `render_all_plots()` |
+| `src/evaluation/visualize_html.py` | ✅ có code | `build_report()` render HTML offline + `build_demo_page()` cho demo |
+| `src/evaluation/evaluate_cli.py` | ✅ có code | CLI đánh giá 1 nhánh (đọc từ script gốc `evaluate.py`) |
+| `src/evaluation/fuse_cli.py` | ✅ có code | CLI quét trọng số fusion `w_face` (đọc từ script gốc `fuse_eval.py`) |
 
 ## 1. Hai lớp đánh giá
 - **Model level**: accuracy, F1 macro, confusion matrix, inference time trên từng nhánh.
@@ -34,42 +36,69 @@ report_html: results/runs/<ts>/report.html
 Ngưỡng pass cuối: fusion ≥ 0,70 và hơn nhánh đơn tốt nhất ≥ 3 điểm, F1 macro ≥ 0,60.
 
 ## 3. Hàm metric (`src/evaluation/metrics.py`)
-- `evaluate_branch(model, loader, device)`: accuracy, F1 macro, confusion matrix (7×7), `inference_time_ms` trung bình trên từng mẫu (đồng bộ CUDA khi đo).
-- `evaluate_fusion(face_model, audio_model, loader_pairs, w_face, w_audio)`: yêu cầu cặp face/audio cùng nhãn trên 7 lớp chung, assert `yf == ya`, gộp qua `fuse_probs`, trả về accuracy, F1, confusion 7×7, latency, trọng số đã dùng.
-- **Suy `num_classes` từ shape checkpoint** — không hardcode. Đọc `backbone.fc.weight` (mặt) / `head.5.weight` (tiếng) trước khi `load_state_dict`.
+- `evaluate_branch(model, loader, device, num_classes=None, use_amp=False)`: accuracy, F1 macro, confusion matrix (7×7), `inference_time_ms` trung bình trên từng mẫu (đồng bộ CUDA khi đo), + `per_class`, `top2_accuracy`, `loss`, `latency_p50_ms`, `latency_p95_ms`.
+- `evaluate_fusion(face_model, audio_model, loader_pairs, w_face, w_audio, device, num_classes)`: yêu cầu cặp face/audio cùng nhãn trên 7 lớp chung, assert `yf == ya`, gộp qua `fuse_probs`, trả về accuracy, F1, confusion 7×7, latency, trọng số đã dùng.
+- `evaluate_fusion_weights(pf, pa, y_true, weights, num_classes, method)`: quét nhiều trọng số `w_face` trên cặp đã tính xác suất (chạy forward **một lần**).
+- `evaluate_by_source(y_true, y_pred, sources, num_classes)`: tách kết quả theo nguồn dữ liệu (ASVP / CREMA-D / RAVDESS) để kiểm tra domain shift.
+- **Suy `num_classes` từ shape checkpoint** — không hardcode. Đọc `backbone.fc.1.weight` (mặt) / `head.5.weight` (tiếng) trước khi `load_state_dict`.
 
 ## 4. Lệnh chạy
 ```bash
 # Cả 2 nhánh + fusion
 python -m src.evaluation \
-  --face-ckpt models/checkpoints/face/best.pt \
+  --face-ckpt results/runs/20261202-055803/best.pt \
   --face-test-csv data/splits/face_test.csv \
-  --audio-ckpt models/checkpoints/audio/best.pt \
-  --audio-test-csv data/splits/audio_test.csv \
+  --audio-ckpt results/runs/20261117-063812/best.pt \
+  --audio-test-csv data/splits/audio_test_proc.csv \
+  --run-dir results/runs/<ts>
+
+# Chỉ 1 nhánh
+python -m src.evaluation --face-ckpt <ckpt> --face-test-csv data/splits/face_test.csv \
   --run-dir results/runs/<ts>
 ```
+
+Tham số chính: `--face-ckpt`, `--audio-ckpt`, `--face-test-csv`, `--audio-test-csv`, `--run-dir`, `--split` (mặc định `test`), `--data-root`, `--splits-dir`, `--device` (`auto`/`cpu`/`cuda`/`mps`), `--method` (`arithmetic`/`geometric`), `--w-face`, `--w-grid`, `--use-amp`, `--config` (mặc định `configs/eval_config.yaml`).
+
+> ⚠️ **Phải truyền `--face-test-csv` / `--audio-test-csv`** nếu CSV không nằm ở vị trí mặc định. Mặc định CLI tự dò `face_<split>.csv` và `audio_<split>_proc.csv` trong `--splits-dir` (mặc định `data/splits/`). Nếu không tìm thấy sẽ raise `FileNotFoundError` — đây là hành vi **đúng**, không phải bug.
 
 Output:
 ```
 results/runs/<ts>/
-├── results.json   # kết quả cuối (val, test), từng lớp, theo nguồn dữ liệu
-├── plots/         # đồ thị train/val, heatmap tham số
-└── report.html    # sinh ở bước visualize (⏳ chưa làm)
+├── metrics.json    # kết quả cuối của bước EVAL: val, test, từng lớp, theo nguồn, latency
+├── results.json    # kết quả của bước TRAIN (trainer_legacy) — schema khác, vẫn hữu ích
+├── plots/          # đồ thị train/val, heatmap tham số
+└── report.html     # sinh ở bước visualize (✅ đã làm)
 ```
 
-## 5. Đọc `results.json`
+## 5. Đọc `metrics.json` (output của bước EVAL)
+
 ```json
 {
+  "run_dir": "results/runs/<ts>",
+  "git_commit": "<sha>",
+  "split": "test",
+  "device": "cuda",
+  "fusion_method": "geometric",
   "num_classes": 7,
   "branches": {
-    "face":  {"test_acc": 0.7121, "test_macro_f1": 0.7140},
-    "audio": {"test_acc": 0.6480, "test_macro_f1": 0.6411}
+    "face":  {"accuracy": 0.7121, "f1_macro": 0.7140, "confusion_matrix": [[...]],
+              "inference_time_ms": 12.3, "latency_p50_ms": 11.9, "latency_p95_ms": 14.1,
+              "per_class": [...], "top2_accuracy": 0.90, "loss": 0.97, "n": 10500,
+              "target": 0.65, "passed": true, "checkpoint": "..."},
+    "audio": {"accuracy": 0.6480, "f1_macro": 0.6411, "...": "..."}
   },
-  "e2e_latency_ms": 42.5
+  "fusion": {"accuracy": 0.8292, "f1_macro": 0.8258, "w_face": 0.5, "w_audio": 0.5,
+             "e2e_latency_ms": 25.1, "latency_p50_ms": 24.8, "latency_p95_ms": 27.3,
+             "gain_over_best_branch": 0.1171, "min_gain_required": 0.03, "gain_passed": true},
+  "e2e_latency_ms": 25.1,
+  "e2e_latency_target_ms": 200,
+  "e2e_latency_passed": true
 }
 ```
 
 Bảng pass/fail render lại trong `report.html`, số phải khớp 100% với JSON.
+
+> ℹ️ **`metrics.json` ≠ `results.json`.** `results.json` do `trainer_legacy.py` ghi ra (schema: `branch`, `best_epoch`, `best_val`, `splits.{val,test}`); `metrics.json` do `src/evaluation/__main__.py` ghi ra (schema: `branches`, `fusion`, `e2e_latency_ms`). `visualize_html.load_metrics()` ưu tiên `metrics.json`, fallback `results.json`.
 
 ## 6. Quy tắc chống gian lận metric
 - Metric chỉ tính trên test set giữ riêng, mọi thử nghiệm trong lúc phát triển chỉ dùng val.
@@ -81,12 +110,24 @@ Bảng pass/fail render lại trong `report.html`, số phải khớp 100% với
 
 | Nhánh | Run | Test Accuracy | Test Macro-F1 |
 |-------|-----|---------------|---------------|
-| Face (ResNet-18) | `results/runs/20261202-055803` | 0,7121 | 0,7140 |
-| Audio (CNN 4 khối) | `results/runs/20261117-063812` | 0,6480 | 0,6411 |
-| Fusion (late) | `results/runs/20261204-0100` | xem `fusion_results.json` | — |
+| Face (ResNet-18 96×96) | `results/runs/20261202-055803` | **0,7121** | **0,7140** |
+| Audio (CNN VGG4 128×128) | `results/runs/20261117-063812` | **0,6480** | **0,6411** |
+| Fusion (late, geometric, `w_face=0.5`) | `results/runs/20261204-0100` | **0,8292** | **0,8258** |
 
-Kết quả chi tiết theo từng lớp và theo nguồn dữ liệu nằm trong `results/runs/*/results.json`.
+Kết quả chi tiết theo từng lớp và theo nguồn dữ liệu nằm trong `results/runs/*/results.json` và `web/public/models/runs_metadata.json`.
 
-> ⚠️ Fusion được đánh giá bằng **cặp ghép giả lập** (ảnh mặt và âm thanh đến từ các bộ dữ liệu độc lập, không cùng một người). Lợi ích fusion có thể **cao hơn** so với dữ liệu ghép cặp thật — đã ghi rõ cảnh báo `PAIRING_NOTE` trong `results.json`.
+Đối chiếu ngưỡng trong `configs/eval_config.yaml`:
+
+| Ngưỡng | Yêu cầu | Thực tế | Kết quả |
+|---|---|---|---|
+| `accuracy_face` | ≥ 0,65 | 0,7121 | ✅ ĐẠT |
+| `accuracy_audio` | ≥ 0,70 | 0,6480 | ❌ CHƯA ĐẠT (thiếu 5,2 điểm) |
+| `accuracy_fusion` | ≥ 0,70 | 0,8292 | ✅ ĐẠT |
+| `min_gain_over_best_branch` | ≥ +0,03 | +0,1171 | ✅ ĐẠT |
+| `e2e_latency_ms` | ≤ 200 | chưa đo trên GPU lab | ⏳ |
+
+> ⚠️ **Nhánh tiếng chưa đạt ngưỡng 0,70** — cần tuning (khối T của `docs/plan_remaining.md`) hoặc nới ngưỡng sau khi chốt thang 7 lớp.
+>
+> ⚠️ Fusion được đánh giá bằng **cặp ghép giả lập** (ảnh mặt và âm thanh đến từ các bộ dữ liệu độc lập, không cùng một người). Lợi ích fusion có thể **cao hơn** so với dữ liệu ghép cặp thật — đã ghi rõ cảnh báo `PAIRING_NOTE` trong `metrics.json`.
 
 > ⚠️ Output cũ `results/runs/20261109-1704/` chạy trên model 7 lớp trước khi sửa code (face acc 0,176 / audio acc 0,387 — đều fail, không có nhánh fusion). **Không được trích dẫn các số này trong báo cáo.**

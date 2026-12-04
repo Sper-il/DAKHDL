@@ -1,10 +1,14 @@
 #!/usr/bin/env python3
 """
-Xuất trực tiếp 2 mô hình duy nhất (kết hợp `runs/` + `data/`) sang ONNX chuẩn (opset 13):
-  1. Khuôn mặt: `runs/face_cnn_combined_10c/best.pt`  -> `web/public/models/face_cnn_runs.onnx`
-     (ResNet-18 96x96 + Nhánh giải phẫu 3 vùng Lông mày / Mắt-Gò má / Miệng)
-  2. Giọng nói: `runs/audio_cnn_combined_10c/best.pt` -> `web/public/models/audio_cnn_runs.onnx`
-     (4-Block VGG 128x128 + Nhánh dải tần Nốt Trầm / Trung / Cao & Động học ngữ điệu)
+Xuất trực tiếp **2 mô hình duy nhất** của project sang ONNX chuẩn (opset 13):
+  1. Khuôn mặt: `results/runs/20261202-055803/best.pt` -> `web/public/models/face_cnn_runs.onnx`
+     (FaceCNN = ResNet-18 1 kênh, input 96x96, 7 lớp)
+  2. Giọng nói: `results/runs/20261117-063812/best.pt` -> `web/public/models/audio_cnn_runs.onnx`
+     (AudioCNN = CNN VGG-style 4 khối, input log-mel 128x128, 7 lớp)
+
+Thiết kế cuối cùng KHÔNG có nhánh phụ (`part_head` 3 vùng, `tone_head` dải tần) —
+script vẫn giữ đoạn kiểm tra `has_part_head` / `has_tone_head` để tương thích ngược
+với checkpoint cũ, nhưng với checkpoint hiện tại cả hai đều là `False`.
 """
 import csv
 import io
@@ -16,12 +20,16 @@ import zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-FACE_RUN = ROOT / "runs" / "face_cnn_combined_10c"
-AUDIO_RUN = ROOT / "runs" / "audio_cnn_combined_10c"
-FUSION_RUN = ROOT / "runs" / "fusion_combined_10c"
+RUNS_DIR = ROOT / "results" / "runs"
+OUT_DIR = ROOT / "web" / "public" / "models"
+
+# Run mặt / tiếng / fusion — mặc định dò trong `results/runs/<timestamp>/`
+# (ghi đè bằng --face-run / --audio-run / --fusion-run nếu cần)
+FACE_RUN = ROOT / "results" / "runs" / "20261202-055803"
+AUDIO_RUN = ROOT / "results" / "runs" / "20261117-063812"
+FUSION_RUN = ROOT / "results" / "runs" / "20261204-0100"
 FACE_CKPT = FACE_RUN / "best.pt"
 AUDIO_CKPT = AUDIO_RUN / "best.pt"
-OUT_DIR = ROOT / "web" / "public" / "models"
 
 
 class _StorageRef:
@@ -501,9 +509,9 @@ def export_runs_metadata(face_meta, num_classes: int, input_size: int, face_para
     best_row = fusion_res["rows"][-1]
     summary = {
         "num_classes": num_classes,
-        "combined_sources": "data/ + runs/ (Knowledge-Distilled Regional FaceCNN + Pitch-Band AudioCNN)",
+        "combined_sources": "data/ + results/runs/ (Knowledge-Distilled Regional FaceCNN + Pitch-Band AudioCNN)",
         "face_cnn": {
-            "checkpoint": f"runs/{FACE_RUN.name}/best.pt",
+            "checkpoint": f"results/runs/{FACE_RUN.name}/best.pt",
             "architecture": f"FaceCNN ResNet-18 + Vùng Mày/Mắt/Miệng ({input_size}x{input_size}, {num_classes} lớp)",
             "params": int(face_params),
             "best_epoch": int(face_meta["epoch"]),
@@ -515,7 +523,7 @@ def export_runs_metadata(face_meta, num_classes: int, input_size: int, face_para
             "per_class": face_res["splits"]["test"]["per_class"],
         },
         "audio_cnn": {
-            "checkpoint": f"runs/{AUDIO_RUN.name}/best.pt",
+            "checkpoint": f"results/runs/{AUDIO_RUN.name}/best.pt",
             "architecture": f"AudioCNN VGG4 + Dải Tần Trầm/Trung/Cao (128x128 Mel, {num_classes} lớp)",
             "params": int(audio_params),
             "best_epoch": int(audio_meta["epoch"]),
@@ -528,7 +536,7 @@ def export_runs_metadata(face_meta, num_classes: int, input_size: int, face_para
             "per_class": audio_res["splits"]["test"]["per_class"],
         },
         "fusion": {
-            "run": f"runs/{FUSION_RUN.name}",
+            "run": f"results/runs/{FUSION_RUN.name}",
             "method": fusion_res["method"],
             "w_face_best": fusion_res["w_face_best_on_val"],
             "test_acc": round(float(best_row["acc_mean"]), 4),
@@ -544,6 +552,28 @@ def export_runs_metadata(face_meta, num_classes: int, input_size: int, face_para
 
 
 if __name__ == "__main__":
+    import argparse  # noqa: PLC0415 - import động, chỉ khi chạy CLI
+
+    bo_phan_tich = argparse.ArgumentParser(
+        description="Export checkpoint .pt -> ONNX + sinh runs_metadata.json cho web client.")
+    bo_phan_tich.add_argument("--face-run", default=str(FACE_RUN),
+                              help="Thư mục run nhánh mặt (chứa best.pt + results.json)")
+    bo_phan_tich.add_argument("--audio-run", default=str(AUDIO_RUN),
+                              help="Thư mục run nhánh tiếng (chứa best.pt + results.json)")
+    bo_phan_tich.add_argument("--fusion-run", default=str(FUSION_RUN),
+                              help="Thư mục run fusion (chứa fusion_results.json + fusion_curve.csv)")
+    tham_so = bo_phan_tich.parse_args()
+
+    FACE_RUN = Path(tham_so.face_run).resolve()
+    AUDIO_RUN = Path(tham_so.audio_run).resolve()
+    FUSION_RUN = Path(tham_so.fusion_run).resolve()
+    FACE_CKPT = FACE_RUN / "best.pt"
+    AUDIO_CKPT = AUDIO_RUN / "best.pt"
+
+    for duong_dan, ten in ((FACE_CKPT, "face"), (AUDIO_CKPT, "audio")):
+        if not duong_dan.is_file():
+            raise SystemExit(f"[LỖI] Không tìm thấy {duong_dan}")
+
     OUT_DIR.mkdir(parents=True, exist_ok=True)
     fm, nc, f_sz, fp = export_face_cnn()
     am, _, ap = export_audio_cnn()

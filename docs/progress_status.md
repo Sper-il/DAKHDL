@@ -11,7 +11,7 @@
 | Tagline | Nhận diện cảm xúc từ ảnh khuôn mặt và giọng nói bằng Deep Learning với fusion muộn; web client realtime chạy hoàn toàn trên trình duyệt bằng ONNX Runtime Web. |
 | Bài toán | Phân loại (classification) cảm xúc từ 2 modalities. **Thang 7 lớp cơ bản** là thang chuẩn của project: angry (0), disgust (1), fear (2), happy (3), sad (4), surprise (5), neutral (6). Nhánh mặt: ResNet-18 trên ảnh xám; nhánh tiếng: CNN 4 khối trên phổ Mel 128×128; gộp xác suất bằng late fusion. Quan trọng vì cảm xúc là tín hiệu cốt lõi trong tương tác người–máy. |
 | Người dùng mục tiêu | Sinh viên thực hiện đồ án và giảng viên chấm bài; nhà nghiên cứu AI cần baseline đa mô hình gọn nhẹ. Bối cảnh: chạy local GPU trong phòng lab (fallback CPU-only), xem kết quả qua `report.html`, demo 1 lệnh. Kỳ vọng output: nhãn cảm xúc + phân bố xác suất (mặt/tiếng/fusion) + độ trễ suy luận. |
-| Input | **Nhánh mặt:** ảnh xám 48×48 (FER2013). **Nhánh tiếng:** WAV 16 kHz mono 3–5 s → chuẩn hoá 4 s → Mel 128×128 (RAVDESS + CREMA-D + ASVP-ESD). **Web client:** webcam 96×96 + microphone 16 kHz, xử lý hoàn toàn client-side. |
+| Input | **Nhánh mặt:** ảnh xám 48×48 (nội suy 96×96), bộ cân bằng 10k — 49.000 train / 10.500 val / 10.500 test. **Nhánh tiếng:** WAV 16 kHz mono 3–5 s → chuẩn hoá 4 s → Mel 128×128, 21.109 mẫu gộp RAVDESS + CREMA-D + ASVP-ESD. **Web client:** webcam 96×96 + microphone 16 kHz, xử lý hoàn toàn client-side. |
 | Output | JSON: `{ emotion, confidence, probs_face, probs_audio, probs_fused, inference_time_ms }` + `report.html` trong `results/runs/<ts>/` và `index.html` rút gọn trong `results/demo/<ts>/`. |
 | Tính năng cốt lõi | Must: data pipeline mặt + tiếng, Face-CNN + Audio-CNN + late fusion, eval 2 lớp, `report.html` offline, demo 1 lệnh. Should: confusion matrix per-class + 5 case tệ nhất, webcam/micro realtime, `index.html` demo. Could: export ONNX, Gradio UI, API FastAPI. Out of scope MVP: nhiều người cùng ảnh, video dài, 4 nhãn ASVP còn lại (pleasure/pain/disappointment/breath), mobile/edge yếu. |
 | Tech construction | PyTorch 2.x, torchvision, librosa, scikit-learn, matplotlib (vẽ PNG rồi nhúng base64, không CDN), TensorBoard. Chạy local GPU (fallback CPU-only), batch offline. **Web client:** React 18 + Vite 6 + TypeScript, `onnxruntime-web` (WASM/WebGPU) + `@mediapipe/tasks-vision` (FaceLandmarker), suy luận 100% trong trình duyệt. |
@@ -19,11 +19,11 @@
 
 ## Architecture Snapshot (Phase 2 — DESIGN)
 - System architecture: late fusion 2 nhánh độc lập trên **thang 7 lớp**, gặp nhau khi fusion. Chi tiết xem `docs/architecture.md`.
-- Modules: `data` (load/augment/split mặt + tiếng, map nguồn) | `models` (`FaceCNN` ResNet-18, `AudioCNN` 4 khối, `fusion`) | `training` (`trainer.py` chuẩn skill + `trainer_legacy.py` giàu log) | `evaluation` (metrics + CLI + visualize + visualize_html) | `demo` (`python -m src.demo`) | `web` (React client realtime).
+- Modules: `data` (load/augment/split mặt + tiếng, map nguồn) | `models` (**2 model duy nhất**: `FaceCNN` ResNet-18 1 kênh, `AudioCNN` VGG-style 4 khối; `fusion`) | `training` (`trainer.py` chuẩn skill + `trainer_legacy.py` giàu log) | `evaluation` (metrics + CLI + visualize + visualize_html) | `demo` (`python -m src.demo`) | `web` (React client realtime).
 - Folder structure: theo chuẩn skill (`templates/folder-structure.md`) — `data/{raw,processed,splits}`, `src/{data,models,training,evaluation,demo}`, `configs/`, `results/{runs,demo}`, `docs/`, `tests/{unit,integration}`, `web/` (client React).
 - Data flow: `raw → processed → splits → train → predictions → results/runs/<ts>/{metrics.json, report.html}` (batch offline). Chi tiết xem `docs/data-flow.md`.
 - Interfaces / APIs: `FaceDataset → {image [1,48,48], label 0-6}`; `AudioDataset → {mel [1,128,128], label 0-6}`; `FaceCNN → logits [B,num_classes]`; `AudioCNN → logits [B,num_classes]`; `fuse_probs(p_face, p_audio, w_face, w_audio) → probs_fused` (căn theo `min` số lớp + chuẩn hoá tổng = 1). Chi tiết xem `docs/api.md`.
-- Milestones: W1 scaffold + Define/Design ✅ | W2 data pipeline ✅ | W3 models + train baseline ✅ (7 lớp) | W4 eval ✅ + `report.html` ⏳ | W5 demo + README + nộp bài ⏳.
+- Milestones: W1 scaffold + Define/Design ✅ | W2 data pipeline ✅ | W3 models + train baseline ✅ (7 lớp, 2 model) | W4 eval ✅ + `report.html` ✅ | W5 demo ✅ + README + nộp bài ⏳.
 - Technical risks: xem bảng `Risks & Mitigations` bên dưới.
 
 ## Active Module: Thu về thang 7 lớp cảm xúc + hoàn thiện VISUALIZE & DEMO
@@ -43,7 +43,7 @@
   - [x] Cập nhật toàn bộ `docs/*.md` + `README.md` theo thang 7 lớp.
   - [x] Viết `src/evaluation/visualize.py` + `visualize_html.py` sinh `report.html` (bước 3 của `docs/plan_remaining.md`).
   - [x] Viết `src/demo/__main__.py` — demo 1 lệnh (bước 4 của `docs/plan_remaining.md`).
-- **Status** — Describe ✅ / Generate ✅ / Review ✅ / Run ✅ / Test ✅ / Refactor ✅ / Commit ⏳
+- **Status** — Describe ✅ / Generate ✅ / Review ✅ / Run ✅ / Test ✅ / Refactor ✅ / Commit ✅
 - **Ghi chú** — Ba lớp mở rộng bị loại vì: `contempt` không có ground truth thật ở nhánh mặt, `boredom` chỉ 358 ảnh, `excited` nhánh mặt chỉ là proxy từ ảnh `happy` (AffectNet) → dùng làm nhãn sẽ là nhiễu. ASVP-ESD vẫn giữ đóng góp lớp `surprise` (mã 08) cho nhánh tiếng.
 - **Ket qua chay that (2026-12-04)** -
   - python -m src.evaluation.visualize --run-dir results/runs/<ts> -> sinh 8 PNG vao plots/ + 
@@ -76,6 +76,7 @@ esult.json (du emotion, confidence, probs_fused 7 phan tu tong = 1, inference_ti
 | 17 | **Thu về thang 7 lớp cảm xúc** | 2026-12-04 | ✅ | — | bỏ 3 lớp mở rộng khỏi code Python + web client + config + toàn bộ docs; xoá `add_face_extra.py` + `face_10c.yaml` |
 | 18 | **VISUALIZE + DEMO (buoc 3 & 4)** | 2026-12-04 | ✅ | — | `src/evaluation/visualize.py` (confusion matrix, loss curve, F1 tung lop, weight curve), `src/evaluation/visualize_html.py` (`report.html` offline), `src/demo/__main__.py` (CLI 1 lenh); `tests/unit/test_visualize_and_demo.py` 20 test |
 | 19 | **Don file thua + chuyen script goc vao src/** | 2026-12-04 | ✅ | — | xoa `web/scripts/` (11 file trung lap), `plan_remaining.md` o goc, `configs/audio_datviet*.yaml`, `Run/` (195 MB trung lap); chuyen `train.py`→`src/training/train_cli.py`, `evaluate.py`→`src/evaluation/evaluate_cli.py`, `fuse_eval.py`→`src/evaluation/fuse_cli.py`, `app_realtime_fusion.py`→`src/demo/realtime_app.py`, `emotion_predictor.py`→`src/demo/emotion_predictor.py`; sua import tuong doi + duong dan tai 6 file docs |
+| 20 | **Dong bo toan bo docs theo code that** | 2026-12-04 | ✅ | — | quet 19 file docs + README, doi chieu tung khai dinh voi code/checkpoint/config that; sua: trang thai VISUALIZE/DEMO (da lam), 2 model duy nhat (ResNet-18 + VGG4, bo `part_head`/`tone_head`), dataset that (mat 10k can bang 49k/10.5k/10.5k), schema `metrics.json` vs `results.json`, 2 CLI train + 2 bo config, tuning chua trien khai, fusion accuracy 0,8292 |
 
 ## Decisions Log
 | Ngày | Quyết định | Lựa chọn khác | Lý do |
@@ -97,6 +98,9 @@ esult.json (du emotion, confidence, probs_fused 7 phan tu tong = 1, inference_ti
 | 2026-12-04 | **`main` bị loại, `test-demo` trở thành nhánh chính** | Giữ cả 2 nhánh song song | Nhánh `main` thiếu toàn bộ web client (88 file) và thiếu code đã train thật; đã gộp nội dung `main` vào `test-demo` rồi thay thế. |
 | 2026-12-04 | **Thu về thang 7 lớp, bỏ 3 lớp mở rộng (contempt, boredom, excited)** | Giữ thang 10 lớp + train lại | Dữ liệu 3 lớp này không đủ tin cậy (`excited` nhánh mặt là proxy từ `happy`), checkpoint đã train là 7 lớp, web UI 10 lớp khiến 3 lớp luôn có xác suất 0. |
 | 2026-12-04 | **Suy `num_classes` từ shape checkpoint thay vì hardcode** | Hardcode 7 ở mọi nơi | Tương thích checkpoint cũ, tránh crash `load_state_dict`. |
+| 2026-12-04 | **Cố định 2 model** (ResNet-18 1 kênh + VGG4 4 khối), bỏ nhánh phụ `part_head`/`tone_head` | Giữ model đa đầu 3 vùng / đa dải tần | `state_dict` checkpoint xác nhận không có key `part_head.*`/`tone_head.*`; giữ sẽ mô tả sai so với code. Xem `docs/decisions.md` D-14. |
+| 2026-12-04 | **Sửa config cho khớp checkpoint**: `model_config.yaml` `weighted_average`→`geometric`; `face.yaml` `input_size` 48→96, `dropout` 0,2→0,35; `audio.yaml` `dropout` 0,3→0,45 | Giữ config mặc định lệch checkpoint | `weighted_average` sẽ raise `ValueError` trong `fuse_probs`; config lệch khiến train lại ra model khác hẳn. Xem D-15. |
+| 2026-12-04 | **Docs nêu dataset thật theo checkpoint** (mặt: tập cân bằng 10k; tiếng: 21.109 mẫu) | Ghi FER2013 35.887 cho cả 2 nhánh | Checkpoint mặt train trên tập 10k, không phải FER2013 gốc — mô tả cũ dẫn tới kết luận sai. Xem D-16. |
 
 ## Risks & Mitigations
 | Rủi ro | Khả năng | Tác động | Giảm thiểu | Phát hiện |
@@ -107,16 +111,22 @@ esult.json (du emotion, confidence, probs_fused 7 phan tu tong = 1, inference_ti
 | Lệch mean/std giữa Python và web client | Trung bình | Cao | `web/src/config/runtimeModel.ts` là nguồn duy nhất cho web; giá trị export từ checkpoint đã train | So sánh `runtimeModel.ts` với `data_summary.json` |
 | VRAM thiếu khi train 2 nhánh | Trung bình | Trung bình | Train riêng từng nhánh, mixed precision | Log GPU trong train |
 | `opencv-python >= 5.0` bo `cv2.CascadeClassifier` (Haar cascade) | Trung bình | Trung bình | Dung `FaceDetectorYN` (YuNet) neu co model ONNX, fallback Haar cho ban OpenCV cu; `src/demo/realtime_app.py` + `emotion_predictor.py` da xu ly ca 2 backend | Chay `python -m src.demo.realtime_app --help` |
-| Lớp `surprise` ở nhánh tiếng chỉ có ở ASVP → model học "bộ nào thu âm" | Trung bình | Trung bình | Đánh giá kết quả tách theo nguồn (`results.json` → theo source) | So sánh ASVP vs RAVDESS/CREMA-D |
-| Chưa có `report.html` và demo 1 lệnh | Chắc chắn | Trung bình | Bước 3 + 4 của `docs/plan_remaining.md` | `src/evaluation/visualize.py`, `src/demo/__main__.py` còn rỗng |
+| Lớp `surprise` ở nhánh tiếng chỉ có ở ASVP → model học "bộ nào thu âm" | Trung bình | Trung bình | Đánh giá kết quả tách theo nguồn (`metrics.json` → theo source) | So sánh ASVP vs RAVDESS/CREMA-D |
+| **Nhánh tiếng chưa đạt ngưỡng accuracy 0,70** (thực tế 0,6480, thiếu 5,2 điểm) | Cao | Trung bình | Hyperparameter tuning (khối T) hoặc nới ngưỡng sau khi chốt thang 7 lớp | `metrics.json` → `branches.audio.passed` |
+| **Chưa đo latency end-to-end trên GPU lab** | Trung bình | Thấp | Đo lại khi có GPU; hiện đã đo latency từng nhánh + fusion trên CPU | `metrics.json` → `e2e_latency_ms` |
+| **`configs/model_config.yaml` đặt `fusion.method: weighted_average`** nhưng `fuse_probs` chỉ nhận `arithmetic`/`geometric` | Trung bình | Trung bình | ✅ Đã sửa 2026-12-04 → `geometric` (khớp `configs/eval_config.yaml` và checkpoint thực tế) | `fuse_probs` raise `ValueError` nếu sai |
+| **Config mặc định ≠ giá trị checkpoint** (`input_size` 48 vs 96, `dropout` 0,2/0,3 vs 0,35/0,45) | Cao | Trung bình | ✅ Đã sửa 2026-12-04: `configs/face.yaml` + `configs/audio.yaml` khớp checkpoint, xác minh `load_state_dict` missing=0 unexpected=0 | So sánh `ckpt["cfg"]["model"]` với `configs/*.yaml` |
 
 ## Open Questions
 - [x] Link tải FER2013 và RAVDESS chính thức — đã chốt (xem `docs/data.md`).
-- [ ] Trọng số late fusion mặc định 0,5/0,5 hay học trên val (`tune_on_val: true`)?
-- [ ] Ngưỡng pass cuối sau khi đổi sang thang 7 lớp: có cần điều chỉnh ngưỡng accuracy không?
-- [ ] Có cần nhánh realtime webcam/micro ở milestone W5 (đã có ở `web/`) hay để Could?
-- [ ] Viết `src/evaluation/visualize.py` + `visualize_html.py` sinh `report.html` từ `metrics.json` (bước 3 của `docs/plan_remaining.md`).
-- [ ] Viết `src/demo/__main__.py` — demo 1 lệnh (bước 4 của `docs/plan_remaining.md`).
+- [x] Trọng số late fusion: dùng `tune_on_val: true` — đã chốt, `w_face=0.5` là giá trị tối ưu trên val (xem `eval_config.yaml` + `runs_metadata.json`).
+- [x] Ngưỡng pass sau khi đổi sang thang 7 lớp: giữ nguyên (`accuracy_audio: 0.70`) — nhánh tiếng hiện 0,6480 → cần tuning hoặc nới ngưỡng.
+- [x] Nhánh realtime webcam/micro: đã có ở `web/` → coi là Should, đã làm.
+- [x] `src/evaluation/visualize.py` + `visualize_html.py` sinh `report.html` — ✅ đã làm (module 18).
+- [x] `src/demo/__main__.py` — demo 1 lệnh — ✅ đã làm (module 18).
+- [ ] Hyperparameter tuning 160 trial/nhánh (khối T) — chưa làm.
+- [ ] Đo latency end-to-end trên GPU lab.
+- [x] Sửa `configs/face.yaml` + `configs/audio.yaml` cho khớp giá trị checkpoint (`input_size=96`, `dropout` 0,35/0,45) — ✅ đã làm 2026-12-04, xác minh `load_state_dict` missing=0 unexpected=0 cho cả 2 nhánh.
 
 ## Definition of Done (áp dụng mỗi module)
 - [x] Đúng yêu cầu — cấu trúc theo `templates/folder-structure.md`

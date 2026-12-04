@@ -57,6 +57,8 @@ python -m src.data.make_splits
 
 Kiểm tra output trong `data/splits/`: `face_train.csv`, `face_val.csv`, `face_test.csv`, `audio_train.csv`, `audio_val.csv`, `audio_test.csv`.
 
+> ℹ️ **Bộ dữ liệu của checkpoint nhánh mặt** là bộ cân bằng 10k (49.000 train / 10.500 val / 10.500 test), tạo bằng `python scripts/prepare_data10k.py --root <data_root>` — khác với FER2013 gốc 35.887 mẫu. Xem `docs/data.md` mục 2.
+
 ## 5. Sự cố thường gặp
 | Hiện tượng | Cách xử lý |
 |------------|------------|

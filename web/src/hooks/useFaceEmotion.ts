@@ -15,6 +15,7 @@ import {
   emaProbabilities,
   topEmotion,
 } from '../utils/fusionMath';
+import { thongDiepLoiThietBi } from '../utils/devicePermissions';
 
 export interface CameraDeviceOption {
   deviceId: string;
@@ -347,15 +348,7 @@ export function useFaceEmotion() {
       clearTestImage();
 
       if (!navigator.mediaDevices?.getUserMedia) {
-        const isInsecure =
-          window.location.protocol !== 'https:' &&
-          window.location.hostname !== 'localhost' &&
-          window.location.hostname !== '127.0.0.1';
-        setError(
-          isInsecure
-            ? 'iOS/iPadOS/Android yêu cầu HTTPS để mở Camera qua Wi-Fi. Hãy chạy lệnh "npm run dev:https" và truy cập bằng https://.'
-            : 'Thiết bị hoặc trình duyệt này không hỗ trợ WebRTC Camera.',
-        );
+        setError(thongDiepLoiThietBi('Camera'));
         return;
       }
 
@@ -416,9 +409,7 @@ export function useFaceEmotion() {
         setIsCameraOn(true);
         await enumerateCameras();
       } catch (err) {
-        setError(
-          `Không thể mở Camera: ${err instanceof Error ? err.message : String(err)}`,
-        );
+        setError(thongDiepLoiThietBi('Camera', err));
         setIsCameraOn(false);
       }
     },

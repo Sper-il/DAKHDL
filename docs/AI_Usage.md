@@ -10,7 +10,7 @@
 | Debugging | Cursor + Agent | 2026-11 | Sửa `IndentationError` trong `face_cnn.py`; chẩn đoán lỗi ONNX `ERROR_CODE: 7` (protobuf parsing failed) |
 | Research | Cursor + Agent | 2026-11 → 2026-12 | Đối chiếu FER2013 + RAVDESS/CREMA-D/ASVP-ESD + late fusion với yêu cầu đề tài |
 | Review | Cursor + Agent | 2026-11 → 2026-12 | Review skill define/design trước khi áp vào đề tài; review lại toàn bộ import sau khi tái cấu trúc |
-| Cross-check | Cursor + Agent | 2026-11-15 → 2026-12-04 | Đối chiếu code ↔ docs sau khi mở rộng nhánh mặt lên 10 lớp; sau khi tái cấu trúc repo; sau khi thu về thang 7 lớp |
+| Cross-check | Cursor + Agent | 2026-11-15 → 2026-12-04 | Đối chiếu code ↔ docs sau khi mở rộng nhánh mặt lên 10 lớp; sau khi tái cấu trúc repo; sau khi thu về thang 7 lớp; quét toàn bộ 19 file docs + README đối chiếu với code/checkpoint/config thật |
 
 ## 2. Plain Purposes
 - **Code generation** — scaffold khung project từ skill, viết file mẫu, viết module `data`/`models`/`training`/`evaluation`.
@@ -38,6 +38,9 @@
 | `src/models/fusion.py` | `_align_probs` căn theo `min`; hỗ trợ **cả NumPy lẫn Torch** | Sửa để cả 2 nhánh cùng thang 7 lớp, giữ fallback checkpoint số lớp khác; sau tái cấu trúc: thêm nhánh Torch để test forward không lỗi kiểu |
 | `src/models/architectures.py` | `FaceCNN` (ResNet-18 ảnh xám) + `AudioCNN` (CNN 4 khối) — nguồn sự thật cho checkpoint đã train | Giữ nguyên tên thuộc tính (`backbone`, `features`, `head`) để khớp `state_dict` trong `best.pt` |
 | `src/evaluation/{metrics,data,__main__}.py` | Suy `num_classes` từ shape checkpoint; ghép cặp face/audio cho fusion | Tránh hardcode số lớp, tương thích checkpoint cũ |
+| `src/evaluation/visualize.py` + `visualize_html.py` | Sinh PNG (confusion matrix, loss curve, F1 từng lớp, weight curve) + `report.html` offline 1 file | Bước 3 của `docs/plan_remaining.md` — HTML 100% offline, ảnh nhúng base64 |
+| `src/demo/__main__.py` | CLI demo 1 lệnh: nạp checkpoint, suy `num_classes`, dự đoán, ghi `result.json` + `index.html` | Bước 4 của `docs/plan_remaining.md` — đo latency live, xuất JSON đúng schema API |
+| `configs/model_config.yaml` | `fusion.method: geometric` (thay `weighted_average`) | `fuse_probs` chỉ nhận `arithmetic`/`geometric` — giá trị cũ sẽ raise `ValueError` |
 | `src/evaluation/metrics_legacy.py` | Hàm metric thuần NumPy dùng trong vòng train | Tách khỏi `metrics.py` (bản PyTorch cho bước EVAL) để không mất tốc độ trong train loop |
 | `src/training/trainer_legacy.py` | Vòng train giàu log: `train.log`, `epochs.csv`, `per_class.csv`, `params.csv`, `steps.csv`, TensorBoard | Giữ nguyên vì đây là bộ code đã tạo ra checkpoint trong `results/runs/` |
 | `web/src/config/runtimeModel.ts` | Nguồn duy nhất cho config runtime ONNX của web: `MODEL_NUM_CLASSES`, `UI_NUM_CLASSES`, `MODEL_TO_UI_INDEX`, mean/std | Tách hằng số khỏi engine để tránh lệch mean/std giữa face và audio; đổi `UI_NUM_CLASSES` 10 → 7 sau khi bỏ 3 lớp |
@@ -68,9 +71,10 @@
 ## 7. Validation Method
 - [ ] Chạy code end-to-end trên môi trường sạch.
 - [ ] So sánh output với baseline đã biết.
-- [x] Viết unit/integration test mà không có thay đổi thì sẽ fail (test trong `tests/unit`, gồm forward thật 2 backbone ở 7 và 10 lớp, parity NumPy↔Torch của `fuse_probs`).
-- [x] Chạy `python scripts/check_pending_modules.py` → exit 0 (4 file placeholder, 20 file có code thật).
+- [x] Viết unit/integration test mà không có thay đổi thì sẽ fail (test trong `tests/unit`, gồm forward thật 2 backbone ở 7 và 10 lớp, parity NumPy↔Torch của `fuse_probs`, và 20 test cho `visualize` + `demo`).
+- [x] Chạy `python scripts/check_pending_modules.py` → exit 0 (0 file placeholder, mọi file đã triển khai có code thật).
 - [x] Chạy `python -m src.models` / `python -m src.data --help` / `python -m src.training --help` → cả 3 CLI chạy được sau khi tái cấu trúc.
 - [ ] Reproduce kết quả từ fresh clone + ghi lại command.
 - [x] Sanity-check metric theo Definition of Done.
 - [x] Đối chiếu docs với dữ liệu thật trong `results/runs/*/results.json`, `data/splits/*.csv` và `configs/*.yaml`.
+- [x] **Đợt đồng bộ 2026-12-04 (lần 2)**: đọc trực tiếp `state_dict` của `best.pt` để xác minh **chỉ có 2 model** (không `part_head.*` / `tone_head.*`), đọc `ckpt["cfg"]["model"]` để đối chiếu `input_size`/`dropout`, đọc `data_summary.json` để xác minh số lượng mẫu thật, đọc source của từng hàm để đối chiếu tên hàm/key JSON/tham số CLI — rồi sửa 19 file docs + README theo kết quả đó.

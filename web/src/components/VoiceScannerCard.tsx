@@ -612,7 +612,7 @@ export const VoiceScannerCard: React.FC<VoiceScannerCardProps> = ({
           </span>
           <div>
             <p className="text-[11px] text-slate-400">
-              Class & CNN Confidence của AudioCNN (`data/` + `runs/`)
+              Class & CNN Confidence của AudioCNN (`data/` + `results/runs/`)
             </p>
             <p className="text-sm font-semibold text-slate-100">
               {hasVoiceDisplay

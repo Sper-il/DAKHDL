@@ -3,7 +3,7 @@
 > Cập nhật: 2026-12-04 (thu về thang 7 lớp — bỏ 3 lớp mở rộng)
 > Mỗi bước ghi rõ: **Làm file gì** → **Chức năng** → **Làm thêm sau được gì**
 >
-> Trạng thái repo: DATA ✅ · MODELS ✅ · TRAINING ✅ (đã train, checkpoint 7 lớp) · EVALUATION ✅ (code) · VISUALIZE ⏳ · DEMO ⏳ · WEB CLIENT ✅
+> Trạng thái repo: DATA ✅ · MODELS ✅ (2 model) · TRAINING ✅ (đã train, checkpoint 7 lớp) · EVALUATION ✅ · VISUALIZE ✅ · DEMO ✅ · WEB CLIENT ✅ · TUNING ⏳ (bước 1.3–1.6)
 
 ---
 
@@ -63,7 +63,7 @@ python -m src.training --branch audio \
   --val-csv data/splits/audio_val.csv
 ```
 
-**Chức năng:** `src/training/trainer.py` train 30 epoch, AdamW lr 3e-4, early stopping `patience=7` theo `val_f1_macro`. Lưu `best.pt` vào `models/checkpoints/<branch>/`.
+**Chức năng:** `src/training/trainer.py` train 30 epoch, AdamW lr 3e-4, early stopping `patience=7` theo `val_f1_macro`. Lưu `best.pt` vào `models/checkpoints/<branch>/` (CLI chuẩn skill) — CLI giàu log `train_cli` lưu ở `results/runs/<ts>/`.
 
 **Đạt khi:** `best_f1_macro` ≥ 0,60 mỗi nhánh. Ghi lại số này làm baseline để so sánh.
 
@@ -197,7 +197,7 @@ python -m src.training --branch audio \
 
 **Mục tiêu:** đo được mặt, tiếng, fusion trên test set.
 
-### 2.1 — Viết `src/evaluation/metrics.py`
+### 2.1 — Viết `src/evaluation/metrics.py` — ✅ ĐÃ LÀM
 
 **Làm file gì:** Mở file rỗng có sẵn `src/evaluation/metrics.py` và viết vào.
 
@@ -217,24 +217,24 @@ python -m src.training --branch audio \
 
 **Làm thêm sau được gì:** `per_class_f1()` (cần cho báo cáo vì lớp `disgust` ít mẫu); `top_k_accuracy()`; `evaluate_by_source()` (breakdown RAVDESS/CREMA-D/ASVP để kiểm tra domain shift).
 
-### 2.2 — Viết `src/evaluation/__main__.py`
+### 2.2 — Viết `src/evaluation/__main__.py` — ✅ ĐÃ LÀM
 
 **Làm file gì:** Mở file rỗng có sẵn `src/evaluation/__main__.py` và viết vào.
 
-**Chức năng:** CLI entry point. Đọc checkpoint → chạy test → ghi `results.json`.
+**Chức năng:** CLI entry point. Đọc checkpoint → chạy test → ghi `metrics.json`.
 
 ```bash
 python -m src.evaluation \
-  --face-ckpt models/checkpoints/face/best.pt \
+  --face-ckpt results/runs/20261202-055803/best.pt \
   --face-test-csv data/splits/face_test.csv \
-  --audio-ckpt models/checkpoints/audio/best.pt \
-  --audio-test-csv data/splits/audio_test.csv \
+  --audio-ckpt results/runs/20261117-063812/best.pt \
+  --audio-test-csv data/splits/audio_test_proc.csv \
   --run-dir results/runs/<ts>
 ```
 
-- **Suy `num_classes` từ shape checkpoint** (`backbone.fc.weight` cho mặt, `head.5.weight` cho tiếng) — không hardcode số lớp.
+- **Suy `num_classes` từ shape checkpoint** (`backbone.fc.1.weight` cho mặt, `head.5.weight` cho tiếng) — không hardcode số lớp.
 - Đọc target từ `configs/eval_config.yaml`, không hardcode.
-- Ghi `results/runs/<ts>/results.json`:
+- Ghi `results/runs/<ts>/metrics.json`:
 ```json
 {
   "time": "20261115-1900",
@@ -274,7 +274,7 @@ python -m src.evaluation \
 
 **Mục tiêu:** 1 file `report.html` mở offline, đủ số liệu.
 
-### 3.1 — Viết `src/evaluation/visualize.py`
+### 3.1 — Viết `src/evaluation/visualize.py` — ✅ ĐÃ LÀM
 
 **Làm file gì:** Mở file rỗng có sẵn `src/evaluation/visualize.py` và viết vào.
 
@@ -292,7 +292,7 @@ python -m src.evaluation \
 
 **Làm thêm sau được gì:** `plot_per_class_f1()` (thanh ngang F1 từng lớp); `plot_pr_curve()` / `plot_roc_curve()`; `plot_error_distribution()`.
 
-### 3.2 — Viết `src/evaluation/visualize_html.py`
+### 3.2 — Viết `src/evaluation/visualize_html.py` — ✅ ĐÃ LÀM
 
 **Làm file gì:** Mở file rỗng có sẵn `src/evaluation/visualize_html.py` và viết vào.
 
@@ -327,7 +327,7 @@ python -m src.evaluation \
 
 **Mục tiêu:** 1 lệnh ra cảm xúc dự đoán + JSON + HTML.
 
-### 4.1 — Chuẩn bị input mẫu
+### 4.1 — Chuẩn bị input mẫu — ✅ ĐÃ LÀM
 
 **Làm file gì:** Sửa file có sẵn `src/data/make_demo.py`.
 
@@ -341,7 +341,7 @@ python -m src.evaluation \
 
 **Làm thêm sau được gì:** sinh nhiều bộ mẫu (`face_01..face_05`); làm bộ riêng cho từng lớp cảm xúc để trình diễn đa dạng.
 
-### 4.2 — Viết `src/demo/__main__.py`
+### 4.2 — Viết `src/demo/__main__.py` — ✅ ĐÃ LÀM
 
 **Làm file gì:** Mở file rỗng có sẵn `src/demo/__main__.py` và viết vào.
 
@@ -349,16 +349,16 @@ python -m src.evaluation \
 
 ```bash
 python -m src.demo \
-  --image data/processed/demo/face_01.png \
-  --audio data/processed/demo/voice_01.wav \
-  --face-ckpt models/checkpoints/face/best.pt \
-  --audio-ckpt models/checkpoints/audio/best.pt \
+  --image data/processed/demo/face_01_label0.png \
+  --audio data/processed/demo/voice_01_label6.wav \
+  --face-ckpt results/runs/20261202-055803/best.pt \
+  --audio-ckpt results/runs/20261117-063812/best.pt \
   --w-face 0.5 --w-audio 0.5
 ```
 
-- **Suy `num_classes` từ shape checkpoint** (`backbone.fc.weight` cho mặt, `head.5.weight` cho tiếng) — không hardcode số lớp.
-- Label lấy từ `EMOTIONS` trong `src/models/fusion.py` (10 phần tử, thứ tự khớp cả 2 nhánh).
-- Tiền xử lý: ảnh resize 48×48 grayscale, normalize mean/std 0,5; audio resample 16 kHz mono, pad/cắt 4 giây, mel 128×128.
+- **Suy `num_classes` từ shape checkpoint** (`backbone.fc.1.weight` cho mặt, `head.5.weight` cho tiếng) — không hardcode số lớp.
+- Label lấy từ `DANH_SACH_CAM_XUC_EN` trong `src/data/labels.py` (7 phần tử, thứ tự khớp cả 2 nhánh).
+- Tiền xử lý: ảnh resize 48×48 grayscale, normalize theo mean/std **của checkpoint**; audio resample 16 kHz mono, pad/cắt 4 giây, mel 128×128.
 - Có `--w-face` / `--w-audio` để chỉnh trọng số fusion.
 
 **Output** — `results/demo/<ts>/result.json`:
@@ -394,19 +394,19 @@ python -m src.demo \
 
 | File | Trạng thái | Bước |
 |------|-----------|------|
-| `configs/tuning_space.yaml` | Tạo mới | 1.3 |
-| `src/training/tuner.py` | Tạo mới | 1.4 |
-| `src/models/architectures.py` | Sửa có sẵn | 1.3 |
-| `src/models/architecture.py` | Sửa có sẵn | 1.3 |
-| `src/training/__main__.py` | Sửa có sẵn | 1.4 |
-| `src/evaluation/metrics.py` | **Rỗng có sẵn** | 2.1 |
-| `src/evaluation/__main__.py` | **Rỗng có sẵn** | 2.2 |
-| `src/evaluation/visualize.py` | **Rỗng có sẵn** | 3.1 |
-| `src/evaluation/visualize_html.py` | **Rỗng có sẵn** | 3.2 |
-| `src/data/make_demo.py` | Sửa có sẵn | 4.1 |
-| `src/demo/__main__.py` | **Rỗng có sẵn** | 4.2 |
+| `configs/tuning_space.yaml` | ⏳ Tạo mới | 1.3 |
+| `src/training/tuner.py` | ⏳ Tạo mới | 1.4 |
+| `src/models/architectures.py` | ✅ Sửa xong (thêm variant cho 4 backbone) | 1.3 |
+| `src/models/architecture.py` | ✅ Sửa xong (`build_model` hỗ trợ `variant`) | 1.3 |
+| `src/training/__main__.py` | ✅ Sửa xong (lệnh `tune`) | 1.4 |
+| `src/evaluation/metrics.py` | ✅ Đã làm | 2.1 |
+| `src/evaluation/__main__.py` | ✅ Đã làm | 2.2 |
+| `src/evaluation/visualize.py` | ✅ Đã làm | 3.1 |
+| `src/evaluation/visualize_html.py` | ✅ Đã làm | 3.2 |
+| `src/data/make_demo.py` | ✅ Đã làm | 4.1 |
+| `src/demo/__main__.py` | ✅ Đã làm | 4.2 |
 
-> `src/evaluation/__init__.py` và `src/demo/__init__.py` giữ placeholder docstring — không cần sửa.
+> Cơ chế kiểm tra placeholder do `scripts/check_pending_modules.py` + `tests/unit/test_pending_modules.py` theo dõi — chạy `python scripts/check_pending_modules.py` trước khi commit.
 
 ---
 

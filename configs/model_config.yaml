@@ -10,7 +10,7 @@ audio:
   num_classes: 7
   dropout: 0.3
 fusion:
-  method: weighted_average
+  method: geometric          # arithmetic | geometric (xem src/models/fusion.py::FUSION_METHODS)
   w_face: 0.5
   w_audio: 0.5
   tune_on_val: true

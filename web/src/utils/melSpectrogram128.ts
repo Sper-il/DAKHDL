@@ -1,6 +1,6 @@
 /**
  * Bộ trích xuất Mel-Spectrogram 128x128 chuẩn hóa khớp 100% với pipeline huấn luyện
- * `runs/audio_cnn_20261117_063812/best.pt` (librosa Slaney mel, sr=16000, n_fft=2048,
+ * `results/runs/20261117-063812/best.pt` (librosa Slaney mel, sr=16000, n_fft=2048,
  * hop_length=512, n_mels=128, 4.0s = 64000 mẫu -> 126 cột + pad 2 cột 0, top_db=80).
  */
 

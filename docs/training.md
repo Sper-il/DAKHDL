@@ -9,7 +9,15 @@
 - Mọi lần train đều lưu `config.yaml` để reproduce từ seed + config.
 
 ## 2. Config huấn luyện
-File `configs/train_config.yaml`:
+
+> ⚠️ **Có 2 CLI train, dùng 2 bộ config khác nhau.** Đừng nhầm.
+
+| CLI | Bộ config đọc | Dùng khi |
+|---|---|---|
+| `python -m src.training --branch <face\|audio>` | `configs/train_config.yaml` + `configs/data_config.yaml` + `configs/model_config.yaml` | Trainer chuẩn skill (`src/training/trainer.py`), theo dõi TensorBoard đơn giản |
+| `python -m src.training.train_cli --config configs/<face\|audio>.yaml` | `configs/face.yaml` / `configs/audio.yaml` (+ mặc định trong `src/config_runtime.py`) | Trainer giàu log (`src/training/trainer_legacy.py`) — **bộ đã tạo ra checkpoint thực tế** trong `results/runs/` |
+
+### 2a. `configs/train_config.yaml` (CLI `python -m src.training`)
 
 ```yaml
 seed: 42
@@ -28,6 +36,29 @@ checkpoint_dir: models/checkpoints
 
 Batch size nằm trong `configs/data_config.yaml`: mặt 64, tiếng 32. Sanity check dùng batch 8.
 
+### 2b. `configs/face.yaml` / `configs/audio.yaml` (CLI `train_cli`)
+
+```yaml
+# configs/face.yaml
+name: face_resnet18
+branch: face
+num_classes: 7
+model: {pretrained: true, remove_maxpool: false, input_size: 48, dropout: 0.2}
+train: {epochs: 60, batch_size: 128, lr: 0.001, class_weight: inv_sqrt}
+
+# configs/audio.yaml
+name: audio_cnn
+branch: audio
+num_classes: 7
+model: {dropout: 0.3}
+train: {epochs: 60, batch_size: 64, lr: 0.001, class_weight: inv_sqrt}
+augment: {freq_mask: 16, time_mask: 24, n_masks: 2}
+```
+
+Các key còn lại (`warmup_epochs`, `min_lr_ratio`, `grad_clip`, `amp`, `num_workers`, `early_stop_patience`, `early_stop_metric`, `device`, `logging.*`) lấy từ mặc định trong `src/config_runtime.py::CAU_HINH_MAC_DINH` — ghi đè được bằng `--set`.
+
+> ℹ️ **Giá trị trong config ≠ giá trị checkpoint đã train.** Checkpoint mặt dùng `input_size=96`, `dropout=0.35`, `lr=0.0005`; checkpoint tiếng dùng `dropout=0.45`. Bước eval/demo luôn đọc `ckpt["cfg"]["model"]` nên không bị lệch.
+
 ## 3. Trainer
 Mã nguồn `src/training/trainer.py::Trainer`:
 
@@ -37,6 +68,8 @@ Mã nguồn `src/training/trainer.py::Trainer`:
 - `fit()`: lặp epoch, lưu `last.pt` mỗi epoch, lưu `best.pt` + `best.state.pt` khi `f1_macro` cải thiện, early stopping sau `patience=7` epoch không cải thiện, log TensorBoard vào `run_dir/tb/`.
 
 ## 4. Lệnh chạy
+
+### 4a. CLI chuẩn skill — `python -m src.training`
 ```bash
 # Sanity check 2 epoch, overfit 1 batch nhỏ
 python -m src.training --branch face \
@@ -59,13 +92,29 @@ python -m src.training --branch audio \
 
 Flag `--epochs N` ghi đè số epoch, `--config/--data-config/--model-config` ghi đè đường dẫn yaml.
 
-## 5. Tìm kiếm siêu tham số (4 model × 6 tham số × 6–7 giá trị)
+### 4b. CLI giàu log — `python -m src.training.train_cli` (đã dùng để train checkpoint thực tế)
+```bash
+python -m src.training.train_cli --config configs/face.yaml  --set data_root=<data_root>
+python -m src.training.train_cli --config configs/audio.yaml --set data_root=<data_root>
 
-Mỗi nhánh thử **4 model variants** × **6 siêu tham số** (mỗi tham số 6–7 giá trị) = random search **160 trial/nhánh**, so sánh theo `val_f1_macro`, chọn cấu hình tốt nhất.
+# Tiếp tục run bị ngắt
+python -m src.training.train_cli --config configs/face.yaml --run-dir results/runs/<tên> --resume
+
+# Fine-tune từ checkpoint có sẵn
+python -m src.training.train_cli --config configs/face.yaml --init-ckpt <best.pt> --set train.lr=0.0005
+```
+
+## 5. Tìm kiếm siêu tham số (4 model × 6 tham số × 6–7 giá trị) — CHƯA TRIỂN KHAI
+
+> **Trạng thái: chưa làm.** Chưa có `configs/tuning_space.yaml` và `src/training/tuner.py` trong repo — khối T của `docs/plan_remaining.md` chưa thực hiện.
+>
+> Đây là **đặc tả thiết kế** cho bước T0–T6, chưa phải mô tả code đang chạy.
+
+Kế hoạch: mỗi nhánh thử **4 model variants** × **6 siêu tham số** (mỗi tham số 6–7 giá trị) = random search **160 trial/nhánh**, so sánh theo `val_f1_macro`, chọn cấu hình tốt nhất.
 
 > Chi tiết đầy đủ (từng bước, lệnh chạy, output, DoD): **`docs/plan_remaining.md` — Bước 1.3 → 1.6**.
 
-**Khai báo không gian tìm kiếm** — `configs/tuning_space.yaml`:
+**Khai báo không gian tìm kiếm (dự kiến tạo)** — `configs/tuning_space.yaml`:
 ```yaml
 face:
   model_variants:
@@ -85,7 +134,7 @@ face:
   objective: val_f1_macro
 ```
 
-**Chạy** — `src/training/tuner.py`:
+**Chạy (dự kiến)** — `src/training/tuner.py`:
 ```bash
 python -m src.training tune --branch face \
   --space configs/tuning_space.yaml --trials 40
@@ -125,19 +174,20 @@ models/checkpoints/<branch>/
 ## 6. Output mỗi lần train
 ```
 results/runs/<ts>/
-├── config.yaml   # branch + train + data + model đã dùng
-├── train.log     # nhật ký văn bản có dấu thời gian (bộ trainer_legacy)
-├── epochs.csv    # mỗi epoch: train/val loss, acc, macro_f1, lr
-├── per_class.csv # mỗi epoch, mỗi lớp: precision/recall/F1/support
-├── params.csv    # mỗi epoch, mừi tensor tham số: w_norm, delta_norm, update_ratio, grad_norm
-├── steps.csv     # mỗi N bước: loss, batch_acc, lr, grad_norm
-├── plots/        # đồ thị train/val + heatmap tham số
-└── tb/           # log TensorBoard (loss/train, loss/val, f1/val, histogram)
-models/checkpoints/<branch>/
-├── best.pt       # full checkpoint tốt nhất
-├── best.state.pt # chỉ state_dict model tốt nhất
-└── last.pt       # checkpoint epoch cuối
+├── config.yaml     # branch + train + data + model đã dùng (để reproduce)
+├── train.log       # nhật ký văn bản có dấu thời gian
+├── results.json    # kết quả cuối (best_epoch, best_val, splits.{val,test})
+├── data_summary.json # số lượng mẫu mỗi lớp + mean/std đã dùng
+├── model.txt       # cấu trúc model + tổng số tham số
+├── epochs.csv      # mỗi epoch: train/val loss, acc, macro_f1, lr, grad_norm
+├── per_class.csv   # mỗi epoch, mỗi lớp: precision/recall/F1/support
+├── params.csv      # mỗi epoch, mỗi tensor tham số: w_norm, delta_norm, update_ratio, grad_norm
+├── steps.csv       # mỗi N bước: loss, batch_acc, lr, grad_norm
+├── plots/          # đồ thị train/val + heatmap tham số
+└── tb/             # log TensorBoard (loss/train, loss/val, f1/val, histogram)
 ```
+
+Checkpoint được lưu vào `results/runs/<ts>/` (`best.pt`, `best.state.pt`, `last.pt`) — **không** phải `models/checkpoints/`. Thư mục `models/checkpoints/` chỉ do CLI `python -m src.training` (trainer chuẩn skill) dùng.
 
 > Bộ log chi tiết (`train.log`, `epochs.csv`, `per_class.csv`, `params.csv`, `steps.csv`) do `src/training/trainer_legacy.py` sinh ra — đây là bộ code đã tạo ra checkpoint trong `results/runs/`.
 
