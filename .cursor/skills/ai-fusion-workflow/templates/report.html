@@ -37,16 +37,20 @@
   $DATA_DIST_IMG
   <div class="grid">$TRAIN_SAMPLES</div>
 
-  <h2>5. Mẫu dự đoán tốt nhất</h2>
+  <h2>5. Ma trận nhầm lẫn</h2>
+  $CONFUSION_IMGS
+
+  <h2>6. Mẫu dự đoán tốt nhất</h2>
   <div class="grid">$GOOD_SAMPLES</div>
 
-  <h2>6. Case tệ nhất và nhận xét</h2>
+  <h2>7. Case tệ nhất và nhận xét</h2>
   $BAD_CASES
 
-  <h2>7. Pipeline</h2>
+  <h2>8. Pipeline</h2>
   <p>Latency end-to-end: <strong>$E2E_LATENCY_MS ms</strong> | Throughput: <strong>$THROUGHPUT_RPS req/s</strong> | VRAM: <strong>$VRAM_MB MB</strong></p>
+  $WEIGHT_CURVE_IMG
 
-  <h2>8. Limitations và Next steps</h2>
+  <h2>9. Limitations và Next steps</h2>
   <h3>Limitations</h3>
   $LIMITATIONS
   <h3>Next steps</h3>

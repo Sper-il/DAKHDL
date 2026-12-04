@@ -16,18 +16,13 @@ from pathlib import Path
 REPO_ROOT = Path(__file__).resolve().parents[1]
 
 # Module CHƯA triển khai: file .py tồn tại nhưng phải rỗng hoặc chỉ là placeholder.
-PENDING_MODULES: dict[str, list[str]] = {
-    "src/demo": [
-        "__init__.py",
-        "__main__.py",
-    ],
-}
+# Hiện tại KHÔNG còn module nào chưa triển khai — bước 3 (VISUALIZE) và
+# bước 4 (DEMO) đã hoàn tất, xem docs/progress_status.md.
+PENDING_MODULES: dict[str, list[str]] = {}
 
 # File CHƯA triển khai nằm trong module đã có code thật (bước VISUALIZE).
-PENDING_FILES: list[str] = [
-    "src/evaluation/visualize.py",
-    "src/evaluation/visualize_html.py",
-]
+# Bước VISUALIZE đã xong -> danh sách này rỗng.
+PENDING_FILES: list[str] = []
 
 # Module ĐÃ triển khai: file bắt buộc có code thật.
 IMPLEMENTED_MODULES: dict[str, list[str]] = {
@@ -58,6 +53,12 @@ IMPLEMENTED_MODULES: dict[str, list[str]] = {
         "data.py",
         "metrics.py",
         "metrics_legacy.py",
+        "visualize.py",
+        "visualize_html.py",
+    ],
+    "src/demo": [
+        "__init__.py",
+        "__main__.py",
     ],
 }
 
