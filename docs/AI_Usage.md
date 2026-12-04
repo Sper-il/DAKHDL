@@ -59,6 +59,7 @@
 - **Đợt đồng bộ 2026-11-15** — yêu cầu AI đọc số liệu thật từ `data/splits/*.csv` và `configs/`, đối chiếu từng câu trong docs.
 - **Đợt tái cấu trúc 2026-12-04** — yêu cầu AI đọc toàn bộ project và `.cursor/skills/ai-fusion-workflow/`, dọn file trùng lặp, đưa repo về đúng `templates/folder-structure.md`, sửa mọi import sau khi di chuyển, chạy test, và cập nhật docs **theo số liệu thật** (đọc `results/runs/*/results.json` chứ không tin docs cũ).
 - **Đợt thu về 7 lớp 2026-12-04** — yêu cầu AI bỏ 3 lớp mở rộng khỏi code Python + web client + config, xoá file không còn dùng, và cập nhật lại **toàn bộ 19 file docs** cho khớp, không hỏng đường dẫn.
+- **Đợt rà soát & chẩn đoán nhánh tiếng 2026-12-04** — yêu cầu AI phân tích vì sao nhánh tiếng thiếu 5,2 điểm so với ngưỡng 0,70, rồi chọn hướng **hyperparameter tuning** thay vì nới ngưỡng. AI đọc trực tiếp `epochs.csv` / `params.csv` / `steps.csv` / `results.json` của run `20261117-063812`, kết luận nút thắt là **domain shift giữa 3 corpus** (ASVP 70,57 % / CREMA-D 59,26 % / RAVDESS 57,50 %), không phải overfit nặng hay lớp chết; đồng thời phát hiện và sửa: 3 nhóm config lệch checkpoint, bug `src/training/__main__.py` không truyền `input_size`, 2 quy ước Mel-spectrogram xung đột, và các claim "đã triển khai" sai cho khối hyperparameter tuning.
 
 ## 6. Student Modifications
 - Tự tìm nguồn ảnh cho 3 lớp mở rộng của nhánh mặt (AffectNet, Student Engagement) và viết `src/data/add_face_extra.py` để gộp vào splits — **đã bỏ 2026-12-04**.

@@ -44,10 +44,14 @@ def main():
     from src.training.trainer import Trainer
 
     branch_cfg = model_cfg[args.branch]
+    # `input_size` / `dropout` PHẢI khớp checkpoint đã train, nên đọc từ `model_config.yaml`
+    # (sửa 2026-12-04: trước đây `input_size` không được truyền → face luôn train 48x48
+    #  trong khi checkpoint 20261202-055803 cần 96x96).
     model = build_model(args.branch,
                         num_classes=branch_cfg.get("num_classes", 7),
                         pretrained=branch_cfg.get("pretrained", True) if args.branch == "face" else True,
-                        dropout=branch_cfg.get("dropout", 0.3) if args.branch == "audio" else 0.3)
+                        dropout=branch_cfg.get("dropout", 0.3),
+                        input_size=branch_cfg.get("input_size", 48))
 
     if args.branch == "face":
         bs = data_cfg["face"]["batch_size"]

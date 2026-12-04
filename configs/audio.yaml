@@ -11,11 +11,12 @@ train:
   epochs: 60
   batch_size: 64
   lr: 0.001
+  weight_decay: 0.001          # khớp checkpoint 20261117-063812
   class_weight: inv_sqrt
 
 augment:
-  freq_mask: 16                 # SpecAugment: che dải tần tối đa 16 hàng
-  time_mask: 24                 # che đoạn thời gian tối đa 24 cột
+  freq_mask: 24                 # SpecAugment: che dải tần tối đa 24 hàng (khớp checkpoint)
+  time_mask: 32                 # che đoạn thời gian tối đa 32 cột (khớp checkpoint)
   n_masks: 2
 
 logging:

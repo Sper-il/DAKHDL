@@ -42,6 +42,28 @@ Tổng 21.109 WAV (1.440 RAVDESS + 7.442 CREMA-D + 12.227 ASVP-ESD bản Kaggle,
 - Mẫu kiểm tra: `Actor_01/03-01-01-01-01-01-01.wav` dài 3,30 giây, đúng chuẩn 3–5 giây, pad/cắt về 4 giây rồi mel 128x128.
 - Rủi ro: lớp `surprise` chỉ có ở ASVP (NonSpeech nhiều) → model có thể học "bộ nào thu âm"; đã tách kết quả theo nguồn trong `results.json` để đối chiếu. Val chỉ 36 speaker nên vẫn theo dõi F1 macro thay vì accuracy.
 
+### 2b. Domain shift giữa 3 nguồn — nguyên nhân nhánh tiếng chưa đạt 0,70
+
+Đây là kết quả quan trọng nhất của phân tích ngày 2026-12-04, đọc trực tiếp từ `results/runs/20261117-063812/results.json` → `splits.test.by_source`:
+
+| Nguồn | Số mẫu test | Accuracy | Macro-F1 |
+|---|---|---|---|
+| ASVP-ESD | 1.563 | **70,57 %** | 69,14 % |
+| CREMA-D | 1.468 | **59,26 %** | 58,95 % |
+| RAVDESS | 120 | **57,50 %** | 55,54 % |
+
+Model nhận diện tốt "giọng kiểu ASVP" nhưng kém "giọng kiểu CREMA-D/RAVDESS". Chênh lệch **13,07 điểm** giữa nguồn tốt nhất và nguồn kém nhất cho thấy đây là **domain shift do khác điều kiện thu âm**, không phải thiếu capacity.
+
+Các yếu tố phụ trội lên:
+- **CREMA-D chỉ có 6 lớp** (không có `surprise`) → lớp `surprise` của nhánh tiếng gần như **chỉ đến từ ASVP** (1.177 train / 298 val / 303 test).
+- **RAVDESS chỉ 120 mẫu test** (24 speaker) → con số 57,50 % quá nhỏ để đáng tin, không nên dùng để kết luận.
+- **Đặc tính âm thanh khác nhau**: ASVP chủ yếu *Speech* 4 giây cắt sẵn; CREMA-D là hậu kỳ phát âm trong studio với biểu cảm cường độ cao; RAVDESS là hậu kỳ kịch bản.
+
+Phân bố F1 theo lớp (test, cả 3 nguồn) **rất đều — không lớp nào chết**:
+`surprise` 0,704 · `happy` 0,701 · `angry` 0,690 · `neutral` 0,611 · `fear` 0,601 · `disgust` 0,591 · `sad` 0,589
+
+→ Vấn đề là **độ lệch phân bố theo nguồn**, không phải thiếu dữ liệu một lớp cụ thể. Hướng khắc phục và thứ tự ưu tiên xem `docs/evaluation.md` mục 7d.
+
 ## 3. Kết luận cho train
 - Mặt: dùng weighted cross-entropy + augment Albumentations (flip, xoay ±10 độ), monitor `val_f1_macro`.
 - Tiếng: giữ split speaker hiện tại, dùng SpecAugment time/freq mask, monitor per-class, đặc biệt lớp `surprise` (chỉ có ở ASVP).

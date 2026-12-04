@@ -43,21 +43,27 @@ Batch size nằm trong `configs/data_config.yaml`: mặt 64, tiếng 32. Sanity 
 name: face_resnet18
 branch: face
 num_classes: 7
-model: {pretrained: true, remove_maxpool: false, input_size: 48, dropout: 0.2}
-train: {epochs: 60, batch_size: 128, lr: 0.001, class_weight: inv_sqrt}
+model: {pretrained: true, remove_maxpool: false, input_size: 96, dropout: 0.35}
+train: {epochs: 20, batch_size: 128, lr: 0.0001, weight_decay: 0.0005, class_weight: none}
 
 # configs/audio.yaml
 name: audio_cnn
 branch: audio
 num_classes: 7
-model: {dropout: 0.3}
-train: {epochs: 60, batch_size: 64, lr: 0.001, class_weight: inv_sqrt}
-augment: {freq_mask: 16, time_mask: 24, n_masks: 2}
+model: {dropout: 0.45}
+train: {epochs: 60, batch_size: 64, lr: 0.001, weight_decay: 0.001, class_weight: inv_sqrt}
+augment: {freq_mask: 24, time_mask: 32, n_masks: 2}
 ```
 
 Các key còn lại (`warmup_epochs`, `min_lr_ratio`, `grad_clip`, `amp`, `num_workers`, `early_stop_patience`, `early_stop_metric`, `device`, `logging.*`) lấy từ mặc định trong `src/config_runtime.py::CAU_HINH_MAC_DINH` — ghi đè được bằng `--set`.
 
-> ℹ️ **Giá trị trong config ≠ giá trị checkpoint đã train.** Checkpoint mặt dùng `input_size=96`, `dropout=0.35`, `lr=0.0005`; checkpoint tiếng dùng `dropout=0.45`. Bước eval/demo luôn đọc `ckpt["cfg"]["model"]` nên không bị lệch.
+> ✅ **Giá trị trong config ĐÃ khớp checkpoint đã train** (sửa 2026-12-04, xem D-17):
+> - Mặt (`20261202-055803`): `input_size=96`, `dropout=0.35`, `lr=0.0001`, `weight_decay=0.0005`, `class_weight=none`, `epochs=20`.
+> - Tiếng (`20261117-063812`): `dropout=0.45`, `lr=0.001`, `weight_decay=0.001`, `class_weight=inv_sqrt`, `freq_mask=24`, `time_mask=32`, `epochs=60`.
+>
+> Verify: `load_state_dict(ckpt["model"], strict=False)` → **missing=0, unexpected=0** cho cả 2 nhánh. Train lại từ config này sẽ ra đúng kiến trúc của checkpoint gốc.
+>
+> `configs/model_config.yaml` (dùng bởi CLI `python -m src.training`) cũng đã đồng bộ: `face.input_size=96`, `face.dropout=0.35`, `audio.dropout=0.45`.
 
 ## 3. Trainer
 Mã nguồn `src/training/trainer.py::Trainer`:
@@ -134,8 +140,11 @@ face:
   objective: val_f1_macro
 ```
 
-**Chạy (dự kiến)** — `src/training/tuner.py`:
+**Chạy (dự kiến — lệnh này CHƯA tồn tại trong repo)** — `src/training/tuner.py`:
 ```bash
+# ⚠️ CLI `python -m src.training tune` CHƯA được cài đặt — `src/training/__main__.py`
+# hiện chỉ có `--branch/--config/--data-config/--model-config/--train-csv/--val-csv/--epochs/--sanity`.
+# Cần tạo `src/training/tuner.py` + thêm subcommand `tune` trước khi chạy.
 python -m src.training tune --branch face \
   --space configs/tuning_space.yaml --trials 40
 

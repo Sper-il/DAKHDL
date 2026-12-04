@@ -24,9 +24,13 @@ Mã nguồn: `src/models/architectures.py` (định nghĩa `FaceCNN` + `AudioCNN
 
 > **Trạng thái: chưa làm.** Bước 1.3–1.6 của `docs/plan_remaining.md` chưa thực hiện — hiện chưa có `configs/tuning_space.yaml` và `src/training/tuner.py` trong repo.
 >
+> ⚠️ **Kiểm chứng 2026-12-04:** `src/models/architectures.py` **không có** tham số `variant`, không có `mobilenet_v2` / `small_cnn` / `n_blocks`. `src/models/architecture.py::build_model()` không có tham số `variant`. `src/training/__main__.py` **không có** subcommand `tune`. Toàn bộ khối T (T0–T6) chưa triển khai.
+>
 > Kế hoạch dự kiến: mỗi nhánh thử **4 kiến trúc** × **6 siêu tham số** (mỗi siêu tham số 6–7 giá trị), random search 40 trial/variant = **160 trial mỗi nhánh**. Chi tiết ở `docs/plan_remaining.md` khối T (T0–T6) và `docs/training.md` mục 5.
 >
 > **Quy tắc:** chỉ chọn siêu tham số trên **val**. Test set giữ kín tới bước eval cuối.
+>
+> 🎯 **Ưu tiên cao nhất cho nhánh tiếng** (theo chẩn đoán `docs/evaluation.md` mục 7d): nút thắt không phải capacity mà là **domain shift giữa 3 corpus** (ASVP 70,6 % / CREMA-D 59,3 % / RAVDESS 57,5 %). Vì vậy thứ tự nên làm là: **(1)** augmentation mô phỏng điều kiện ghi âm (gain, nhiễu nền, pitch/speed perturbation) → **(2)** train lâu hơn + LR cao hơn (checkpoint hiện tại đã hạ LR về ~1e-5 ở epoch 56/60) → **(3)** tăng `label_smoothing` (0,1 → 0,15–0,2) để giảm over-confidence → **(4)** mới đến đổi kiến trúc.
 
 **Model hiện tại đang dùng (baseline đã train):**
 
@@ -89,13 +93,15 @@ face:
   in_channels: 1
   num_classes: 7
   pretrained: true
+  input_size: 96             # khớp checkpoint 20261202-055803
+  dropout: 0.35              # khớp checkpoint 20261202-055803
 audio:
   name: audio_cnn_4blocks
   in_channels: 1
   num_classes: 7
-  dropout: 0.3
+  dropout: 0.45              # khớp checkpoint 20261117-063812
 fusion:
-  method: weighted_average
+  method: geometric          # arithmetic | geometric
   w_face: 0.5
   w_audio: 0.5
   tune_on_val: true
@@ -103,7 +109,9 @@ fusion:
 
 Số lớp nằm trong config, không hardcode trong code. `build_model(kind)` đọc từ config; `demo/` và `evaluation/` tự suy `num_classes` từ shape checkpoint để tương thích checkpoint cũ.
 
-> **Lưu ý:** giá trị checkpoint đã train khác giá trị mặc định trong config — checkpoint mặt dùng `input_size=96`, `dropout=0.35`; checkpoint tiếng dùng `dropout=0.45`. `src/evaluation/data.py::build_branch_model()` đọc đúng giá trị từ `ckpt["cfg"]["model"]` nên không bị lệch.
+> ✅ **Giá trị trong `model_config.yaml` đã đồng bộ với checkpoint** (sửa 2026-12-04, D-17): `face.input_size=96`, `face.dropout=0.35`, `audio.dropout=0.45`. Verify: `load_state_dict(ckpt["model"], strict=False)` → **missing=0, unexpected=0** cho cả 2 nhánh.
+>
+> ⚠️ Trước đây config để mặc định `input_size=48`, `dropout=0.3` → train lại sẽ ra kiến trúc **khác checkpoint** (và `src/training/__main__.py` còn không truyền `input_size` cho `build_model` → face luôn ở 48×48). Cả hai đã sửa.
 
 ## 7. Kiểm tra nhanh
 ```bash

@@ -153,3 +153,28 @@
 - **Lý do**: Một nguồn sự thật duy nhất cho mỗi script; bản sao cũ dễ gây sửa nhầm; `Run/` tốn 195 MB cho checkpoint đã có bản sao ở `results/runs/`.
 - **Hệ quả**: Lệnh chạy đổi từ `python train.py` sang `python -m src.training.train_cli`.
 - **Sửa kèm**: `opencv-python >= 5.0` đã bỏ `cv2.CascadeClassifier` — `src/demo/realtime_app.py` và `src/demo/emotion_predictor.py` chuyển sang `FaceDetectorYN` (YuNet) với fallback Haar cho bản OpenCV cũ.
+
+### D-18: Đồng bộ toàn bộ siêu tham số train với checkpoint (2026-12-04)
+- **Quyết định**: Sửa `configs/face.yaml` và `configs/audio.yaml` cho khớp **100%** `ckpt["cfg"]` của run đã train:
+  - `configs/face.yaml`: `input_size 48 → 96`, `dropout 0.2 → 0.35`, `lr 0.001 → 0.0001`, `weight_decay → 0.0005`, `class_weight inv_sqrt → none`, `epochs 60 → 20`.
+  - `configs/audio.yaml`: `dropout 0.3 → 0.45`, `weight_decay → 0.001`, `augment.freq_mask 16 → 24`, `augment.time_mask 24 → 32`.
+  - `configs/model_config.yaml`: thêm `face.input_size: 96`, `face.dropout: 0.35`, `audio.dropout: 0.45`.
+  - `src/training/__main__.py`: truyền `input_size` cho `build_model` (trước đó face luôn train 48×48).
+- **Lý do**: Train lại từ config sẽ ra **đúng kiến trúc** của checkpoint gốc. Trước đó chỉ config khởi tạo sai (mặt 48×48, dropout 0.3) và augment audio yếu hơn checkpoint.
+- **Kiểm chứng**: `load_state_dict(ckpt["model"], strict=False)` → **missing=0, unexpected=0** cho cả 2 nhánh; tham số mặt 11.173.831, tiếng 1.206.439.
+
+### D-19: Chuẩn hóa quy ước Mel-spectrogram (2026-12-04)
+- **Bối cảnh**: Repo có **2 quy ước mel xung đột**. Đo trực tiếp trên `data/processed/demo/voice_01_label6.wav`:
+  - `src/data/make_processed.py` (librosa `power_to_db(ref=max)`): min **-80,0 dB** → **đúng** (nguồn tạo 21.109 mel của checkpoint audio).
+  - `web/src/utils/melSpectrogram128.ts` (librosa, `n_fft=2048`, `hop=512`, `top_db=80`): min **-80,0 dB**, khớp **tuyệt đối** với dòng trên (`max_abs_diff = 0.000000`).
+  - `scripts/prepare_data10k.py` qua `scripts/prepare_datviet.py` (torchaudio `AmplitudeToDB(top_db=80)`): min **-61,9 dB** → **sai quy ước**.
+- **Quyết định**: Chọn **librosa** làm chuẩn. Khi sinh lại mel cho nhánh tiếng dùng `python -m src.data.make_processed --audio-only`; `prepare_data10k.py --include-audio` chỉ để thử nghiệm, không phải nguồn checkpoint.
+- **Lý do**: Mel sai quy ước làm model hỏng âm thầm — không lỗi, không crash, chỉ accuracy rớt.
+- **Hệ quả**: Đã ghi bằng mục 4b trong `docs/data.md`.
+
+### D-20: Không tự huyễn claim "đã triển khai" cho khối T (2026-12-04)
+- **Bối cảnh**: `docs/plan_remaining.md` và `docs/training.md` hướng dẫn `python -m src.training tune ...` và bảng "Files cần viết/sửa" ghi `src/models/architectures.py` / `src/models/architecture.py` / `src/training/__main__.py` là **"✅ Sửa xong"**.
+- **Kiểm chứng trực tiếp**: không có tham số `variant` trong `architectures.py` / `architecture.py`; không có `mobilenet_v2`, `small_cnn`, `n_blocks`; `src/training/__main__.py` không có subcommand `tune`.
+- **Quyết định**: Đính chính tất cả claim đó thành **"⏳ Chưa làm"** và đánh dấu các lệnh `tune` là **đặc tả thiết kế, không phải lệnh chạy được**.
+- **Lý do**: Claim sai làm người đọc tưởng repo hoàn thành, và không thể chạy được lệnh được ghi là "chạy lệnh này".
+- **Hệ quả**: Đã bổ sung bảng "Đính chính 2026-12-04" trong `docs/plan_remaining.md`, `docs/training.md`, `docs/models.md`.

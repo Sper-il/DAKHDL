@@ -4,11 +4,13 @@ face:
   in_channels: 1
   num_classes: 7
   pretrained: true
+  input_size: 96             # nội suy 48x48 -> 96x96 (khớp checkpoint 20261202-055803)
+  dropout: 0.35              # khớp checkpoint 20261202-055803
 audio:
   name: audio_cnn_4blocks
   in_channels: 1
   num_classes: 7
-  dropout: 0.3
+  dropout: 0.45              # khớp checkpoint 20261117-063812
 fusion:
   method: geometric          # arithmetic | geometric (xem src/models/fusion.py::FUSION_METHODS)
   w_face: 0.5

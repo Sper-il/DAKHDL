@@ -64,6 +64,20 @@ python -m src.data.make_splits
 python scripts/prepare_data10k.py --root <data_root>
 ```
 
+## 4b. Quy ước Mel-spectrogram (bắt buộc dùng chung)
+
+> ⚠️ **Có 2 quy ước mel khác nhau trong repo — dùng sai là mô hình hỏng âm thầm.** Kiểm chứng 2026-12-04 trên `data/processed/demo/voice_01_label6.wav`:
+
+| Nguồn | Cách tính | Min dB | Dùng cho checkpoint? |
+|---|---|---|---|
+| `src/data/make_processed.py` | `librosa.feature.melspectrogram(n_mels=128)` + `librosa.power_to_db(ref=np.max)` | **-80,0** | ✅ **CÓ** — nguồn tạo ra 21.109 mel của checkpoint audio |
+| Web client `web/src/utils/melSpectrogram128.ts` | librosa, `n_fft=2048`, `hop=512`, `top_db=80` | **-80,0** | ✅ khớp tuyệt đối với dòng trên (`max_abs_diff = 0.000000`) |
+| `scripts/prepare_data10k.py` (qua `scripts/prepare_datviet.py`) | `torchaudio.MelSpectrogram` + `AmplitudeToDB(top_db=80)` | **-61,9** | ❌ **KHÔNG** — lệch quy ước |
+
+- Đường `prepare_data10k.py --include-audio` chỉ dùng cho bộ `audio_wav_10k` thử nghiệm, **không** phải nguồn của checkpoint audio.
+- Khi sinh lại mel cho nhánh tiếng, dùng `python -m src.data.make_processed --audio-only`.
+- Chuẩn hóa sau đó là **toàn cục theo tập train** (mean -58,3231 / std 21,0296), không phải theo từng mẫu.
+
 ## 5. Ghi chú
 > Ảnh bổ sung cho 3 lớp mở rộng (`affectnet_face/`, `face_extra/`) đã được loại khỏi thiết kế — xem `docs/decisions.md` (D-13, 2026-12-04).
 >

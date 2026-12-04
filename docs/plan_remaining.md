@@ -68,8 +68,9 @@ python -m src.training --branch audio \
 **Đạt khi:** `best_f1_macro` ≥ 0,60 mỗi nhánh. Ghi lại số này làm baseline để so sánh.
 
 **Làm thêm sau được gì:**
-- F1 thấp → bật `class_weights` trong `configs/model_config.yaml`; lớp `disgust` (436 mẫu) và lớp `surprise` nhánh tiếng (chỉ có ở ASVP) cần tăng `class_weight`.
-- Train thêm epoch nếu loss train còn giảm mạnh khi val đã đứng.
+- F1 thấp → bật `class_weights` trong `configs/model_config.yaml`. Lưu ý: nhánh mặt đang train trên bộ **cân bằng 10k** (7.000 mẫu/lớp) nên `class_weight: none` là đúng; chỉ cần bật class weight nếu chuyển về FER2013 gốc (lúc đó `disgust` chỉ 436 mẫu train).
+- Lớp `surprise` nhánh tiếng **chỉ có ở ASVP-ESD** → cần `class_weight` cao hơn cho lớp này, và luôn đánh giá kèm breakdown theo nguồn (đã có `by_source` trong `results.json`).
+- Train thêm epoch nếu loss train còn giảm mạnh khi val đã đứng. Với checkpoint audio hiện tại: best epoch 56/60, LR đã về ~1e-5 → nên xem thêm mục 7d trong `docs/evaluation.md`.
 
 ### 1.3 — Chuẩn bị không gian tìm kiếm (T0 + T0b)
 
@@ -138,8 +139,9 @@ python -m src.training --branch audio \
 - Chỉ giữ checkpoint của trial thắng: `models/checkpoints/<branch>/tuning_best.pt` + `tuning_best_config.yaml`.
 - Cần `--resume` để bỏ qua trial đã chạy khi bị crash.
 
-**Lệnh:**
+**Lệnh (⚠️ CHƯA tồn tại — cần làm bước 1.4 trước):**
 ```bash
+# Sau khi tạo `src/training/tuner.py` và thêm subcommand `tune` vào `src/training/__main__.py`:
 python -m src.training tune --branch face \
   --space configs/tuning_space.yaml --trials 40
 
@@ -158,17 +160,15 @@ python -m src.training tune --branch audio \
 **Quy trình:**
 1. Chạy tune cho mặt (160 trial) và tiếng (160 trial).
 2. Lấy top-10 mỗi nhánh theo `val_f1_macro`.
-3. Train full 30 epoch với config thắng:
+3. Train full với config thắng — dùng CLI giàu log (`train_cli`) vì nó ghi đủ log để đánh giá:
 ```bash
-python -m src.training --branch face \
-  --train-csv data/splits/face_train.csv \
-  --val-csv data/splits/face_val.csv \
-  --config models/checkpoints/face/tuning_best_config.yaml
+# Lưu ý: `python -m src.training` (CLI chuẩn skill) đọc `configs/train_config.yaml`,
+# không đọc trực tiếp file `tuning_best_config.yaml` của CLI giàu log.
+python -m src.training.train_cli --config configs/face.yaml \
+  --set train.epochs=30 train.lr=<lr_thang>
 
-python -m src.training --branch audio \
-  --train-csv data/splits/audio_train.csv \
-  --val-csv data/splits/audio_val.csv \
-  --config models/checkpoints/audio/tuning_best_config.yaml
+python -m src.training.train_cli --config configs/audio.yaml \
+  --set train.epochs=30 train.lr=<lr_thang>
 ```
 
 **Đạt khi:** `best.pt` mới có `best_f1_macro` **cao hơn baseline** ở 1.2. Ghi cả 2 số để so sánh.
@@ -205,7 +205,7 @@ python -m src.training --branch audio \
 
 | Hàm | Input | Output |
 |-----|-------|--------|
-| `evaluate_branch(model, loader, device)` | model + loader test | `accuracy`, `f1_macro`, `confusion_matrix` (10×10), `inference_time_ms` |
+| `evaluate_branch(model, loader, device)` | model + loader test | `accuracy`, `f1_macro`, `confusion_matrix` (7×7), `inference_time_ms` |
 | `evaluate_fusion(face_model, audio_model, loader_pairs, w_face, w_audio)` | 2 model + loader cặp | như trên + `w_face`, `w_audio`, `e2e_latency_ms` |
 
 - Dùng `sklearn.metrics`: `accuracy_score`, `f1_score(average="macro")`, `confusion_matrix`.
@@ -282,7 +282,7 @@ python -m src.evaluation \
 
 | Hàm | Output |
 |-----|--------|
-| `plot_confusion_matrix(cm, labels, title)` | PNG ma trận 10×10, có số trong ô |
+| `plot_confusion_matrix(cm, labels, title)` | PNG ma trận 7×7, có số trong ô |
 | `plot_loss_curve(run_dir)` | PNG loss train/val (đọc từ TensorBoard log) |
 
 - matplotlib, backend `Agg` (không cần GUI).
@@ -312,7 +312,7 @@ python -m src.evaluation \
 **6 nhóm nội dung bắt buộc trong `report.html`:**
 1. Bảng metric pass/fail theo `configs/eval_config.yaml`
 2. Đồ thị loss train/val
-3. Confusion matrix 3 nhánh (10×10)
+3. Confusion matrix 3 nhánh (7×7)
 4. Mẫu tốt + 5 case tệ nhất
 5. Latency end-to-end, throughput, VRAM nếu đo được
 6. Limitations + next steps cụ thể
@@ -370,7 +370,7 @@ python -m src.demo \
   "inference_time_ms": 42.0
 }
 ```
-- `probs_fused` đủ **10 phần tử**, tổng = 1.
+- `probs_fused` đủ **7 phần tử**, tổng = 1.
 - `index.html` bản rút gọn của `report.html`, mở offline.
 
 **Đạt khi:** chạy được trên máy sạch sau `pip install -r requirements.txt`; JSON đủ 4 trường; `index.html` mở offline; latency ≤ 200 ms trên GPU lab.
@@ -396,15 +396,22 @@ python -m src.demo \
 |------|-----------|------|
 | `configs/tuning_space.yaml` | ⏳ Tạo mới | 1.3 |
 | `src/training/tuner.py` | ⏳ Tạo mới | 1.4 |
-| `src/models/architectures.py` | ✅ Sửa xong (thêm variant cho 4 backbone) | 1.3 |
-| `src/models/architecture.py` | ✅ Sửa xong (`build_model` hỗ trợ `variant`) | 1.3 |
-| `src/training/__main__.py` | ✅ Sửa xong (lệnh `tune`) | 1.4 |
+| `src/models/architectures.py` | ⏳ **Chưa làm** — cần thêm variant cho 4 backbone (hiện chỉ có `FaceCNN` + `AudioCNN`) | 1.3 |
+| `src/models/architecture.py` | ⏳ **Chưa làm** — `build_model` chưa hỗ trợ tham số `variant` | 1.3 |
+| `src/training/__main__.py` | ⏳ **Chưa làm** — chưa có subcommand `tune` (hiện chỉ `--branch/--config/--data-config/--model-config/--train-csv/--val-csv/--epochs/--sanity`) | 1.4 |
 | `src/evaluation/metrics.py` | ✅ Đã làm | 2.1 |
 | `src/evaluation/__main__.py` | ✅ Đã làm | 2.2 |
 | `src/evaluation/visualize.py` | ✅ Đã làm | 3.1 |
 | `src/evaluation/visualize_html.py` | ✅ Đã làm | 3.2 |
 | `src/data/make_demo.py` | ✅ Đã làm | 4.1 |
 | `src/demo/__main__.py` | ✅ Đã làm | 4.2 |
+
+> ⚠️ **Đính chính 2026-12-04:** bảng này trước đây ghi "✅ Sửa xong" cho `src/models/architectures.py`, `src/models/architecture.py` và `src/training/__main__.py` (bước 1.3–1.4) — nhưng **kiểm chứng trực tiếp** cho thấy:
+> - `src/models/architectures.py` **không có** tham số `variant`, không có `mobilenet_v2` / `small_cnn` / `n_blocks`.
+> - `src/models/architecture.py::build_model()` **không có** tham số `variant`.
+> - `src/training/__main__.py` **không có** subcommand `tune`.
+>
+> → Toàn bộ khối T (T0–T6) **chưa triển khai**. Các lệnh `python -m src.training tune ...` trong tài liệu này và `docs/training.md` là **đặc tả thiết kế**, không phải lệnh chạy được.
 
 > Cơ chế kiểm tra placeholder do `scripts/check_pending_modules.py` + `tests/unit/test_pending_modules.py` theo dõi — chạy `python scripts/check_pending_modules.py` trước khi commit.
 
@@ -455,17 +462,20 @@ python -m src.demo \
 
 ## Definition of Done chung
 
-- [ ] Accuracy mặt ≥ 0,65 trên test 7 lớp
-- [ ] Accuracy tiếng ≥ 0,60 trên test 7 lớp
-- [ ] Accuracy fusion ≥ 0,70 và hơn nhánh đơn tốt nhất ≥ 3 điểm
-- [ ] F1 macro ≥ 0,60
+> Ngưỡng chính thức nằm trong `configs/eval_config.yaml` (`accuracy_face: 0.65`, `accuracy_audio: 0.70`, `accuracy_fusion: 0.70`, `min_gain_over_best_branch: 0.03`).
+
+- [x] Accuracy mặt ≥ 0,65 trên test 7 lớp — **đạt 0,7121**
+- [ ] Accuracy tiếng ≥ 0,70 trên test 7 lớp — **đang 0,6480** (thiếu 5,2 điểm; chẩn đoán ở `docs/evaluation.md` mục 7d)
+- [x] Accuracy fusion ≥ 0,70 — **đạt 0,8292**
+- [x] Fusion hơn nhánh đơn tốt nhất ≥ 3 điểm — **đạt +0,1118** (0,8292 − 0,7174 trên bộ ghép cặp 20 seed)
+- [x] F1 macro ≥ 0,60 — fusion 0,8258 / mặt 0,7140 / tiếng 0,6411
 - [ ] Đã tune: mỗi nhánh có ≥ 4 model variants × ≥ 20 trial, có bảng top-10 trong docs
 - [ ] Model cuối dùng cấu hình tối ưu từ tuning (không phải config mặc định)
 - [ ] Có bảng so sánh baseline vs tuned trong `docs/progress_status.md`
 - [ ] Latency end-to-end ≤ 200 ms/mẫu trên GPU
-- [ ] `report.html` mở offline được, < 10 MB, đủ 6 nhóm nội dung bắt buộc
-- [ ] Demo 1 lệnh chạy được, JSON đủ schema 7 lớp
-- [ ] `pytest tests/unit` pass hết
-- [ ] Không còn output cũ bị trích dẫn
-- [ ] Tất cả docs khớp code, `docs/progress_status.md` là single source of truth
+- [x] `report.html` mở offline được, < 10 MB, đủ 6 nhóm nội dung bắt buộc
+- [x] Demo 1 lệnh chạy được, JSON đủ schema 7 lớp
+- [x] `pytest tests/unit` pass hết
+- [x] Không còn output cũ bị trích dẫn
+- [x] Tất cả docs khớp code, `docs/progress_status.md` là single source of truth
 - [ ] Đã commit (Conventional Commits)

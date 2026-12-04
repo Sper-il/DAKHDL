@@ -101,6 +101,10 @@ esult.json (du emotion, confidence, probs_fused 7 phan tu tong = 1, inference_ti
 | 2026-12-04 | **Cố định 2 model** (ResNet-18 1 kênh + VGG4 4 khối), bỏ nhánh phụ `part_head`/`tone_head` | Giữ model đa đầu 3 vùng / đa dải tần | `state_dict` checkpoint xác nhận không có key `part_head.*`/`tone_head.*`; giữ sẽ mô tả sai so với code. Xem `docs/decisions.md` D-14. |
 | 2026-12-04 | **Sửa config cho khớp checkpoint**: `model_config.yaml` `weighted_average`→`geometric`; `face.yaml` `input_size` 48→96, `dropout` 0,2→0,35; `audio.yaml` `dropout` 0,3→0,45 | Giữ config mặc định lệch checkpoint | `weighted_average` sẽ raise `ValueError` trong `fuse_probs`; config lệch khiến train lại ra model khác hẳn. Xem D-15. |
 | 2026-12-04 | **Docs nêu dataset thật theo checkpoint** (mặt: tập cân bằng 10k; tiếng: 21.109 mẫu) | Ghi FER2013 35.887 cho cả 2 nhánh | Checkpoint mặt train trên tập 10k, không phải FER2013 gốc — mô tả cũ dẫn tới kết luận sai. Xem D-16. |
+| 2026-12-04 | **Đồng bộ 100% siêu tham số train với checkpoint** (mặt: `input_size 96`, `dropout 0.35`, `lr 0.0001`, `wd 0.0005`, `class_weight none`, `epochs 20`; tiếng: `dropout 0.45`, `wd 0.001`, `freq_mask 24`, `time_mask 32`) + sửa `src/training/__main__.py` truyền `input_size` | Giữ config mặc định | Train lại từ config sẽ ra **đúng kiến trúc** checkpoint gốc; trước đó mặt luôn 48×48, augment audio yếu hơn. Verify `load_state_dict` missing=0 unexpected=0. Xem D-18. |
+| 2026-12-04 | **Chọn librosa làm chuẩn Mel-spectrogram** (min -80 dB), khớp tuyệt đối với web client | Giữ 2 quy ước song song | `prepare_data10k.py` dùng torchaudio (min -61,9 dB) → sai quy ước, model hỏng âm thầm. Xem D-19. |
+| 2026-12-04 | **Đính chính claim "đã triển khai" cho khối T** — `architectures.py`/`architecture.py` chưa có `variant`, `__main__.py` chưa có subcommand `tune` | Ghi "✅ Sửa xong" | Claim sai làm người đọc tưởng repo hoàn thành; lệnh `tune` được ghi nhưng không chạy được. Xem D-20. |
+| 2026-12-04 | **Chẩn đoán nhánh tiếng**: nút thắt là **domain shift giữa 3 corpus** (ASVP 70,6 % / CREMA-D 59,3 % / RAVDESS 57,5 %), không phải overfit nặng hay lớp chết | Tuning siêu tham số thuần | F1 7 lớp đều 0,589–0,704, `precision < recall` ở disgust/sad/fear → dự đoán quá rộng. Ưu tiên augmentation mô phỏng điều kiện ghi âm → train lâu hơn + LR cao hơn → tăng `label_smoothing` → mới đổi kiến trúc. Xem `docs/evaluation.md` mục 7d. |
 
 ## Risks & Mitigations
 | Rủi ro | Khả năng | Tác động | Giảm thiểu | Phát hiện |
@@ -112,21 +116,25 @@ esult.json (du emotion, confidence, probs_fused 7 phan tu tong = 1, inference_ti
 | VRAM thiếu khi train 2 nhánh | Trung bình | Trung bình | Train riêng từng nhánh, mixed precision | Log GPU trong train |
 | `opencv-python >= 5.0` bo `cv2.CascadeClassifier` (Haar cascade) | Trung bình | Trung bình | Dung `FaceDetectorYN` (YuNet) neu co model ONNX, fallback Haar cho ban OpenCV cu; `src/demo/realtime_app.py` + `emotion_predictor.py` da xu ly ca 2 backend | Chay `python -m src.demo.realtime_app --help` |
 | Lớp `surprise` ở nhánh tiếng chỉ có ở ASVP → model học "bộ nào thu âm" | Trung bình | Trung bình | Đánh giá kết quả tách theo nguồn (`metrics.json` → theo source) | So sánh ASVP vs RAVDESS/CREMA-D |
-| **Nhánh tiếng chưa đạt ngưỡng accuracy 0,70** (thực tế 0,6480, thiếu 5,2 điểm) | Cao | Trung bình | Hyperparameter tuning (khối T) hoặc nới ngưỡng sau khi chốt thang 7 lớp | `metrics.json` → `branches.audio.passed` |
+| **Nhánh tiếng chưa đạt ngưỡng accuracy 0,70** (thực tế 0,6480, thiếu 5,2 điểm) | Cao | Trung bình | Đã chẩn đoán: nút thắt là **domain shift 3 corpus** (ASVP 70,6 % / CREMA-D 59,3 % / RAVDESS 57,5 %). Ưu tiên augmentation mô phỏng điều kiện ghi âm → train lâu + LR cao hơn → tăng `label_smoothing` → mới đổi kiến trúc. Xem `docs/evaluation.md` mục 7d | `metrics.json` → `branches.audio.passed`; `results.json` → `by_source` |
+| **Quy ước Mel-spectrogram lệch giữa 2 script** (`prepare_data10k.py` dùng torchaudio -61,9 dB vs chuẩn librosa -80 dB) | Trung bình | Cao | ✅ Đã chốt chuẩn librosa 2026-12-04 (D-19); sinh mel nhánh tiếng bằng `python -m src.data.make_processed --audio-only` | So sánh `min(mel)` với -80 dB |
 | **Chưa đo latency end-to-end trên GPU lab** | Trung bình | Thấp | Đo lại khi có GPU; hiện đã đo latency từng nhánh + fusion trên CPU | `metrics.json` → `e2e_latency_ms` |
 | **`configs/model_config.yaml` đặt `fusion.method: weighted_average`** nhưng `fuse_probs` chỉ nhận `arithmetic`/`geometric` | Trung bình | Trung bình | ✅ Đã sửa 2026-12-04 → `geometric` (khớp `configs/eval_config.yaml` và checkpoint thực tế) | `fuse_probs` raise `ValueError` nếu sai |
-| **Config mặc định ≠ giá trị checkpoint** (`input_size` 48 vs 96, `dropout` 0,2/0,3 vs 0,35/0,45) | Cao | Trung bình | ✅ Đã sửa 2026-12-04: `configs/face.yaml` + `configs/audio.yaml` khớp checkpoint, xác minh `load_state_dict` missing=0 unexpected=0 | So sánh `ckpt["cfg"]["model"]` với `configs/*.yaml` |
+| **Config mặc định ≠ giá trị checkpoint** (`input_size` 48 vs 96, `dropout` 0,2/0,3 vs 0,35/0,45) | Đã xử lý | — | ✅ Đã sửa 2026-12-04: `configs/face.yaml` + `configs/audio.yaml` + `configs/model_config.yaml` khớp checkpoint, xác minh `load_state_dict` missing=0 unexpected=0 (D-18) | So sánh `ckpt["cfg"]["model"]` với `configs/*.yaml` |
 
 ## Open Questions
 - [x] Link tải FER2013 và RAVDESS chính thức — đã chốt (xem `docs/data.md`).
 - [x] Trọng số late fusion: dùng `tune_on_val: true` — đã chốt, `w_face=0.5` là giá trị tối ưu trên val (xem `eval_config.yaml` + `runs_metadata.json`).
-- [x] Ngưỡng pass sau khi đổi sang thang 7 lớp: giữ nguyên (`accuracy_audio: 0.70`) — nhánh tiếng hiện 0,6480 → cần tuning hoặc nới ngưỡng.
+- [x] Ngưỡng pass sau khi đổi sang thang 7 lớp: giữ nguyên (`accuracy_audio: 0.70`) — nhánh tiếng hiện 0,6480. **Đã chẩn đoán 2026-12-04**: nút thắt là domain shift 3 corpus, không phải lỗi code. Đã quyết định đi hướng tuning (giữ ngưỡng 0,70) — xem `docs/evaluation.md` mục 7d.
 - [x] Nhánh realtime webcam/micro: đã có ở `web/` → coi là Should, đã làm.
 - [x] `src/evaluation/visualize.py` + `visualize_html.py` sinh `report.html` — ✅ đã làm (module 18).
 - [x] `src/demo/__main__.py` — demo 1 lệnh — ✅ đã làm (module 18).
-- [ ] Hyperparameter tuning 160 trial/nhánh (khối T) — chưa làm.
+- [ ] Hyperparameter tuning 160 trial/nhánh (khối T) — chưa làm. **Đính chính 2026-12-04**: `src/training/tuner.py` và `configs/tuning_space.yaml` chưa tồn tại; `architectures.py`/`architecture.py` chưa có tham số `variant`; `src/training/__main__.py` chưa có subcommand `tune`.
+- [ ] **Cần chạy trên máy có GPU + dữ liệu audio đầy đủ** — máy hiện tại **không có** `data/raw/{audio,crema,asvp}` (đều gitignore), chỉ còn 6 file demo. Phần train audio đang nằm ở máy khác.
 - [ ] Đo latency end-to-end trên GPU lab.
 - [x] Sửa `configs/face.yaml` + `configs/audio.yaml` cho khớp giá trị checkpoint (`input_size=96`, `dropout` 0,35/0,45) — ✅ đã làm 2026-12-04, xác minh `load_state_dict` missing=0 unexpected=0 cho cả 2 nhánh.
+- [x] Đồng bộ 100% siêu tham số train (lr, weight_decay, class_weight, epochs, augment) với `ckpt["cfg"]` — ✅ đã làm 2026-12-04 (D-18).
+- [x] Chốt chuẩn Mel-spectrogram (librosa, -80 dB) khớp web client — ✅ đã làm 2026-12-04 (D-19).
 
 ## Definition of Done (áp dụng mỗi module)
 - [x] Đúng yêu cầu — cấu trúc theo `templates/folder-structure.md`

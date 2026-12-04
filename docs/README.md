@@ -12,7 +12,7 @@
 - `api.md` — API nội bộ giữa các module.
 - `models.md` — model card chi tiết Face-CNN + Audio-CNN + fusion.
 - `data.md` — quy ước thư mục dữ liệu + số liệu thật theo checkpoint.
-- `eda.md` — phân tích khám phá dữ liệu FER2013 + RAVDESS.
+- `eda.md` — phân tích khám phá dữ liệu: FER2013 gốc (mặt) + 3 nguồn audio (RAVDESS/CREMA-D/ASVP-ESD), kèm chẩn đoán domain shift nhánh tiếng.
 - `decisions.md` — log quyết định kỹ thuật.
 
 ## Vận hành (chạy project)
@@ -31,3 +31,14 @@
 ## Tham chiếu (không phải tài liệu chính)
 - `../MODEL_WORKFLOW.md` — tài liệu kỹ thuật lịch sử của các lần train (giữ số liệu minh bạch học thuật).
 - `../PROMPTING_LOG.md` + `../PROMPTING_LOG.csv` — nhật ký các prompt đã dùng với AI.
+
+## Tra cứu nhanh — câu hỏi thường gặp
+
+| Câu hỏi | Trả lời | File |
+|---|---|---|
+| Nhánh tiếng đạt bao nhiêu? Vì sao chưa đạt 0,70? | 0,6480 accuracy / 0,6411 macro-F1. Nút thắt là **domain shift giữa 3 corpus** (ASVP 70,6 % / CREMA-D 59,3 % / RAVDESS 57,5 %), không phải overfit nặng hay lớp chết | `evaluation.md` mục 7d |
+| Config có khớp checkpoint không? | ✅ Khớp 100 % — `load_state_dict` missing=0 unexpected=0 cho cả 2 nhánh | `decisions.md` D-18 |
+| Mel-spectrogram dùng chuẩn nào? | **librosa**, min -80 dB, khớp tuyệt đối với web client | `data.md` mục 4b |
+| Hyperparameter tuning đã làm chưa? | ❌ Chưa — `src/training/tuner.py` chưa tồn tại, `python -m src.training tune` chưa có subcommand | `plan_remaining.md` khối T |
+| Model dùng bao nhiêu tham số? | FaceCNN 11.173.831 · AudioCNN 1.206.439 — **đúng 2 model** | `models.md` |
+| Chạy lại thì dùng lệnh nào? | `python -m src.training.train_cli --config configs/face.yaml` (CLI đã tạo ra checkpoint thực tế) | `training.md` mục 4 |

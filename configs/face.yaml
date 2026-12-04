@@ -11,10 +11,11 @@ model:
   dropout: 0.35               # khớp checkpoint 20261202-055803
 
 train:
-  epochs: 60
+  epochs: 20                   # khớp checkpoint 20261202-055803 (best epoch 19)
   batch_size: 128
-  lr: 0.001
-  class_weight: inv_sqrt
+  lr: 0.0001                   # khớp checkpoint (đây là run fine-tune lr thấp)
+  weight_decay: 0.0005         # khớp checkpoint
+  class_weight: none           # tập 10k đã cân bằng 7000/lớp → không cần class weight
 
 logging:
   out_dir: runs

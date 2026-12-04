@@ -7,7 +7,7 @@ Dự án nghiên cứu và xây dựng hệ thống nhận diện cảm xúc đa
 
 - **Nhánh mặt** — FaceCNN = **ResNet-18 1 kênh** trên ảnh xám 48×48 (nội suy 96×96), tập cân bằng 10k.
 - **Nhánh tiếng** — AudioCNN = **CNN VGG-style 4 khối** trên Mel-spectrogram 128×128, nguồn RAVDESS + CREMA-D + ASVP-ESD (21.109 mẫu).
-- **Late fusion** — gộp xác suất hai nhánh (trung bình số học `arithmetic` hoặc trung bình nhân `geometric`), trọng số chọn trên tập validation.
+- **Late fusion** — gộp xác suất hai nhánh bằng **trung bình nhân `geometric`** (`configs/model_config.yaml` → `fusion.method: geometric`), trọng số `w_face=0.5` chọn trên tập validation.
 
 > ⚠️ Hệ thống **chỉ dùng 2 model** (ResNet-18 + VGG4). Không có model phụ, không có nhánh đa đầu (`part_head`, `tone_head`) — đã loại khỏi thiết kế cuối cùng.
 
@@ -31,7 +31,7 @@ Nhận diện cảm xúc từ khuôn mặt và giọng nói trên **thang 7 lớ
 >
 > ✅ Thiết kế, dữ liệu, checkpoint và web client đều dùng chung **thang 7 lớp** và **đúng 2 model**.
 > ⚠️ Fusion được đánh giá bằng **cặp ghép giả lập** (ảnh mặt và âm thanh từ 2 bộ dữ liệu độc lập, không cùng một người) — lợi ích fusion có thể cao hơn thực tế. Xem `docs/evaluation.md`.
-> ⚠️ Nhánh tiếng **chưa đạt** ngưỡng 0,70 của `configs/eval_config.yaml` (thiếu 5,2 điểm) — cần hyperparameter tuning.
+> ⚠️ Nhánh tiếng **chưa đạt** ngưỡng 0,70 của `configs/eval_config.yaml` (thiếu 5,2 điểm). Đã chẩn đoán 2026-12-04: **nút thắt là domain shift giữa 3 corpus** (ASVP 70,6 % / CREMA-D 59,3 % / RAVDESS 57,5 %), không phải overfit nặng hay lớp chết — F1 7 lớp đều 0,589–0,704. Chi tiết + hướng khắc phục ở `docs/evaluation.md` mục 7d.
 
 ## 3. Main Features
 | Độ ưu tiên | Tính năng | Lý do |
@@ -183,9 +183,10 @@ Lần chạy mới nhất nằm ở `results/runs/<timestamp>/` — mỗi run c�
 ## 9. Limitations
 - **Fusion đánh giá bằng cặp ghép giả lập**: ảnh mặt và âm thanh đến từ các bộ dữ liệu độc lập, không cùng một người. Lợi ích fusion có thể **cao hơn** so với dữ liệu ghép cặp thật. Cần data audio-video cùng clip để kết luận chắc hơn.
 - **Lớp `surprise` ở nhánh tiếng chỉ có ở ASVP-ESD** → model có thể học "bộ nào thu âm"; đã tách kết quả theo nguồn để đối chiếu.
-- **Nhánh tiếng chưa đạt ngưỡng 0,70** → cần hyperparameter tuning hoặc nới ngưỡng sau khi chốt thang 7 lớp.
+- **Nhánh tiếng chưa đạt ngưỡng 0,70** → đã chẩn đoán là **domain shift giữa 3 corpus**, không phải lỗi model. Hướng khắc phục đã định: augmentation mô phỏng điều kiện ghi âm → train lâu hơn + LR cao hơn → tăng `label_smoothing` → mới đến đổi kiến trúc (xem `docs/evaluation.md` mục 7d).
 - **Chưa đo latency end-to-end** trên đúng phần cứng mục tiêu (GPU lab).
-- Chưa chạy hyperparameter tuning (random search 160 trial/nhánh) — baseline hiện tại dùng config mặc định.
+- Chưa chạy hyperparameter tuning (random search 160 trial/nhánh) — baseline hiện tại dùng cấu hình đã khớp checkpoint.
+- **Dữ liệu audio để train không nằm trong repo** (`data/` bị gitignore) — phần train nhánh tiếng chạy ở máy có GPU + 3 corpus đầy đủ.
 
 ## 10. Future Improvements
 - Chạy hyperparameter tuning (160 trial/nhánh, random search seed 42) để vượt baseline — xem `docs/plan_remaining.md` khối T.

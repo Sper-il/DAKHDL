@@ -6,13 +6,13 @@ Hai nhánh độc lập cùng thang **7 lớp**, gặp nhau khi fusion. **Mỗi 
 ```
 [Ảnh mặt 48x48 xám → nội suy 96x96] → Face-CNN (ResNet-18 grayscale 1 kênh, 11,17M) → probs_face[7]
 [WAV 16kHz mono 4s] → Mel 128x128 → Audio-CNN (VGG-style 4 khối + GAP, 1,21M) → probs_audio[7]
-probs_face[7] + probs_audio[7] → _align_probs (căn về min số lớp, chuẩn hoá lại) → Late Fusion (w_face * p_face + w_audio * p_audio) → emotion + confidence
+probs_face[7] + probs_audio[7] → _align_probs (căn về min số lớp, chuẩn hoá lại) → Late Fusion (w_face * p_face + w_audio * p_audio, method=geometric) → emotion + confidence
 ```
 
 Mã nguồn: `src/models/architectures.py` (`FaceCNN`, `AudioCNN`), `src/models/fusion.py` (`fuse_probs`), `src/models/architecture.py` (`build_model`).
 
 ## Module và trách nhiệm
-- `src/data`: `face_dataset.py` (48x48, normalize mean 0,5 std 0,5, nhãn 0–6), `audio_dataset.py` (mel 128x128, SpecAugment chỉ train, nhãn 0–6), `split.py` (70/15/15, seed 42, tiếng split theo speaker), `make_splits.py` (map RAVDESS 8 mã + CREMA-D 6 mã + ASVP-ESD 6/13 mã), `make_processed.py` (PNG + mel `.npy` + `audio_*_proc.csv`), `labels.py` (thứ tự nhãn 7 lớp dùng chung).
+- `src/data`: `face_dataset.py` (48x48, normalize mean 0,4597 std 0,2667 — lấy từ checkpoint, nhãn 0–6), `audio_dataset.py` (mel 128x128, SpecAugment chỉ train, chuẩn hóa toàn cục mean -58,3231 std 21,0296, nhãn 0–6), `split.py` (70/15/15, seed 42, tiếng split theo speaker), `make_splits.py` (map RAVDESS 8 mã + CREMA-D 6 mã + ASVP-ESD 6/13 mã), `make_processed.py` (PNG + mel `.npy` + `audio_*_proc.csv`), `labels.py` (thứ tự nhãn 7 lớp dùng chung).
 - `src/models`: `architectures.py` (`FaceCNN` ResNet-18 1 kênh, `AudioCNN` VGG-style 4 khối), `architecture.py` (`build_model`, `build_loss`), `fusion.py` (`fuse_probs` gộp 7 lớp, hỗ trợ NumPy + Torch).
 - `src/training`: `trainer.py` (train riêng từng nhánh, lưu best theo F1 val, early stopping), `trainer_legacy.py` (bộ đã train thật: `train.log`, `epochs.csv`, `per_class.csv`, `params.csv`, `steps.csv`).
 - `src/evaluation`: `metrics.py` (accuracy, F1 macro, confusion matrix 7×7), `data.py` (nạp test split + ghép cặp fusion), `__main__.py` (CLI đánh giá), `visualize.py` + `visualize_html.py` (sinh PNG + `report.html` offline — ✅ đã triển khai).

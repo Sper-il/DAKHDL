@@ -139,8 +139,36 @@ F1 từng lớp của fusion: happy 0,900 · surprise 0,908 · angry 0,830 · di
 | `min_gain_over_best_branch` | ≥ +0,03 | **+0,1118** (0,8292 − 0,7174) | ✅ ĐẠT |
 | `e2e_latency_ms` | ≤ 200 | chưa đo trên GPU lab | ⏳ |
 
-> ⚠️ **Nhánh tiếng chưa đạt ngưỡng 0,70** — cần tuning (khối T của `docs/plan_remaining.md`) hoặc nới ngưỡng sau khi chốt thang 7 lớp.
->
-> ⚠️ Fusion được đánh giá bằng **cặp ghép giả lập** (ảnh mặt và âm thanh đến từ các bộ dữ liệu độc lập, không cùng một người). Lợi ích fusion có thể **cao hơn** so với dữ liệu ghép cặp thật — đã ghi rõ cảnh báo trong `fusion_results.json` (`note`) và `PAIRING_NOTE` trong `metrics.json`.
+#### 7d. Chẩn đoán nhánh tiếng (vì sao thiếu 5,2 điểm) — 2026-12-04
+
+Đã phân tích `epochs.csv`, `params.csv`, `steps.csv`, `per_class.csv` và `by_source` của run `20261117-063812`. Kết luận: **không phải overfit nặng, không phải lớp chết, không phải sai label mapping**.
+
+| Chỉ số | Số liệu | Kết luận |
+|---|---|---|
+| train_acc 0,8192 vs val_acc 0,6611 | gap 15,8 điểm | overfit vừa phải; train loss 0,903 còn giảm → model **chưa bão hoà** |
+| best epoch 56/60, LR đã về ~1e-5 | Cosine cạn | học đã ngừng hiệu quả → **cần thêm epoch hoặc LR cao hơn** |
+| F1 từng lớp 0,589 – 0,704 | rất đều, không lớp nào chết | vấn đề là **độ lệch phân bố**, không phải thiếu dữ liệu lớp |
+| `precision < recall` ở disgust/sad/fear | dự đoán quá rộng | thiếu **regularization**, không thiếu capacity |
+| 19/28 tensor tham số `update_ratio` < 0,001 | phần lớn "đứng yên" | LR quá nhỏ ở cuối → khó thoát vùng phẳng |
+
+**Nút thắt chính là domain shift giữa 3 corpus:**
+
+| Nguồn | Test acc | Ghi chú |
+|---|---|---|
+| ASVP-ESD | 70,57 % | 1.563 mẫu — chủ yếu *Speech*, đủ 6 mã cảm xúc |
+| CREMA-D | 59,26 % | 1.468 mẫu — 91 speaker, **chỉ 6 lớp** (không có `surprise`) |
+| RAVDESS | 57,50 % | chỉ 120 mẫu test — quá nhỏ để đáng tin |
+
+Model nhận diện tốt "giọng kiểu ASVP" nhưng kém "giọng kiểu CREMA-D/RAVDESS" → đây là hiện tượng kinh điển khi gộp nhiều corpus khác bản ghi, không phải lỗi code.
+
+**Hướng khắc phục (xếp theo chi phí/hiệu quả):**
+
+1. **Tăng augmentation đa dạng** — thêm augmentation *mô phỏng điều kiện ghi âm* khác nguồn: tăng/giảm gain, thêm nhiễu nền, dịch pitch nhẹ, đổi tốc độ (speed perturbation). Đây là cách rẻ nhất và trực tiếp nhắm domain shift.
+2. **Train lâu hơn + LR cao hơn** — 60 epoch đã hạ LR về 1e-5 và học ngừng hiệu quả. Dùng `epochs: 100` với `warmup_epochs: 5`, `min_lr_ratio: 0.05`, hoặc dùng scheduler OneCycle.
+3. **Thêm `weight_decay` mạnh hơn + `label_smoothing`** — hiện đã có 0,1; tăng `label_smoothing` lên 0,15–0,2 để giảm over-confidence (giải thích `precision < recall`).
+4. **Tách model theo nguồn rồi ensemble** — nhiều việc, hiệu quả nhưng phức tạp, chỉ làm nếu 1–3 chưa đủ.
+5. **Nới ngưỡng** — sau khi chốt thang 7 lớp, hạ `accuracy_audio` xuống 0,60 trong `configs/eval_config.yaml` và ghi rõ lý do trong báo cáo.
+
+> ⚠️ **Cần biết trước khi tuning:** ngưỡng 0,70 cho nhánh tiếng được đặt khi thiết kế ban đầu, **trước** khi biết đặc điểm của 3 corpus. Với 21.109 mẫu từ 3 nguồn không đồng nhất, 0,6480 là kết quả **trung thực** chứ không phải model "chưa đủ cố". Chọn giữa (2)/(3)/(5) cần căn cứ vào tiêu chí chấm bài, không nên chỉ để đạt con số.
 
 > ⚠️ Output cũ `results/runs/20261109-1704/` chạy trên model 7 lớp trước khi sửa code (face acc 0,176 / audio acc 0,387 — đều fail, không có nhánh fusion). **Không được trích dẫn các số này trong báo cáo.**

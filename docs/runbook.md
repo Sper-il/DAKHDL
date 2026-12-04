@@ -5,8 +5,13 @@
 ## 0. Quy ước đường dẫn
 - Dữ liệu gốc: `data/raw/fer2013.csv`, `data/raw/audio/*.wav` (RAVDESS 1.440 file) + `data/raw/crema/AudioWAV/*.wav` (CREMA-D 7.442 file) + `data/raw/asvp/{Audio,Bonus}/actor_*/*.wav` (ASVP-ESD bản Kaggle, giữ 12.227 file thuộc 6/13 mã khớp thang 7 lớp).
 - Split: `data/splits/face_*.csv` (7 lớp) + `data/splits/audio_*.csv` (7 lớp, cột `filepath,speaker,label,source`).
+- Mel cache: `data/processed/audio/{train,val,test}/*.npy` + `data/splits/audio_*_proc.csv`.
 - Checkpoint: `results/runs/<ts>/best.pt` (cả 2 nhánh đều 7 lớp).
 - Kết quả eval: `results/runs/<ts>/metrics.json` · Báo cáo: `results/runs/<ts>/report.html` · Demo: `results/demo/<ts>/`.
+
+> ⚠️ **`data/` bị gitignore** — clone mới sẽ **không có** dữ liệu. Phần train nhánh tiếng cần máy có GPU + đủ 3 corpus (RAVDESS + CREMA-D + ASVP-ESD). Trên máy chỉ có dataset gốc cho nhánh mặt thì chỉ chạy được các bước liên quan tới mặt + eval/demo dùng checkpoint có sẵn.
+>
+> ⚠️ **Mel-spectrogram phải theo chuẩn librosa** (min -80 dB, `power_to_db(ref=max)`). Sinh bằng `python -m src.data.make_processed --audio-only` — **không** dùng `prepare_data10k.py --include-audio` (dùng torchaudio, min -61,9 dB, lệch chuẩn → model hỏng âm thầm). Xem `docs/data.md` mục 4b.
 
 ## 1. Split dữ liệu (chạy 1 lần)
 ```bash
