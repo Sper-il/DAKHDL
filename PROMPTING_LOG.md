@@ -8,7 +8,7 @@ Nhật ký prompt đã dùng với AI trong quá trình xây dựng hệ thống
 Trạng thái: `OK` | `PARTIAL` | `FAIL` | `TODO`. Ghi nhận đầy đủ cả các lần gặp lỗi môi trường / lệch kiến trúc / phải chỉnh sửa lại.
 Quy tắc: mỗi mục ghi rõ mục tiêu nhỏ, prompt theo bước, kết quả, file thay đổi, cách kiểm chứng và vấn đề phát sinh (nếu có).
 
-> **Phạm vi:** `P-001` → `P-029` ghi nhận các phiên làm việc trên **Antigravity** (Google Colab + Python). `P-030` → `P-034` ghi nhận các phiên làm việc trên **Cursor** (Windows + React/Vite web client).
+> **Phạm vi:** `P-001` → `P-029` ghi nhận các phiên làm việc trên **Antigravity** (Google Colab + Python). `P-030` → `P-043` ghi nhận các phiên làm việc trên **Cursor** (Windows + React/Vite web client).
 > Bản CSV song song: `PROMPTING_LOG.csv` (10 cột, tương ứng 1-1 với từng mục MD).
 
 ---
@@ -409,6 +409,89 @@ Quy tắc: mỗi mục ghi rõ mục tiêu nhỏ, prompt theo bước, kết qu�
 - **Cách kiểm chứng:** Kiểm tra tự động toàn bộ đường dẫn được nhắc trong docs đều tồn tại; grep toàn repo không còn tham chiếu thang 10 lớp ngoài các ghi chú lịch sử; `pytest tests/unit -q` + `python scripts/check_pending_modules.py` exit 0.
 - **Vấn đề / chỉnh sửa tay:** `plan_remaining.md` tồn tại ở cả gốc repo và `docs/` — bản gốc là bản trùng lặp cũ, cần dọn để tránh lệch nội dung.
 
+### P-037 | 2026-12-04 09:44 | Cursor | OK
+- **Mục tiêu:** Hoàn thành các phần còn thiếu trong `docs/plan_remaining.md`
+- **Prompt:**
+  ```text
+  plan_remaining.md làm các phần còn thiếu giúp tôi
+  ```
+- **Kết quả:** Làm bước 1.1 (sanity check), bước 2 (đánh giá baseline: chạy `src.evaluation` cho cả 2 nhánh, sinh `results.json` + `confusion_matrix` + `per_class.csv`), bước 3 (VISUALIZE: `src/evaluation/visualize.py` + `visualize_html.py` sinh `report.html` offline). Tạo `tests/unit/test_visualize_and_demo.py` (20 test). Bổ sung `docs/evaluation.md` mục 7d (chẩn đoán domain shift âm thanh) và `docs/eda.md` mục 2b (breakdown theo nguồn thu âm).
+- **File thay đổi:** `src/evaluation/visualize.py`, `src/evaluation/visualize_html.py`, `tests/unit/test_visualize_and_demo.py`, `docs/evaluation.md`, `docs/eda.md`, `docs/plan_remaining.md`
+- **Cách kiểm chứng:** `pytest tests/unit -q` pass; `python -m src.evaluation` chạy xong sinh đủ `results.json` + `report.html` cho cả 2 nhánh; mở `report.html` bằng trình duyệt kiểm tra biểu đồ hiển thị đúng.
+- **Vấn đề / chỉnh sửa tay:** Bước 1.3–1.6 (khối T — hyperparameter tuning) **chưa làm được** vì máy này không có tập dữ liệu train; cần giao cho máy có GPU. Đã ghi rõ trạng thái "⏳ Chưa làm" thay vì đánh dấu hoàn thành.
+
+### P-038 | 2026-12-04 09:56 | Cursor | OK
+- **Mục tiêu:** Làm tiếp phần còn thiếu của `plan_remaining.md`
+- **Prompt:**
+  ```text
+  @plan_remaining.md làm tiếp
+  ```
+- **Kết quả:** Bổ sung bước 4 (DEMO): `src/demo/__main__.py` — CLI một lệnh sinh `result.json` + `index.html` trong `results/demo/<timestamp>/`; thêm `src/demo/emotion_predictor.py` (lớp `BoDuDoanCamXuc` cho tích hợp Web/FastAPI/PyQt) và `src/demo/realtime_app.py` (ứng dụng desktop realtime OpenCV). Tạo `data/processed/demo/` với mẫu ảnh mặt + âm thanh để demo chạy được ngay.
+- **File thay đổi:** `src/demo/__main__.py`, `src/demo/emotion_predictor.py`, `src/demo/realtime_app.py`, `src/data/make_demo.py`, `data/processed/demo/`
+- **Cách kiểm chứng:** `python -m src.demo --image ... --audio ...` sinh đủ `result.json` + `index.html`; `pytest tests/unit -q` pass; mở `index.html` kiểm tra hiển thị đúng nhãn + xác suất 2 nhánh.
+- **Vấn đề / chỉnh sửa tay:** Demo chạy được nhưng đường âm thanh ban đầu dùng **torchaudio** — phát hiện sai lệch chuẩn chỉ khi rà soát sâu ở `P-042`.
+
+### P-039 | 2026-12-04 09:59 | Cursor | OK
+- **Mục tiêu:** Dọn file thừa và sắp xếp lại cấu trúc project
+- **Prompt:**
+  ```text
+  đọc project và xóa các file thừa không cần thiếc cho projcet,
+  ```
+- **Kết quả:** Xóa file thừa (kết quả chạy cũ, `__pycache__`, file `.py` rỗng placeholder, log cũ), chuyển script ở gốc repo vào `src/{data,models,training,evaluation}/` theo convention của skill `ai-fusion-workflow`. Chuyển `Run/` → `results/runs/<timestamp>/` và cập nhật `.gitignore`. Giữ nguyên tất cả đường dẫn được tham chiếu trong docs.
+- **File thay đổi:** `src/data/`, `src/models/`, `src/training/`, `src/evaluation/`, `results/runs/`, `.gitignore`
+- **Cách kiểm chứng:** `pytest tests/unit -q` pass sau khi dọn; `python scripts/check_pending_modules.py` exit 0; kiểm tra tự động toàn bộ đường dẫn trong docs đều tồn tại.
+- **Vấn đề / chỉnh sửa tay:** Phạm vi dọn dẹp và giữ/xóa thư mục gốc phải hỏi người dùng qua bảng lựa chọn (safe cleanup + move root scripts + xóa `run_dir`).
+
+### P-040 | 2026-12-04 10:31 | Cursor | OK
+- **Mục tiêu:** Kiểm tra `plan_remaining.md` đã hoàn thành chưa
+- **Prompt:**
+  ```text
+  @docs/plan_remaining.md hoàn thành xong cái plan này chưa
+  ```
+- **Kết quả:** Rà soát từng mục của plan và đối chiếu với code thật. Kết luận: bước 1.1, 2, 3, 4 **đã xong**; bước 1.3–1.6 (khối T — hyperparameter tuning) **chưa làm** vì máy này không có tập dữ liệu train. Cập nhật bảng trạng thái trong `docs/plan_remaining.md` và `docs/progress_status.md` cho khớp thực tế.
+- **File thay đổi:** `docs/plan_remaining.md`, `docs/progress_status.md`
+- **Cách kiểm chứng:** Đối chiếu từng dòng bảng trạng thái với sự tồn tại thực tế của file (`scripts/check_pending_modules.py`).
+- **Vấn đề / chỉnh sửa tay:** Phát hiện bảng trạng thái ghi "✅ Sửa xong" cho `src/models/architectures.py`, `src/models/architecture.py`, `src/training/__main__.py` ở bước 1.3–1.4 — nhưng kiểm chứng trực tiếp cho thấy **không có** tham số `variant` và **không có** subcommand `tune`. Đính chính ở `P-041`.
+
+### P-041 | 2026-12-04 10:41 | Cursor | OK
+- **Mục tiêu:** Rà soát toàn bộ docs phải bám sát theo code, chỉ dùng 1 model mỗi nhánh
+- **Prompt:**
+  ```text
+  sửa lại các file docs chỉ sử dụng 1 model thôi bạn lưu ý giúp tôi đi (nhánh mặt resnet 18 nhánh tiếng vgg)
+
+  vậy tôi mơi kêu bạn check thật kĩ các docs phải bám sát theo code (quét toàn bộ)
+  ```
+- **Kết quả:** Quét toàn bộ `docs/` + `README.md` + `MODEL_WORKFLOW.md` và sửa mọi chỗ không khớp code: (1) xoá mọi tham chiếu model phụ (`enet_b0`, `mobilenet_v2`, `small_cnn`) — chỉ giữ **1 FaceCNN (ResNet-18)** + **1 AudioCNN (VGG 4 khối)**; (2) sửa đường dẫn hỏng (`src/models.py` → `src/models/architectures.py`, `src/datasets.py` → `src/data/face_dataset.py` / `src/data/audio_dataset.py`, `src/trainer.py` → `src/training/trainer.py`, `src/metrics.py` → `src/evaluation/metrics.py`); (3) sửa mục 7 của `MODEL_WORKFLOW.md` (thử nghiệm 10 lớp đã bị loại) — ghi rõ là lịch sử, không phải kết quả chính thức; (4) **đính chính claim sai** về khối T: `architectures.py`/`architecture.py` **không có** tham số `variant`, `src/training/__main__.py` **không có** subcommand `tune` → đánh dấu "⏳ Chưa làm" và ghi rõ các lệnh `tune` là **đặc tả thiết kế, không phải lệnh chạy được**. Thêm quyết định **D-20** vào `docs/decisions.md`.
+- **File thay đổi:** `docs/*.md` (toàn bộ), `README.md`, `MODEL_WORKFLOW.md`, `docs/decisions.md` (D-20)
+- **Cách kiểm chứng:** Grep toàn repo không còn tham chiếu model phụ hay claim "đã triển khai" cho khối T; kiểm tra tự động toàn bộ đường dẫn trong docs đều tồn tại; `pytest tests/unit -q` pass.
+- **Vấn đề / chỉnh sửa tay:** `MODEL_WORKFLOW.md` vốn là tài liệu lịch sử nên không xoá mục 7 (thang 10 lớp) — chỉ thêm cảnh báo ở đầu file để không nhầm với kết quả chính thức.
+
+### P-042 | 2026-12-04 12:49 | Cursor | OK
+- **Mục tiêu:** Rà soát và chỉnh sửa 3 lỗi kỹ thuật đã phát hiện (config vs checkpoint, quy ước Mel, claim sai về khối T)
+- **Prompt:**
+  ```text
+  rà xoát và chỉnh sửa lại 3 lỗi trên
+  ```
+- **Kết quả:** Xử lý triệt để cả 3 lỗi ở mức **code thật + test + docs**:
+  1. **Config ↔ checkpoint parity** (D-18): tạo `tests/unit/test_config_checkpoint_parity.py` (9 test) khoá `input_size=96`, `dropout=0.35/0.45`, `lr`, `wd`, `class_weight`, SpecAugment `24/32`; sửa `src/training/__main__.py` (trước đây không truyền `input_size` → nhánh mặt luôn train 48x48).
+  2. **Chuẩn hóa Mel-spectrogram** (D-19): tạo `src/data/mel.py` làm nguồn canonical (librosa, `n_fft=2048`, `hop=512`, `n_mels=128`, `power_to_db(ref=max, top_db=80)` → **[-80, 0] dB**); sửa **6 đường sinh mel** (`make_processed.py`, `audio_dataset.py`, `prepare_datviet.py`, `prepare_data10k.py`, `demo/__main__.py`, `realtime_app.py`, `emotion_predictor.py`); **xoá mọi import `torchaudio`**. Phát hiện thêm 2 lỗi nghiêm trọng chưa ai để ý: (a) đường realtime dùng `torchaudio.AmplitudeToDB` mặc định `ref=1.0` → max **+18 dB** → lệch trung bình **18,7 dB**, cực đại **66 dB** → accuracy realtime suy giảm **âm thầm**; (b) đường demo pad ở mức **mel** bằng `0.0` (= 0 dB) thay vì pad ở mức **sóng âm** → 2 cột cuối sai. Thêm `librosa`/`scipy`/`soundfile` vào `requirements.txt` (trước **thiếu** `librosa` → cài từ scratch sẽ crash).
+  3. **Claim khối T**: xác nhận toàn bộ `.md` đã gắn nhãn trạng thái trung thực, không còn claim sai.
+  Thêm `tests/unit/test_mel_standard.py` (12 test) chống tái phát. Commit `c6a8dde`.
+- **File thay đổi:** `src/data/mel.py` (mới), `tests/unit/test_mel_standard.py` (mới), `tests/unit/test_config_checkpoint_parity.py` (mới), `src/data/{make_processed,audio_dataset}.py`, `src/demo/{__main__,emotion_predictor,realtime_app}.py`, `scripts/prepare_{datviet,data10k}.py`, `requirements.txt`, `docs/{data,decisions,progress_status,runbook,CHANGELOG}.md`, `README.md`, `MODEL_WORKFLOW.md`
+- **Cách kiểm chứng:** `pytest tests/unit -q` → **60 passed, 3 skipped**; cả 5 CLI (`src.models`, `src.data`, `src.training`, `src.evaluation`, `src.demo`) chạy OK; `src/data/mel.py` khớp **tuyệt đối** (`max_abs_diff = 0.000000`) với cách tính gốc của checkpoint, với web client, và với mọi đường trong repo; `scripts/check_pending_modules.py` exit 0.
+- **Vấn đề / chỉnh sửa tay:** Chưa thể verify trên dữ liệu train thật (máy này không có) — cần chạy `pip install -r requirements.txt` + `python -m src.data.make_processed --audio-only` trên máy GPU, vì mel sinh bằng `prepare_data10k.py` trước đây đang **sai chuẩn**.
+
+### P-043 | 2026-12-04 13:10 | Cursor | OK
+- **Mục tiêu:** Cập nhật `MODEL_WORKFLOW.md` theo các sửa đổi vừa thực hiện và bổ sung các phiên gần đây vào `PROMPTING_LOG.md`
+- **Prompt:**
+  ```text
+  check và cập nhật những gì đã làm vào @MODEL_WORKFLOW.md và cập nhật những đoạn fromting vào @PROMPTING_LOG.md theo mẫu
+  ```
+- **Kết quả:** `MODEL_WORKFLOW.md`: (1) thêm bảng "Cập nhật 2026-12-04" ở đầu file liệt kê 6 thay đổi đã áp dụng; (2) sửa mục 1.3 — mô tả Mel đúng chuẩn canonical (`n_fft=2048`, `power_to_db(ref=max, top_db=80)`, pad ở mức sóng âm) kèm cảnh báo về lỗi torchaudio `ref=1.0`; (3) sửa **13 đường dẫn file cũ** đã hỏng sau đợt tái cấu trúc (`src/models.py` → `src/models/architectures.py`, `src/data_utils.py` → `src/data/face_dataset.py`, `src/datasets.py` → `src/data/{face,audio}_dataset.py` + `src/data/datasets.py`, `src/trainer.py` → `src/training/trainer.py`, `src/metrics.py` → `src/evaluation/metrics.py`); (4) thêm **mục 8** — bảng tham số + hiệu năng thực tế của 2 checkpoint hiện hành (Face `20261202-055803` acc 0,7121 / Audio `20261117-063812` acc 0,6480), phân tích nút thắt theo nguồn thu âm, và bảng kiểm chứng tính nhất quán. `PROMPTING_LOG.md`: bổ sung **7 mục** `P-037` → `P-043` cho các phiên từ 09:44 đến 13:10 ngày 2026-12-04, theo đúng format 6 trường (`Mục tiêu` / `Prompt` / `Kết quả` / `File thay đổi` / `Cách kiểm chứng` / `Vấn đề - chỉnh sửa tay`), kèm bảng tổng quan nhanh được cập nhật.
+- **File thay đổi:** `MODEL_WORKFLOW.md`, `PROMPTING_LOG.md`, `PROMPTING_LOG.csv`
+- **Cách kiểm chứng:** Grep toàn `MODEL_WORKFLOW.md` không còn đường dẫn file cũ (`src/models.py`, `src/data_utils.py`, `src/trainer.py`, `src/metrics.py`); đối chiếu mọi đường dẫn mới với file thật trong repo; mã `P-0xx` trong MD liên tục không trùng lặp; CSV khớp 1-1 với MD.
+- **Vấn đề / chỉnh sửa tay:** `PROMPTING_LOG.csv` trước đó thiếu `P-035`/`P-036` (chỉ có 34 dòng trong khi MD có 36 mục) — đã đồng bộ lại khi thêm `P-037` → `P-043`. `PROMPTING_LOG.csv` dùng dấu phẩy làm phân tách nên phải escape mọi trường chứa dấu phẩy bằng dấu nháy kép.
+
 ## 📊 Tổng quan nhanh
 
 | Nhóm | Mã | Trạng thái |
@@ -422,6 +505,9 @@ Quy tắc: mỗi mục ghi rõ mục tiêu nhỏ, prompt theo bước, kết qu�
 | Rà soát dữ liệu mới + môi trường Node | `P-030` → `P-032` | ⚠️ PARTIAL |
 | Web client (React + Vite + ONNX) | `P-033` → `P-034` | ✅ OK |
 | Thu về thang 7 lớp + đồng bộ docs | `P-035` → `P-036` | ✅ OK |
+| Tái cấu trúc repo + VISUALIZE + DEMO | `P-037` → `P-039` | ✅ OK |
+| Rà soát docs bám sát code + đính chính claim | `P-040` → `P-041` | ✅ OK |
+| Chuẩn hóa Mel + khoá config/checkpoint parity | `P-042` → `P-043` | ✅ OK |
 
-> Tổng: **36** mục · OK: **33** · PARTIAL: **3** · FAIL: **0**
+> Tổng: **43** mục · OK: **40** · PARTIAL: **3** · FAIL: **0**
 

@@ -4,6 +4,19 @@
 > ⚠️ **Mục 7** mô tả thử nghiệm **thang 10 lớp** đã bị bỏ khỏi thiết kế cuối cùng — xem `docs/decisions.md` D-13.
 > Trạng thái thiết kế **hiện tại** (thang 7 lớp): `docs/progress_status.md` · `docs/models.md` · `docs/architecture.md`.
 
+> ### ✅ Cập nhật 2026-12-04 (commit `c6a8dde`) — các sửa đổi đã áp dụng
+>
+> | # | Nội dung | Chi tiết |
+> |---|---|---|
+> | 1 | **Quy ước Mel-spectrogram chuẩn hóa** (D-19) | Tạo `src/data/mel.py` làm nguồn canonical (librosa, `n_fft=2048`, `hop=512`, `n_mels=128`, `power_to_db(ref=max, top_db=80)` → **[-80, 0] dB**). Sửa **7 đường sinh mel**: `src/data/make_processed.py`, `src/data/audio_dataset.py`, `scripts/prepare_datviet.py`, `scripts/prepare_data10k.py`, `src/demo/__main__.py`, `src/demo/realtime_app.py`, `src/demo/emotion_predictor.py`. Xóa mọi import `torchaudio`. |
+> | 2 | **Sửa đường realtime lệch 18,7 dB** | `realtime_app.py` + `emotion_predictor.py` trước đây dùng `torchaudio.AmplitudeToDB` (mặc định `ref=1.0` → giá trị max **+18 dB** thay vì **0 dB**), lệch trung bình **18,7 dB**, cực đại **66 dB** so với checkpoint → accuracy realtime suy giảm **âm thầm**. |
+> | 3 | **Sửa đường demo pad sai mức** | `src/demo/__main__.py` trước đây pad ở mức **mel** bằng `0.0` (= **0 dB**, độ lớn tối đa) thay vì pad ở mức **sóng âm** (im lặng → **-80 dB**) như checkpoint → 2 cột cuối sai → dự đoán sai mà không báo lỗi. |
+> | 4 | **Đồng bộ config ↔ checkpoint** (D-18) | `configs/{face,audio}.yaml` + `configs/model_config.yaml` khớp **tuyệt đối** `cfg` trong `best.pt`: `input_size=96`, `dropout=0.35/0.45`, `lr=1e-4/1e-3`, `weight_decay=5e-4/1e-3`, `class_weight=none/inv_sqrt`, SpecAugment `24/32`. Sửa `src/training/__main__.py` (trước đây không truyền `input_size` → nhánh mặt luôn train 48x48). |
+> | 5 | **Bổ sung `librosa` vào `requirements.txt`** | Trước đó **thiếu** → cài từ scratch sẽ crash `make_processed.py`. |
+> | 6 | **Test chống tái phát** | `tests/unit/test_mel_standard.py` (12 test) + `tests/unit/test_config_checkpoint_parity.py` (9 test). Tổng `pytest tests/unit -q`: **60 passed, 3 skipped**. |
+>
+> **Số liệu checkpoint hiện hành (7 lớp):** Face `results/runs/20261202-055803` — test **acc 0,7121** / macro-F1 **0,7140**; Audio `results/runs/20261117-063812` — test **acc 0,6480** / macro-F1 **0,6411**.
+
 Tài liệu này trình bày toàn bộ quy trình xử lý toán học, ý nghĩa từng ký hiệu, kiến trúc tham số chi tiết, báo cáo hiệu năng và phân tích nguyên nhân giúp **Lần huấn luyện 2 (`20261117`)** vượt trội so với **Lần huấn luyện 1 (`20261115`)** của hệ thống **Nhận diện cảm xúc đa phương thức (Khuôn mặt + Giọng nói — Late Fusion)**.
 
 ---
@@ -66,12 +79,12 @@ F6: Logits z_f ──► Softmax ──► Xác suất p_face          │
 
 ##### A. Nhánh Khuôn Mặt (`Face Branch`: `F1` $\to$ `F6`)
 
-- **Bước `F1` — Ảnh xám gốc `48x48 uint8 (0..255)` (`src/data_utils.py` — `load_face_split`):**
+- **Bước `F1` — Ảnh xám gốc `48x48 uint8 (0..255)` (`src/data/face_dataset.py` — `FaceDataset`):**
   - **Đầu vào:** Chuỗi văn bản `pixels` gồm `2,304` số nguyên cách nhau bởi khoảng trắng trong các file CSV (`face_train.csv`, `face_val.csv`, `face_test.csv`).
   - **Xử lý:** Hàm `_parse_pixels()` tách chuỗi, ép kiểu về số nguyên không dấu 8-bit (`uint8`), định hình lại (`reshape`) thành ma trận 2 chiều $(48, 48)$ và lưu đệm (`.npy` cache) để những lần chạy sau nạp tức thì. Đồng thời lọc giữ các mẫu có nhãn `label < num_classes` ($7$ lớp đầu).
   - **Đầu ra & Ý nghĩa:** Mảng ảnh mức xám kích thước $(48, 48)$, giá trị mỗi điểm ảnh thuộc $\{0, 1, \dots, 255\}$. Dùng 1 kênh độ sáng (grayscale) thay vì 3 kênh màu RGB giúp mô hình tập trung thuần túy vào cấu trúc hình thái cơ mặt (nếp nhăn trán, độ mở mắt, độ cong khóe miệng) và không bị phụ thuộc vào màu da hay nhiệt độ màu ánh sáng.
 
-- **Bước `F2` — Chia `255`, Tăng cường hình học (`Flip`, `Xoay`, `Dịch`) (`src/datasets.py` — `FaceDataset.__getitem__`):**
+- **Bước `F2` — Chia `255`, Tăng cường hình học (`Flip`, `Xoay`, `Dịch`) (`src/data/face_dataset.py` — `FaceDataset.__getitem__`):**
   - **Đầu vào:** Mảng ảnh `uint8` $(48, 48)$ của từng mẫu.
   - **Xử lý:**
     1. Chuyển sang tensor thực `float32`, chia cho `255.0` để đưa miền giá trị về $[0.0, 1.0]$ và thêm chiều kênh thành $[1, 48, 48]$.
@@ -81,19 +94,19 @@ F6: Logits z_f ──► Softmax ──► Xác suất p_face          │
     3. Nếu ở pha đánh giá (`val` / `test`), **bỏ qua hoàn toàn** bước biến đổi ngẫu nhiên để đảm bảo kết quả đo lặp lại chính xác $100\%$.
   - **Đầu ra & Ý nghĩa:** Tensor $[1, 48, 48] \in [0, 1]$. Giúp mô hình bền vững khi đầu người dùng hơi nghiêng hoặc khung bắt mặt (bounding box) bị lệch tâm nhẹ.
 
-- **Bước `F3` — Chuẩn hóa `Z-score (mean=0.508, std=0.255)` + `Random Erasing` (`src/datasets.py`):**
+- **Bước `F3` — Chuẩn hóa `Z-score (mean=0.508, std=0.255)` + `Random Erasing` (`src/data/face_dataset.py`):**
   - **Đầu vào:** Tensor $[1, 48, 48] \in [0, 1]$.
   - **Xử lý:**
     1. Trừ trung bình toàn cục tập train ($\mu_{\text{face}} = 0.50774$) và chia cho độ lệch chuẩn ($\sigma_{\text{face}} = 0.25501$), đưa phân bố điểm ảnh về tâm $0$, phương sai $1$ (miền giá trị xấp xỉ $[-1.99, +1.93]$).
     2. Nếu `train=True`, áp dụng `RandomErasing(p=0.25, scale=(0.02, 0.15), value=0)`: với xác suất $25\%$, chọn ngẫu nhiên một hình chữ nhật chiếm $2\% \to 15\%$ diện tích ảnh và gán toàn bộ pixel trong vùng đó bằng `0.0`. Vì thực hiện *sau* chuẩn hóa Z-score, giá trị `0.0` tương ứng chính xác với **mức xám trung bình** của tập dữ liệu (không tạo viền đen/trắng gắt giả tạo).
   - **Đầu ra & Ý nghĩa:** Tensor $[1, 48, 48]$ đã chuẩn hóa; khi ghép theo lô (`DataLoader`) thành $[B, 1, 48, 48]$. Bước xóa vùng ngẫu nhiên buộc mạng không được "học tủ" vào một vùng duy nhất (ví dụ chỉ nhìn miệng cười để đoán `happy`), mà phải kết hợp cả mắt, lông mày, gò má — đồng thời chịu được che khuất thực tế (gọng kính, tóc mái, tay chạm mặt).
 
-- **Bước `F4` — Nội suy `Bilinear` lên `96x96` ở Lần 2 (`src/models.py` — `FaceCNN.forward`):**
+- **Bước `F4` — Nội suy `Bilinear` lên `96x96` ở Lần 2 (`src/models/architectures.py` — `FaceCNN.forward`):**
   - **Đầu vào:** Batch tensor $[B, 1, 48, 48]$.
   - **Xử lý:** Kiểm tra nếu kích thước cạnh khác `self.input_size` ($96$ ở Lần 2), gọi `F.interpolate(x, size=(96, 96), mode="bilinear", align_corners=False)` để nội suy song tuyến 2 chiều mượt trên GPU.
   - **Đầu ra & Ý nghĩa:** Tensor $[B, 1, 96, 96]$. Do ResNet-18 thu nhỏ kích thước không gian tổng cộng $2^5 = 32$ lần qua các tầng, việc nâng đầu vào từ $48 \times 48$ lên $96 \times 96$ giúp bản đồ đặc trưng ở tầng sâu nhất giữ được lưới $3 \times 3$ (thay vì bị nén vụn còn $2 \times 2$), bảo toàn chi tiết vi biểu cảm và khớp với trường tiếp nhận của các bộ lọc tiền huấn luyện ImageNet.
 
-- **Bước `F5` — `FaceCNN`: ResNet-18 1 kênh (`11.17M` tham số) (`src/models.py`):**
+- **Bước `F5` — `FaceCNN`: ResNet-18 1 kênh (`11.17M` tham số) (`src/models/architectures.py`):**
   - **Đầu vào:** Tensor $[B, 1, 96, 96]$.
   - **Xử lý:**
     1. Tầng đầu `conv1` ($7 \times 7$, `stride=2`) được đổi từ $3$ kênh sang $1$ kênh bằng cách lấy trung bình cộng trọng số RGB của ImageNet, giúp tận dụng ngay các bộ dò cạnh/góc sắc nét sẵn có.
@@ -102,7 +115,7 @@ F6: Logits z_f ──► Softmax ──► Xác suất p_face          │
     4. Đi qua `Dropout(p=0.4)` (tắt ngẫu nhiên $40\%$ chiều đặc trưng khi train để chống overfitting) rồi tầng tuyến tính `Linear(512 -> 7)` tính điểm phân lớp.
   - **Đầu ra & Ý nghĩa:** Vector điểm thô `logits` $z_f \in \mathbb{R}^{B \times 7}$ (mỗi phần tử là mức độ ủng hộ thô trên $(-\infty, +\infty)$ cho 1 trong 7 cảm xúc).
 
-- **Bước `F6` — `Logits z_f -> Softmax -> Xác suất p_face` (`src/trainer.py` — `predict`):**
+- **Bước `F6` — `Logits z_f -> Softmax -> Xác suất p_face` (`src/training/trainer.py` — `Trainer._predict`):**
   - **Đầu vào:** Logits $z_f \in \mathbb{R}^{B \times 7}$.
   - **Xử lý:**
     - *Trong lúc train:* Đưa thẳng $z_f$ vào `CrossEntropyLoss(weight=inv_sqrt, label_smoothing=0.1)` để tính sai số và lan truyền ngược cập nhật $11.17\text{M}$ tham số.
@@ -113,7 +126,7 @@ F6: Logits z_f ──► Softmax ──► Xác suất p_face          │
 
 ##### B. Nhánh Giọng Nói (`Audio Branch`: `A1` $\to$ `A5`)
 
-- **Bước `A1` — `Mel-Spectrogram 128x128 thang dB (-80..0)` (`src/data_utils.py` — `load_audio_split`):**
+- **Bước `A1` — `Mel-Spectrogram 128x128 thang dB (-80..0)` (`src/data/audio_dataset.py` — `AudioDataset._load_mel`):**
   - **Đầu vào:** Đường dẫn `mel_path` trong `audio_{train,val,test}_proc.csv` trỏ tới các ma trận phổ `.npy` đã trích xuất từ các bộ dữ liệu giọng nói (`ASVP-ESD`, `CREMA-D`, `RAVDESS`).
   - **Xử lý:** Đọc toàn bộ ma trận $(128, 128)$, kiểm tra kích thước nghiêm ngặt, lưu cache dạng `float16` để tiết kiệm bộ nhớ và chuyển sang `float32` khi đưa vào Dataset.
   - **Đầu ra & Ý nghĩa:** Ảnh phổ âm thanh 2 chiều $(128, 128)$ trên miền $[-80, 0]\text{ dB}$:
@@ -121,12 +134,12 @@ F6: Logits z_f ──► Softmax ──► Xác suất p_face          │
     - Trục ngang ($128$ cột): tiến trình thời gian của câu nói ($\approx 3$ giây).
     - Giá trị điểm ảnh: cường độ năng lượng logarit (decibel), giúp biến bài toán xử lý tín hiệu âm thanh 1D phức tạp thành bài toán nhận dạng mẫu thị giác 2D cho mạng CNN.
 
-- **Bước `A2` — Chuẩn hóa `Z-score (mean=-58.32, std=21.03)` (`src/datasets.py` — `AudioDataset.__getitem__`):**
+- **Bước `A2` — Chuẩn hóa `Z-score (mean=-58.32, std=21.03)` (`src/data/audio_dataset.py` — `AudioDataset.__getitem__`):**
   - **Đầu vào:** Ma trận phổ $M_{\text{dB}} \in [-80, 0]^{128 \times 128}$.
   - **Xử lý:** Trừ trung bình tập train ($\mu_{\text{audio}} = -58.32314\text{ dB}$) và chia độ lệch chuẩn ($\sigma_{\text{audio}} = 21.02955\text{ dB}$).
   - **Đầu ra & Ý nghĩa:** Ma trận $(128, 128)$ có phân bố chuẩn hóa quanh $0$ (miền giá trị khoảng $[-1.03, +2.77]$). Vì dữ liệu gốc toàn số âm lớn ($-80 \to 0$), nếu không chuẩn hóa về tâm $0$, các tầng tích chập đầu tiên sẽ bị lệch hoạt hóa rất mạnh và hội tụ chậm.
 
-- **Bước `A3` — `SpecAugment: Che dải tần & đoạn thời gian` (`src/datasets.py` — `_spec_augment`):**
+- **Bước `A3` — `SpecAugment: Che dải tần & đoạn thời gian` (`src/data/datasets.py` — `_tang_cuong_pho_spec_augment`):**
   - **Đầu vào:** Ma trận phổ $(128, 128)$ đã chuẩn hóa Z-score.
   - **Xử lý:** Chỉ kích hoạt khi `train=True`. Lặp `n_masks = 2` lần:
     1. *Che dải tần (Frequency Masking):* chọn ngẫu nhiên một dải cao từ $0 \to 24$ hàng liên tiếp (Lần 2) và gán toàn bộ hàng đó dọc theo mọi thời điểm bằng `0.0`.
@@ -134,7 +147,7 @@ F6: Logits z_f ──► Softmax ──► Xác suất p_face          │
     *(Sau đó thêm chiều kênh `unsqueeze(0)` thành $[1, 128, 128]$).*
   - **Đầu ra & Ý nghĩa:** Tensor $[B, 1, 128, 128]$. Đây là kỹ thuật tăng cường dữ liệu quyết định cho âm thanh: xóa bớt các dải tần đặc trưng của từng phòng thu/micro hoặc âm sắc cá nhân người nói, buộc mạng phải học **quy luật ngữ điệu cảm xúc tổng thể** (nhịp nhanh/chậm, độ vút cao độ khi giận dữ/ngạc nhiên, âm trầm kéo dài khi buồn).
 
-- **Bước `A4` — `AudioCNN: 4 khối Conv-BN-ReLUx2 + Pool (1.21M tham số)` (`src/models.py`):**
+- **Bước `A4` — `AudioCNN: 4 khối Conv-BN-ReLUx2 + Pool (1.21M tham số)` (`src/models/architectures.py`):**
   - **Đầu vào:** Tensor $[B, 1, 128, 128]$.
   - **Xử lý:**
     1. Đi qua 4 khối tích chập kiểu VGG thu gọn: tăng số kênh $1 \to 32 \to 64 \to 128 \to 256$, mỗi khối gồm 2 lớp `Conv2d(3x3) + BatchNorm2d + ReLU` nối tiếp rồi `MaxPool2d(2x2)` giảm nửa cả chiều tần số lẫn thời gian ($128 \to 64 \to 32 \to 16 \to 8$).
@@ -142,7 +155,7 @@ F6: Logits z_f ──► Softmax ──► Xác suất p_face          │
     3. Đi qua nhánh phân loại `head`: `Dropout(0.45) -> Linear(256, 128) -> ReLU -> Dropout(0.45) -> Linear(128, 7)`.
   - **Đầu ra & Ý nghĩa:** Vector điểm thô `logits` $z_a \in \mathbb{R}^{B \times 7}$. Thiết kế `1.21M` tham số gọn nhẹ giúp huấn luyện từ đầu (scratch) trên `13,094` mẫu âm thanh không bị quá khớp như các mạng hàng chục triệu tham số, đồng thời suy luận cực nhanh trên CPU khi chạy thời gian thực.
 
-- **Bước `A5` — `Logits z_a -> Softmax -> Xác suất p_audio` (`src/trainer.py` — `predict`):**
+- **Bước `A5` — `Logits z_a -> Softmax -> Xác suất p_audio` (`src/training/trainer.py` — `Trainer._predict`):**
   - **Đầu vào:** Logits $z_a \in \mathbb{R}^{B \times 7}$.
   - **Xử lý:** Huấn luyện bằng `CrossEntropyLoss(weight=inv_sqrt, label_smoothing=0.1)`; khi đánh giá/suy luận áp $\text{Softmax}(z_a)$ và lưu `probs_val.npy`, `probs_test.npy`.
   - **Đầu ra & Ý nghĩa:** Phân bố xác suất nhánh tiếng $p_{\text{audio}} = (p_{a,0}, \dots, p_{a,6}) \in (0, 1)^7$, $\sum_{c=0}^6 p_{a,c} = 1$, cùng không gian $7$ nhãn chuẩn với nhánh mặt.
@@ -220,7 +233,7 @@ flowchart LR
 
 ## 3. Giải Thích Chi Tiết Từng Bước Xử Lý Toán Học
 
-### Bước 1: Tiền xử lý, Chuẩn hóa & Tăng cường dữ liệu (`src/data_utils.py`, `src/datasets.py`)
+### Bước 1: Tiền xử lý, Chuẩn hóa & Tăng cường dữ liệu (`src/data/face_dataset.py`, `src/data/audio_dataset.py`, `src/data/datasets.py`, `src/data/mel.py`)
 
 #### 1.1. Tính thống kê toàn cục trên tập Train
 Để tránh rò rỉ dữ liệu (data leakage), trung bình $\mu$ và độ lệch chuẩn $\sigma$ **chỉ được tính duy nhất trên tập `train`** theo từng khối (`chunk = 1024`):
@@ -241,9 +254,14 @@ Trong đó $M$ là tổng số phần tử điểm ảnh / điểm phổ trên t
 4. **Xóa vùng ngẫu nhiên (`RandomErasing`, `p = 0.25`):** Che ngẫu nhiên một vùng chữ nhật diện tích từ $2\% \to 15\%$ ảnh bằng giá trị $0$ (tương đương độ sáng trung bình $\mu_{\text{face}}$), buộc mạng không phụ thuộc duy nhất vào mắt hoặc miệng (mô phỏng che khuất thực tế như đeo kính, tay che mặt).
 
 #### 1.3. Xử lý một mẫu Nhánh Tiếng (`AudioDataset` & Real-time Mel)
-- **Từ sóng âm sang phổ Mel (trong suy luận thực tế):** Với đoạn âm thanh $s(t)$ dài $3.0\text{s}$ ở tần số lấy mẫu $f_s = 16,000\text{ Hz}$ ($48,000$ mẫu), biến đổi STFT dùng cửa sổ $n_{\text{fft}} = 1024$ ($\approx 64\text{ ms}$), bước nhảy $\text{hop\_length} = 512$ ($\approx 32\text{ ms}$), chiếu qua bộ lọc $128$ dải tần Mel và đổi sang thang năng lượng logarit decibel (`top_db = 80`):
+- **Từ sóng âm sang phổ Mel (chuẩn canonical `src/data/mel.py`):** Với đoạn âm thanh $s(t)$ dài $4.0\text{s}$ ở tần số lấy mẫu $f_s = 16,000\text{ Hz}$ ($64,000$ mẫu), biến đổi STFT dùng cửa sổ $n_{\text{fft}} = 2048$ ($\approx 128\text{ ms}$), bước nhảy $\text{hop\_length} = 512$ ($\approx 32\text{ ms}$), chiếu qua bộ lọc $128$ dải tần Mel và đổi sang thang năng lượng logarit decibel (`top_db = 80`, tham chiếu `ref = max`):
   $$M_{\text{dB}}(f, \tau) = 10 \log_{10}\big(\max(S_{\text{Mel}}(f, \tau), 10^{-10})\big), \quad \text{giới hạn trong khoảng } [\max(M_{\text{dB}}) - 80,\; \max(M_{\text{dB}})]$$
-  Sau đó nội suy song tuyến về đúng lưới $128 \times 128$.
+  Sau đó cắt/pad trục thời gian về đúng lưới $128 \times 128$ (**pad ở mức sóng âm** → im lặng → $-80\text{ dB}$, đúng như pipeline đã sinh checkpoint).
+
+  > ⚠️ **Sửa 2026-12-04 (D-19):** trước đây mô tả `n_fft = 1024` và dùng **torchaudio** (`MelSpectrogram` + `AmplitudeToDB`). Đó là **sai chuẩn checkpoint**:
+  > - `torchaudio.AmplitudeToDB` mặc định `ref = 1.0` (không phải `ref = max` như librosa) → giá trị max là **+18 dB** thay vì **0 dB** → lệch trung bình **18,7 dB**, cực đại **66 dB**.
+  > - Nay **toàn bộ** đường sinh mel gọi chung `src/data/mel.py::wav_sang_mel_128()`, khớp **tuyệt đối** (`max_abs_diff = 0.000000`) với cách tính gốc của checkpoint lẫn web client.
+  > - Test chống tái phát: `pytest tests/unit/test_mel_standard.py`.
 - **Chuẩn hóa Z-score:** $x = (M_{\text{dB}} - \mu_{\text{audio}}) / \sigma_{\text{audio}}$.
 - **Tăng cường phổ `SpecAugment` (chỉ bật khi `train=True`):** Lặp `n_masks = 2` lần:
   - *Frequency Masking:* chọn độ rộng ngẫu nhiên $m_f \sim \mathcal{U}\{0, \dots, F_{\max}\}$ và vị trí $s_f$, gán $x[s_f : s_f + m_f, :] = 0$.
@@ -251,7 +269,7 @@ Trong đó $M$ là tổng số phần tử điểm ảnh / điểm phổ trên t
 
 ---
 
-### Bước 2: Truyền Tiến Qua Hai Nhánh Mạng (`src/models.py`)
+### Bước 2: Truyền Tiến Qua Hai Nhánh Mạng (`src/models/architectures.py`)
 
 #### 2.1. Nhánh Khuôn Mặt — `FaceCNN` (Modified ResNet-18)
 1. **Nội suy kích thước đầu vào:** Nếu kích thước không gian hiện tại khác `input_size` (ở Lần 2 là $96$), nội suy song tuyến hai chiều (`bilinear`):
@@ -273,7 +291,7 @@ $$p_c = \text{Softmax}(z)_c = \frac{e^{z_c - z_{\max}}}{\sum_{j=0}^{K-1} e^{z_j 
 
 ---
 
-### Bước 3: Hàm Mất Mát, Tối Ưu Hóa & Lịch Tốc Độ Học (`src/trainer.py`)
+### Bước 3: Hàm Mất Mát, Tối Ưu Hóa & Lịch Tốc Độ Học (`src/training/trainer.py`)
 
 #### 3.1. Trọng số bù mất cân bằng lớp (`class_weight = inv_sqrt`)
 Do dữ liệu lệch mạnh giữa các lớp (ví dụ tập Face `train` có `happy = 7,215` mẫu nhưng `disgust = 436` mẫu — gấp $16.5$ lần), hệ thống tính trọng số nghịch đảo căn bậc hai rồi chuẩn hóa để trung bình bằng $1$:
@@ -322,7 +340,7 @@ Cho phân bố xác suất nhánh mặt $p^{(f)} \in \mathbb{R}^K$, nhánh tiế
 - **Làm mượt xác suất dự đoán (EMA Probabilities):**
   $$\bar{p}_t = \alpha \cdot \bar{p}_{t-1} + (1 - \alpha) \cdot p_{\text{final}, t}, \qquad (\alpha = 0.6)$$
 
-#### 4.3. Các chỉ số đánh giá (`src/metrics.py`)
+#### 4.3. Các chỉ số đánh giá (`src/evaluation/metrics.py`)
 Với ma trận nhầm lẫn $M \in \mathbb{N}^{K \times K}$ trong đó $M_{i, j}$ là số mẫu nhãn thật $i$ được dự đoán thành $j$:
 - **Precision, Recall, F1 từng lớp $c$:**
   $$P_c = \frac{M_{c,c}}{\sum_{i=0}^{K-1} M_{i,c}}, \qquad R_c = \frac{M_{c,c}}{\sum_{j=0}^{K-1} M_{c,j}}, \qquad \text{F1}_c = \frac{2 P_c R_c}{P_c + R_c}$$
@@ -508,7 +526,7 @@ Phiên bản thử nghiệm này gỡ bỏ toàn bộ mô hình phân loại ph�
 
 ### 7.2. Kiến Trúc Kết Hợp `runs/` + `data/` Cho Đúng 2 Mô Hình Duy Nhất
 
-Cả hai nhánh sử dụng bộ lấy mẫu cân bằng xoay vòng (`EpochCyclingBalancedSampler` trong `src/training/trainer_legacy.py`) và **Chưng cất tri thức (Knowledge Distillation)** từ checkpoint Lần 2 (`runs/20261117`) kết hợp dữ liệu 10 lớp mới `data/` (`scripts/train_combined_runs_data.py`):
+Cả hai nhánh sử dụng bộ lấy mẫu cân bằng xoay vòng (`EpochCyclingBalancedSampler` trong `src/training/trainer_legacy.py`) và **Chưng cất tri thức (Knowledge Distillation)** từ checkpoint Lần 2 (`runs/20261117`) kết hợp dữ liệu 10 lớp mới `data/` (script train kết hợp của đợt thử nghiệm này **không còn trong repo** — đã dọn trong đợt cleanup 2026-12-04):
 
 1. **Nhánh Khuôn mặt — `FaceCNN` (`src/models/architectures.py`):**
    - Giữ backbone **ResNet-18 1 kênh xám `96×96`**, bổ sung **Nhánh giải phẫu 3 vùng (`part_head`)** tách bản đồ đặc trưng `[B, 512, 3, 3]` thành 3 hàng giải phẫu: **Hàng 0 (Lông mày & mí trên)**, **Hàng 1 (Độ nheo mắt, sống mũi & gò má)**, **Hàng 2 (Khóe miệng, hàm & cằm)** cộng gộp trực tiếp với logits toàn cục.
@@ -521,7 +539,7 @@ Cả hai nhánh sử dụng bộ lấy mẫu cân bằng xoay vòng (`EpochCycli
 |---|---|---:|---:|---|
 | **`FaceCNN` (Vùng Mày–Mắt–Miệng, 10 lớp)** | `runs/face_cnn_combined_10c/best.pt` | **48.33%** *(ghép cặp: **56.17%**)* | **47.04%** | `15,000` ảnh test cân bằng 10 lớp (`surprise 71.2%`, `happy 63.5%`, `angry 54.5%`) |
 | **`AudioCNN` (Dải tần Trầm–Trung–Cao, 10 lớp)** | `runs/audio_cnn_combined_10c/best.pt` | **56.48%** | **51.80%** | Tăng gấp đôi so với bản train thuần `data/` (`28.06%`), `disgust 71.9%`, `sad 64.8%`, `angry 63.1%` |
-| **Geometric Late Fusion (`w_face = 0.5` chọn trên `val`)** | `runs/fusion_combined_10c/fusion_results.json` | **77.89% ± 0.92%** | **77.97% ± 1.15%** | Trung bình 20 seeds trên tập test (`disgust 92.5%`, `contempt 88.5%`, `happy 87.5%`, `angry 80.1%`) |
+| **Geometric Late Fusion (`w_face = 0.5` chọn trên `val`)** | `runs/fusion_combined_10c/fusion_results.json` *(đã dọn khỏi repo)* | **77.89% ± 0.92%** | **77.97% ± 1.15%** | Trung bình 20 seeds trên tập test (`disgust 92.5%`, `contempt 88.5%`, `happy 87.5%`, `angry 80.1%`) |
 
 ### 7.3. Xuất ONNX (`BatchNorm Folding` + `Slice/Concat`) & Suy Luận Trên Trình Duyệt
 
@@ -570,3 +588,77 @@ npm run dev:https  # Chạy HTTPS cho Điện thoại / iPad qua Wi-Fi
 npm run build      # Kiểm tra TypeScript & đóng gói Production
 npm run test:e2e   # Chạy bộ kiểm thử tự động đa thiết bị trên Chrome
 ```
+
+---
+---
+
+## 8. Checkpoint Hiện Hành (Thang 7 Lớp Cơ Bản) — Tham Số & Hiệu Năng Thực Tế
+
+> Đây là **2 checkpoint đang được dùng** cho toàn hệ thống (demo, web client, đánh giá). Mục 1–6 mô tả lịch sử các lần train trước; mục 8 là **trạng thái thực tế ngày 2026-12-04**.
+> Nguồn số liệu: trực tiếp từ `cfg` và `results.json` trong `best.pt` — **không** ước lượng.
+
+### 8.1. Checkpoint Nhánh Mặt — `results/runs/20261202-055803/best.pt`
+
+| Tham số / Chỉ số | Giá trị | Ghi chú |
+|---|---:|---|
+| **`model.input_size`** | `96` | Khớp `configs/face.yaml` |
+| **`model.dropout`** | `0.35` | Khớp `configs/face.yaml` |
+| **`model.pretrained`** | `true` | ResNet-18 ImageNet |
+| **`model.remove_maxpool`** | `false` | |
+| **`train.epochs`** / `batch_size` | `20` / `128` | |
+| **`train.lr`** / `weight_decay` | `0.0001` / `0.0005` | Run fine-tune, lr thấp |
+| **`train.class_weight`** | `none` | Tập 10k đã cân bằng 7000/lớp |
+| **`train.optimizer`** / `warmup_epochs` | `adamw` / `3` | |
+| **`train.label_smoothing`** / `grad_clip` | `0.1` / `1.0` | |
+| **`train.early_stop_patience`** | `10` (`val_macro_f1`) | |
+| **`augment`** | Flip, Rot `10°`, Trans `5%`, Erase `0.25` | |
+| **Chuẩn hóa Z-score** | `mean = 0.45974`, `std = 0.26670` | |
+| **Best epoch** | `19` / `20` | |
+| **Val** | acc `0.6996`, macro-F1 `0.7015`, loss `0.9991` | `n = 10.500` |
+| **Test** | **acc `0.7121`**, macro-F1 `0.7140`, bal-acc `0.7121`, loss `0.9753` | `n = 10.500` |
+
+### 8.2. Checkpoint Nhánh Tiếng — `results/runs/20261117-063812/best.pt`
+
+| Tham số / Chỉ số | Giá trị | Ghi chú |
+|---|---:|---|
+| **`model.dropout`** | `0.45` | Khớp `configs/audio.yaml` |
+| **`train.epochs`** / `batch_size` | `60` / `64` | |
+| **`train.lr`** / `weight_decay` | `0.001` / `0.001` | |
+| **`train.class_weight`** | `inv_sqrt` | |
+| **`train.optimizer`** / `warmup_epochs` | `adamw` / `3` | |
+| **`train.label_smoothing`** / `grad_clip` | `0.1` / `1.0` | |
+| **`train.early_stop_patience`** | `12` (`val_macro_f1`) | |
+| **`augment.freq_mask`** / `time_mask` / `n_masks` | `24` / `32` / `2` | SpecAugment |
+| **Quy ước Mel** | librosa `n_fft=2048`, `hop=512`, `n_mels=128`, `power_to_db(ref=max, top_db=80)` | **Canonical** — xem `src/data/mel.py` |
+| **Chuẩn hóa Z-score** | `mean = -58.32314 dB`, `std = 21.02955 dB` | |
+| **Best epoch** | `56` / `60` | Hội tụ xong, LR về ~`1e-5` |
+| **Val** | acc `0.6651`, macro-F1 `0.6577`, loss `0.9966` | `n = 3.016` |
+| **Test** | **acc `0.6480`**, macro-F1 `0.6411`, bal-acc `0.6412`, loss `1.0325` | `n = 3.151` |
+
+### 8.3. Nút Thắt Cổ Chai Hiện Tại — Phân Tích Theo Nguồn Thu Âm
+
+> **Quy mô tập dữ liệu nhánh tiếng:** tổng **21.109** WAV từ 3 nguồn (1.440 RAVDESS + 7.442 CREMA-D + 12.227 ASVP-ESD), **246** người nói, split theo speaker seed 42 (train 172 speaker / val 36 / test 38 — không rò rỉ speaker).
+
+Accuracy nhánh tiếng lệch mạnh theo nguồn dữ liệu (tập test, `3.151` mẫu):
+
+| Nguồn | Số mẫu Test | Accuracy | Macro-F1 |
+|---|---:|---:|---:|
+| **`ASVP-ESD`** | 1.563 | **70,57%** | 69,14% |
+| **`CREMA-D`** | 1.468 | **59,26%** | 58,95% |
+| **`RAVDESS`** | 120 | **57,50%** | 55,54% |
+
+> **Chẩn đoán:** không phải lỗi mapping hay lỗi mạng — mô hình hội tụ bình thường (best epoch 56/60), F1 đều nhau giữa các lớp (`0.589`–`0.704`), không có lớp cảm xúc nào "chết". Nút thắt là **domain shift âm thanh giữa các phòng thu/micro khác nhau**. Hướng xử lý: hyperparameter tuning + tăng cường âm thanh đa dạng (gain, nhiễu nền, dịch cao độ, tốc độ) — xem `docs/evaluation.md` mục 7d.
+
+### 8.4. Kiểm Chứng Tính Nhất Quán (Regression Test)
+
+| Kiểm chứng | Kết quả |
+|---|---|
+| `build_model()` nạp `state_dict` checkpoint (cả 2 nhánh) | `missing = 0`, `unexpected = 0` |
+| `configs/{face,audio}.yaml` + `configs/model_config.yaml` vs `cfg` trong `best.pt` | Khớp **tuyệt đối** |
+| `src/data/mel.py::wav_sang_mel_128` vs cách tính gốc của checkpoint | `max_abs_diff = 0.000000` |
+| `src/data/mel.py::wav_sang_mel_128` vs web client (`melSpectrogram128.ts`) | `max_abs_diff = 0.000000` |
+| `src/demo/realtime_app.py::am_thanh_sang_tensor` vs chuẩn canonical | `max_abs_diff = 0.000000` |
+| `pytest tests/unit -q` | **60 passed**, 3 skipped |
+
+> Chi tiết quy ước Mel và lý do chuẩn hóa: `docs/data.md` mục 4b, `docs/decisions.md` D-19.
+> Trạng thái đầy đủ của project: `docs/progress_status.md`.
