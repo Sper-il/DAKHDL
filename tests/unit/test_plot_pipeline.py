@@ -99,3 +99,140 @@ def test_cli_plot_pipeline(tmp_path):
     assert r.returncode == 0, f"CLI lỗi: {r.stderr[-800:]}"
     assert (tmp_path / "data_pipeline_audio.png").exists()
     assert (tmp_path / "data_pipeline_face.png").exists()
+
+
+# ----------------------------------------------------------------- layout
+def _do_bbox_text(ax) -> list[tuple[float, float, float, float, str]]:
+    """BBox (x0, y0, x1, y1) của mọi Text trong axes, đơn vị data coords."""
+    out = []
+    for t in ax.texts:
+        try:
+            bb = t.get_window_extent()
+        except Exception:
+            continue
+        if bb.width <= 0 or bb.height <= 0:
+            continue
+        inv = ax.transData.inverted()
+        (x0, y0) = inv.transform((bb.x0, bb.y0))
+        (x1, y1) = inv.transform((bb.x1, bb.y1))
+        out.append((x0, y0, x1, y1, t.get_text()))
+    return out
+
+
+def _ve_va_do(ve_ham, tmp_path, ten):
+    """Chạy hàm vẽ với `plt` bị chặn để lấy axes, rồi đo bbox text.
+
+    Hàm vẽ gọi `plt.subplots()` + `savefig` + `plt.close()`. Ta chặn
+    `savefig`/`close` để giữ axes sống, đo được bbox rồi mới đóng.
+    """
+    import matplotlib.pyplot as plt
+
+    real_close = plt.close
+    giữ = []
+
+    def fake_close(*a, **k):
+        return None
+
+    plt.close = fake_close
+    try:
+        ve_ham(tmp_path / f"{ten}.png", dpi=80)
+        # axes vừa tạo là axes hiện hành
+        ax = plt.gcf().axes[-1]
+        giữ.append((ax, _do_bbox_text(ax)))
+    finally:
+        plt.close = real_close
+        plt.close("all")
+    return giữ[0]
+
+
+def test_text_khong_tran_ra_ngoi_khung_hinh(tmp_path):
+    """Mọi dòng chữ phải nằm trong khung axes (không tràn ra ngoài)."""
+    for ten, fn in (("audio", plot_pipeline.draw_audio), ("face", plot_pipeline.draw_face)):
+        ax, bounds = _ve_va_do(fn, tmp_path, ten)
+        assert bounds, f"{ten}: không đo được text nào"
+        for x0, y0, x1, y1, txt in bounds:
+            assert x0 >= -0.02, f"{ten}: text '{txt}' tràn mép trái ({x0:.3f})"
+            assert x1 <= 1.02, f"{ten}: text '{txt}' tràn mép phải ({x1:.3f})"
+            assert y0 >= -0.02, f"{ten}: text '{txt}' tràn mép dưới ({y0:.3f})"
+            assert y1 <= 1.02, f"{ten}: text '{txt}' tràn mép trên ({y1:.3f})"
+
+
+def test_text_khong_tran_ra_ngoai_hoi(tmp_path):
+    """Chữ gắn với hộp phải nằm trọn trong hộp (không lấn ra viền)."""
+    import matplotlib.pyplot as plt
+    from matplotlib.patches import FancyBboxPatch
+
+    real_close = plt.close
+    try:
+        for ten, fn in (("audio", plot_pipeline.draw_audio), ("face", plot_pipeline.draw_face)):
+            plt.close = lambda *a, **k: None
+            fn(tmp_path / f"{ten}.png", dpi=80)
+            ax = plt.gcf().axes[-1]
+            inv = ax.transData.inverted()
+            hộp = [p for p in ax.patches if isinstance(p, FancyBboxPatch)]
+
+            def _bb(o):
+                b = o.get_window_extent()
+                (x0, y0) = inv.transform((b.x0, b.y0))
+                (x1, y1) = inv.transform((b.x1, b.y1))
+                return x0, y0, x1, y1
+
+            vi_pham = []
+            for t in ax.texts:
+                if not t.get_text():
+                    continue
+                x0, y0, x1, y1 = _bb(t)
+                cx = (x0 + x1) / 2
+                # hộp mà text "thuộc về": có cột ngang chứa cx VÀ text nằm trong
+                # (hoặc sát mép) khoảng dọc của hộp
+                chua = None
+                for p in hộp:
+                    px0, py0, px1, py1 = _bb(p)
+                    if px0 <= cx <= px1 and py0 - 0.012 <= y0 and y1 <= py1 + 0.012:
+                        chua = (px0, py0, px1, py1)
+                        break
+                if chua is None:
+                    continue  # text nằm ngoài mọi hộp (tiêu đề khung, chú thích) → OK
+                px0, py0, px1, py1 = chua
+                if y0 < py0 - 0.002 or y1 > py1 + 0.002:
+                    vi_pham.append((t.get_text()[:50], round(py0, 4), round(y0, 4),
+                                    round(y1, 4), round(py1, 4)))
+            assert not vi_pham, (
+                f"{ten}: {len(vi_pham)} dòng chữ lấn ra ngoài hộp — {vi_pham[:3]}"
+            )
+    finally:
+        plt.close = real_close
+        plt.close("all")
+
+
+def test_khoang_cach_dong_du_phu_khop_chi_cao_ho():
+    """`lh` (khoảng cách dòng) phải đủ lớn để các dòng chữ không dính nhau."""
+    import inspect
+    import re
+
+    src = inspect.getsource(plot_pipeline._box)
+    m = re.search(r"lh=([0-9.]+)", src)
+    assert m, "không tìm thấy giá trị mặc định của lh"
+    assert float(m.group(1)) >= 0.025, f"lh quá nhỏ: {m.group(1)}"
+
+
+def test_box_dung_pad_top_va_lh():
+    """Hộp phải có padding trên + khoảng cách dòng để text không tràn."""
+    import inspect
+
+    src = inspect.getsource(plot_pipeline._box)
+    assert "pad_top" in src
+    assert "y + h - pad_top" in src, "tiêu đề phải neo theo pad_top từ mép trên hộp"
+    assert "y_first = y + h - pad_top - 0.030" in src, "dòng đầu phải nằm dưới tiêu đề"
+
+
+def test_mui_ten_khong_cat_thanh_hoi():
+    """Mũi tên không được vẽ đè lên text (z-order thấp hơn text)."""
+    import inspect
+
+    src = inspect.getsource(plot_pipeline._arrow)
+    assert "zorder=1" in src, "mũi tên phải có zorder thấp để nằm dưới text (zorder=3)"
+    src_box = inspect.getsource(plot_pipeline._box)
+    assert "zorder=3" in src_box, "text phải có zorder cao hơn mũi tên"
+
+
