@@ -11,8 +11,8 @@ import numpy as np
 import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from src import data_utils as du  # noqa: E402
-from src.labels import DANH_SACH_CAM_XUC_EN  # noqa: E402
+from src.data import data_utils as du  # noqa: E402
+from src.data.labels import DANH_SACH_CAM_XUC_EN  # noqa: E402
 
 
 def kiem_tra_du_lieu():

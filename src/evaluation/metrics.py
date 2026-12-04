@@ -19,7 +19,7 @@ import numpy as np
 import torch
 from sklearn.metrics import accuracy_score, confusion_matrix, f1_score
 
-from ..fusion import fuse_probs
+from ..models.fusion import fuse_probs
 
 __all__ = [
     "evaluate_branch", "evaluate_fusion", "per_class_f1", "top_k_accuracy",

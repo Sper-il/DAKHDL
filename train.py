@@ -10,8 +10,8 @@ import argparse
 import datetime
 from pathlib import Path
 
-from src.config import doc_cau_hinh
-from src.trainer import huan_luyen
+from src.config_runtime import doc_cau_hinh
+from src.training.trainer_legacy import huan_luyen
 
 
 def chay_chuong_trinh():

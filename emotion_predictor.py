@@ -23,8 +23,8 @@ import torch
 import torch.nn.functional as F
 import torchaudio.transforms as T
 
-from src.labels import CHI_SO_MAT_7_SANG_4, lay_ten_lop, lay_ten_lop_vi
-from src.models import AudioCNN, FaceCNN
+from src.data.labels import CHI_SO_MAT_7_SANG_4, lay_ten_lop, lay_ten_lop_vi
+from src.models.architectures import AudioCNN, FaceCNN
 
 THU_MUC_GOC = Path(__file__).resolve().parent
 

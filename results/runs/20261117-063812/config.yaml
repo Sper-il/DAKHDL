@@ -1,0 +1,42 @@
+name: audio_cnn
+branch: audio
+data_root: /content/data
+splits_dir: null
+cache_dir: /content/cache
+num_classes: 7
+seed: 42
+device: auto
+model:
+  pretrained: true
+  remove_maxpool: false
+  input_size: 48
+  dropout: 0.45
+train:
+  epochs: 60
+  batch_size: 64
+  optimizer: adamw
+  lr: 0.001
+  weight_decay: 0.001
+  warmup_epochs: 3
+  min_lr_ratio: 0.01
+  label_smoothing: 0.1
+  class_weight: inv_sqrt
+  grad_clip: 1.0
+  amp: true
+  num_workers: 2
+  early_stop_patience: 12
+  early_stop_metric: val_macro_f1
+augment:
+  hflip: true
+  rotation: 10
+  translate: 0.05
+  erasing: 0.25
+  freq_mask: 24
+  time_mask: 32
+  n_masks: 2
+logging:
+  out_dir: /content/drive/MyDrive/Mô hình test đầu tiên/emotion-mm/runs
+  log_every_steps: 50
+  param_every_steps: 10
+  hist_every_epochs: 1
+  tensorboard: true

@@ -13,8 +13,8 @@ from pathlib import Path
 
 import numpy as np
 
-from src.labels import lay_ten_lop
-from src.metrics import tom_tat_ket_qua
+from src.data.labels import lay_ten_lop
+from src.evaluation.metrics_legacy import tom_tat_ket_qua
 
 GHI_CHU_HAN_CHE = (
     "LƯU Ý HẠN CHẾ: mặt và tiếng đến từ các bộ data khác nhau nên cặp được ghép nhân tạo theo nhãn. "

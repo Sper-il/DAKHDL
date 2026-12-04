@@ -7,11 +7,12 @@ Ví dụ sử dụng:
 import argparse
 from pathlib import Path
 
-from src.config import ap_dung_ghi_de
-from src.datasets import dung_bo_du_lieu
-from src.labels import lay_ten_lop
-from src.models import dung_mo_hinh
-from src.trainer import bao_cao_cuoi, chon_thiet_bi, tai_checkpoint, tao_dataloader
+from src.config_runtime import ap_dung_ghi_de
+from src.data.datasets import dung_bo_du_lieu
+from src.data.labels import lay_ten_lop
+from src.models.architectures import dung_mo_hinh
+from src.training.trainer_legacy import (bao_cao_cuoi, chon_thiet_bi,
+                                         tai_checkpoint, tao_dataloader)
 
 
 def chay_danh_gia():

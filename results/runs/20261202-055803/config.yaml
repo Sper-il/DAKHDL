@@ -1,0 +1,42 @@
+name: face_resnet18_7c_10k_ft
+branch: face
+data_root: /content/data_10k
+splits_dir: null
+cache_dir: /content/cache
+num_classes: 7
+seed: 42
+device: auto
+model:
+  pretrained: true
+  remove_maxpool: false
+  input_size: 96
+  dropout: 0.35
+train:
+  epochs: 20
+  batch_size: 128
+  optimizer: adamw
+  lr: 0.0001
+  weight_decay: 0.0005
+  warmup_epochs: 3
+  min_lr_ratio: 0.01
+  label_smoothing: 0.1
+  class_weight: none
+  grad_clip: 1.0
+  amp: true
+  num_workers: 2
+  early_stop_patience: 10
+  early_stop_metric: val_macro_f1
+augment:
+  hflip: true
+  rotation: 10
+  translate: 0.05
+  erasing: 0.25
+  freq_mask: 16
+  time_mask: 24
+  n_masks: 2
+logging:
+  out_dir: /content/drive/MyDrive/runs_10c
+  log_every_steps: 50
+  param_every_steps: 10
+  hist_every_epochs: 1
+  tensorboard: true

@@ -17,9 +17,9 @@ import numpy as np
 import torch
 from torch.utils.data import DataLoader, Dataset
 
-from .. import data_utils as du
-from ..datasets import FaceDataset, AudioDataset
-from ..models import AudioCNN, FaceCNN
+from ..data import data_utils as du
+from ..data.datasets import FaceDataset, AudioDataset
+from ..models.architectures import AudioCNN, FaceCNN
 
 __all__ = [
     "load_ckpt", "infer_num_classes", "build_branch_model", "make_eval_loader",

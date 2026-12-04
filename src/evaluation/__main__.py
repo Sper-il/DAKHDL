@@ -31,9 +31,9 @@ import numpy as np
 import torch
 import yaml
 
-from ..fusion import FUSION_METHODS, fuse_probs
-from ..labels import class_names, class_names_vi
-from ..trainer import pick_device
+from ..data.labels import class_names, class_names_vi
+from ..models.fusion import FUSION_METHODS, fuse_probs
+from ..training.trainer_legacy import pick_device
 from .data import (build_branch_model, build_pair_loader, infer_num_classes,
                    load_branch_data, load_ckpt, make_pairs, predict_probs)
 from .metrics import (collect_pair_probs, evaluate_branch, evaluate_by_source,
