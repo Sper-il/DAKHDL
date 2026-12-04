@@ -77,3 +77,31 @@ python -m src.evaluation.visualize --run-dir results/runs/<ts>
 - Dung lượng nằm dưới ngưỡng 10 MB.
 
 > Lưu ý: `results/eda/report.html` (báo cáo EDA, ~5,1 MB) là file **khác**, do script EDA gốc sinh ra (script không còn trong repo sau đợt dọn 2026-12-04) — artifact vẫn được giữ lại.
+
+## 7. Sơ đồ luồng xử lý dữ liệu (docs/figures/)
+
+Hình mô tả pipeline dữ liệu **đúng theo code**, dùng để chèn vào báo cáo / slide thuyết trình.
+
+| File | Nội dung |
+|---|---|
+| `docs/figures/data_pipeline_audio.png` | Luồng nhánh tiếng: WAV → chuẩn hoá 16 kHz/4 s → log-Mel 2048 → cache `.npy` → split seed 42 (theo speaker) → SpecAugment + z-score per-sample → Audio CNN 4 khối → Softmax 7 lớp |
+| `docs/figures/data_pipeline_face.png` | Luồng nhánh mặt: FER2013 → ảnh xám 48×48 + Normalize → augment train → split → ResNet-18 1 kênh (nội suy 96×96) → Softmax 7 lớp |
+| `docs/figures/data_pipeline_audio.html` | Bản HTML của luồng tiếng kèm bảng đối chiếu từng bước với file code |
+
+### Sinh lại hình
+
+```bash
+python -m src.evaluation.plot_pipeline --branch both        # cả 2 nhánh
+python -m src.evaluation.plot_pipeline --branch audio       # chỉ nhánh tiếng
+python -m src.evaluation.plot_pipeline --branch face --dpi 300   # xuất cao hơn
+```
+
+Source: `src/evaluation/plot_pipeline.py` (matplotlib, backend `Agg`).
+
+### Điểm cần nêu khi trình bày
+
+1. **z-score là per-sample**, không dùng mean/std toàn tập → có rò rỉ thống kê rất nhẹ giữa train và test. Không ghi "chuẩn hoá toàn tập" trong báo cáo.
+2. **SpecAugment chỉ áp dụng cho train**; val/test dùng mel sạch đã chuẩn hoá.
+3. **Split âm thanh theo speaker** (không theo mẫu) → không rò rỉ giọng nói giữa các tập.
+4. Tham số mel cố ý giữ `n_fft=2048` để khớp checkpoint (xem `docs/decisions.md` D-19).
+

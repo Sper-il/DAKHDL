@@ -1,12 +1,14 @@
 # Luồng dữ liệu Emotion Fusion
 
 > Thang cảm xúc chuẩn: **7 lớp** (angry, disgust, fear, happy, sad, surprise, neutral).
+>
+> 📊 **Sơ đồ trực quan** (khớp 100 % với code): `docs/figures/data_pipeline_audio.png` và `docs/figures/data_pipeline_face.png` — sinh lại bằng `python -m src.evaluation.plot_pipeline --branch both`. Xem `docs/visualization.md` mục 7.
 
 ## Mặt — tập cân bằng 10k (nguồn của checkpoint hiện tại)
 `data/processed/face_10k/{train,val,test}/{00..09}/*.png` → lọc còn 7 lớp cơ bản → `scripts/prepare_data10k.py` → `data/splits/face_{train,val,test}.csv` (cột `image_path,label`) → `FaceDataset → {image [1,48,48], label 0-6}`.
 
 - Tổng: **49.000 train / 10.500 val / 10.500 test** — cân bằng **1.500 ảnh/lớp** ở val & test, **7.000/lớp** ở train.
-- Tiền xử lý: ảnh xám 48×48, normalize theo mean **0,4597** std **0,2667** (lấy từ checkpoint).
+- Tiền xử lý: ảnh xám 48×48, `ToTensor()` → [0,1], `Normalize([0.5],[0.5])` → [-1,1] (`src/data/transforms.py`).
 - Augment chỉ train: flip ngang, xoay ±10 độ, brightness/contrast nhẹ (Albumentations) + random erasing.
 
 > ℹ️ FER2013 gốc (35.887 mẫu, giữ cột `Usage`) vẫn là **nguồn EDA** và là nguồn dữ liệu chuẩn của skill — xem `docs/eda.md`. Checkpoint đang dùng bộ cân bằng 10k.
@@ -17,8 +19,8 @@
 Nhãn tiếng 0–6 giống hệt nhánh mặt: angry (0), disgust (1), fear (2), happy (3), sad (4), surprise (5), neutral (6).
 
 - Tổng: **21.109 mẫu** — train 14.457 (172 speaker) / val 3.200 (36) / test 3.452 (38), không leakage speaker.
-- Chuẩn hóa: mean **-58,3231** std **21,0296** (lấy từ checkpoint).
-- Augment chỉ train: time mask + freq mask (SpecAugment), thêm nhiễu trắng nhẹ.
+- Chuẩn hóa: **z-score per-sample** — `(mel − mean) / std` với `mean`, `std` tính riêng từ chính mẫu đó (`src/data/audio_dataset.py` L76-77). ⚠️ *Không* dùng thống kê toàn tập → có rò rỉ thống kê rất nhẹ giữa train và test; cần nêu rõ trong báo cáo.
+- Augment chỉ train: SpecAugment (time mask ≤ 32 cột, freq mask ≤ 24 hàng) — `src/data/transforms.py`.
 
 ## Train → Eval → Report → Demo
 ```

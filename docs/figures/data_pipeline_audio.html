@@ -1,0 +1,230 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<title>Luồng xử lý dữ liệu — Nhánh tiếng (Audio CNN)</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; padding: 28px 20px 40px;
+    font-family: "Segoe UI", "Noto Sans", Arial, sans-serif;
+    background: #f4f6f8; color: #1f2933;
+  }
+  .wrap { max-width: 1180px; margin: 0 auto; }
+  h1 { font-size: 25px; margin: 0 0 4px; letter-spacing: -.3px; }
+  .sub { color: #52606d; font-size: 14px; margin-bottom: 20px; }
+  .sub code { background:#e4e7eb; padding:1px 6px; border-radius:4px; font-size:12.5px; }
+
+  .card {
+    background:#fff; border:1px solid #d9e2ec; border-radius:12px;
+    padding:22px 24px; box-shadow:0 1px 3px rgba(16,42,67,.08);
+  }
+
+  svg { width: 100%; height: auto; display:block; }
+
+  .legend { display:flex; gap:22px; flex-wrap:wrap; margin-top:18px; padding-top:16px; border-top:1px solid #e4e7eb; }
+  .legend div { display:flex; align-items:center; gap:8px; font-size:13px; color:#3e4c59; }
+  .sw { width:15px; height:15px; border-radius:4px; border:1px solid rgba(0,0,0,.12); flex:none; }
+
+  table { width:100%; border-collapse:collapse; margin-top:6px; font-size:13.5px; }
+  th, td { text-align:left; padding:8px 10px; border-bottom:1px solid #e4e7eb; vertical-align:top; }
+  th { background:#f0f4f8; font-weight:600; color:#243b53; }
+  td code { background:#f0f4f8; padding:1px 5px; border-radius:3px; font-size:12.3px; }
+  .ok { color:#0b7a3b; font-weight:600; }
+  .warn { color:#9c4221; font-weight:600; }
+
+  h2 { font-size:17px; margin:30px 0 10px; color:#243b53; }
+  .note { font-size:13px; color:#52606d; margin-top:10px; padding:10px 14px; background:#fffbf0; border-left:3px solid #d69e2e; border-radius:0 5px 5px 0; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Luồng xử lý dữ liệu — Nhánh tiếng (Audio CNN)</h1>
+  <div class="sub">
+    Khớp 100% với code: <code>src/data/mel.py</code> · <code>src/data/split.py</code> ·
+    <code>src/data/make_processed.py</code> · <code>src/data/audio_dataset.py</code> ·
+    <code>src/data/transforms.py</code> · <code>src/models/architectures.py</code>
+  </div>
+
+  <div class="card">
+  <svg viewBox="0 0 1140 860" xmlns="http://www.w3.org/2000/svg" font-family="Segoe UI, Arial, sans-serif">
+    <defs>
+      <marker id="ar" markerWidth="10" markerHeight="10" refX="9" refY="3" orient="auto">
+        <path d="M0,0 L0,6 L9,3 z" fill="#52606d"/>
+      </marker>
+      <marker id="arb" markerWidth="10" markerHeight="10" refX="9" refY="3" orient="auto">
+        <path d="M0,0 L0,6 L9,3 z" fill="#2b6cb0"/>
+      </marker>
+      <marker id="arw" markerWidth="10" markerHeight="10" refX="9" refY="3" orient="auto">
+        <path d="M0,0 L0,6 L9,3 z" fill="#975a16"/>
+      </marker>
+    </defs>
+
+    <!-- ============ 1. NGUON DU LIEU ============ -->
+    <rect x="18" y="26" width="230" height="96" rx="9" fill="#fff7e6" stroke="#d69e2e" stroke-width="1.6"/>
+    <text x="133" y="52" text-anchor="middle" font-size="15" font-weight="700" fill="#975a16">data.7z — Nguồn WAV</text>
+    <text x="133" y="74" text-anchor="middle" font-size="12" fill="#7b5c17">RAVDESS · CREMA-D · ASVP-ESD</text>
+    <text x="133" y="93" text-anchor="middle" font-size="12" fill="#7b5c17">21.109 mẫu · 3 nguồn · 7 lớp</text>
+    <text x="133" y="112" text-anchor="middle" font-size="11" fill="#975a16" font-style="italic">WAV gốc, SR khác nhau</text>
+
+    <!-- ============ 2. CHUAN HOA WAV ============ -->
+    <rect x="300" y="26" width="250" height="96" rx="9" fill="#eef6ff" stroke="#2b6cb0" stroke-width="1.6"/>
+    <text x="425" y="52" text-anchor="middle" font-size="15" font-weight="700" fill="#2b6cb0">Chuẩn hoá WAV</text>
+    <text x="425" y="74" text-anchor="middle" font-size="12" fill="#1a4a80">Resample → 16.000 Hz · mono</text>
+    <text x="425" y="93" text-anchor="middle" font-size="12" fill="#1a4a80">Cắt / pad về đúng 4,0 giây</text>
+    <text x="425" y="112" text-anchor="middle" font-size="11" fill="#2b6cb0" font-style="italic">mel.py: wav_sang_mel_128()</text>
+
+    <!-- ============ 3. LOG-MEL ============ -->
+    <rect x="602" y="26" width="260" height="96" rx="9" fill="#eef6ff" stroke="#2b6cb0" stroke-width="1.6"/>
+    <text x="732" y="52" text-anchor="middle" font-size="15" font-weight="700" fill="#2b6cb0">Log-Mel dB (nguồn sự thật duy nhất)</text>
+    <text x="732" y="74" text-anchor="middle" font-size="12" fill="#1a4a80">n_fft=2048 · hop_length=512 · n_mels=128</text>
+    <text x="732" y="93" text-anchor="middle" font-size="12" fill="#1a4cb0">power_to_db(ref=max, top_db=80) → [-80, 0] dB</text>
+    <text x="732" y="112" text-anchor="middle" font-size="11" fill="#2b6cb0" font-style="italic">mel.py: chuan_hoa_mel_128()</text>
+
+    <!-- ============ 4. CACHE ============ -->
+    <rect x="914" y="26" width="208" height="96" rx="9" fill="#e8f5ec" stroke="#2f855a" stroke-width="1.6"/>
+    <text x="1018" y="52" text-anchor="middle" font-size="15" font-weight="700" fill="#276749">Cache .npy (128×128)</text>
+    <text x="1018" y="74" text-anchor="middle" font-size="12" fill="#22543d">data/processed/audio/{split}/</text>
+    <text x="1018" y="93" text-anchor="middle" font-size="12" fill="#22543d">+ audio_{split}_proc.csv</text>
+    <text x="1018" y="112" text-anchor="middle" font-size="11" fill="#2f855a" font-style="italic">cột mel_path → train nhanh</text>
+
+    <path d="M248,74 L296,74" stroke="#52606d" stroke-width="2" fill="none" marker-end="url(#ar)"/>
+    <path d="M550,74 L598,74" stroke="#52606d" stroke-width="2" fill="none" marker-end="url(#ar)"/>
+    <path d="M862,74 L910,74" stroke="#52606d" stroke-width="2" fill="none" marker-end="url(#ar)"/>
+
+    <!-- ============ 5. SPLIT ============ -->
+    <rect x="300" y="168" width="552" height="104" rx="9" fill="#f0f4f8" stroke="#4a5568" stroke-width="1.6"/>
+    <text x="576" y="194" text-anchor="middle" font-size="15" font-weight="700" fill="#2d3748">Chia split — seed 42 · tỉ lệ 70 / 15 / 15</text>
+    <text x="576" y="216" text-anchor="middle" font-size="12.5" fill="#4a5568">Âm thanh: chia <tspan font-weight="700" fill="#2b6cb0">theo SPEAKER</tspan> → không rò rỉ giọng nói giữa train / val / test</text>
+    <text x="576" y="236" text-anchor="middle" font-size="12" fill="#4a5568">make_face_splits (stratify theo label) · make_audio_splits (theo speaker)</text>
+    <text x="576" y="257" text-anchor="middle" font-size="11" fill="#718096" font-style="italic">split.py: SEED = 42</text>
+
+    <path d="M1018,122 L1018,150 Q1018,168 1000,168 L880,168" stroke="#52606d" stroke-width="2" fill="none" marker-end="url(#ar)"/>
+    <path d="M576,122 L576,164" stroke="#52606d" stroke-width="2" fill="none" marker-end="url(#ar)"/>
+
+    <!-- ============ 6. AUGMENT / NORMALIZE ============ -->
+    <rect x="180" y="320" width="360" height="118" rx="9" fill="#fdf0f5" stroke="#b83280" stroke-width="1.6"/>
+    <text x="360" y="346" text-anchor="middle" font-size="15" font-weight="700" fill="#97266d">Augment — CHỈ dùng cho TRAIN</text>
+    <text x="360" y="369" text-anchor="middle" font-size="12.5" fill="#9b2c68">SpecAugment: freq_mask ≤ 24 hàng · time_mask ≤ 32 cột</text>
+    <text x="360" y="389" text-anchor="middle" font-size="12.5" fill="#9b2c68">Che ngẫu nhiên bằng giá trị trung bình của mel</text>
+    <text x="360" y="412" text-anchor="middle" font-size="11.5" fill="#b83280">transforms.py: spec_augment(mel, time_mask=32, freq_mask=24)</text>
+    <text x="360" y="429" text-anchor="middle" font-size="11" fill="#975a16" font-style="italic">⚠ vì sao: chống overfit + mô phỏng điều kiện ghi âm</text>
+
+    <rect x="600" y="320" width="360" height="118" rx="9" fill="#fdf0f5" stroke="#b83280" stroke-width="1.6"/>
+    <text x="780" y="346" text-anchor="middle" font-size="15" font-weight="700" fill="#97266d">Chuẩn hoá z-score PER-SAMPLE</text>
+    <text x="780" y="369" text-anchor="middle" font-size="12.5" fill="#9b2c68">(mel − mean) / std  — tính riêng từng mẫu</text>
+    <text x="780" y="389" text-anchor="middle" font-size="12.5" fill="#9b2c68">mean, std lấy từ chính mẫu đó (không dùng thống kê tập)</text>
+    <text x="780" y="412" text-anchor="middle" font-size="11.5" fill="#b83280">audio_dataset.py:76-77 ( _load_mel )</text>
+    <text x="780" y="429" text-anchor="middle" font-size="11" fill="#975a16" font-style="italic">⚠ rủi ro rò rỉ thống kê rất nhẹ — cần nêu trong báo cáo</text>
+
+    <path d="M480,320 L500,320" stroke="#b83280" stroke-width="2" fill="none" marker-end="url(#ar)"/>
+    <path d="M852,222 L852,300 Q852,320 832,320 L612,320" stroke="#b83280" stroke-width="2" fill="none" marker-end="url(#ar)"/>
+
+    <!-- DataLoader box -->
+    <rect x="180" y="486" width="780" height="72" rx="9" fill="#eef4fb" stroke="#2b6cb0" stroke-width="1.6"/>
+    <text x="570" y="513" text-anchor="middle" font-size="14.5" font-weight="700" fill="#2b6cb0">DataLoader → batch [B, 1, 128, 128] · label [B]  (B = 64)</text>
+    <text x="570" y="536" text-anchor="middle" font-size="12" fill="#1a4a80">dataloaders.py: build_audio_loader · num_workers=4 · persistent_workers · prefetch_factor=4 · pin_memory</text>
+    <text x="570" y="552" text-anchor="middle" font-size="11" fill="#2b6cb0" font-style="italic">Đầu ra: tensor mel đã chuẩn hoá + nhãn 0–6</text>
+
+    <path d="M360,438 L360,482" stroke="#b83280" stroke-width="2" fill="none" marker-end="url(#ar)"/>
+    <path d="M780,438 L780,482" stroke="#b83280" stroke-width="2" fill="none" marker-end="url(#ar)"/>
+
+    <!-- ============ 7. KHU VUC MO HINH ============ -->
+    <rect x="90" y="600" width="960" height="182" rx="10" fill="#fafcff" stroke="#4a5568" stroke-width="2" stroke-dasharray="7 4"/>
+    <text x="112" y="626" font-size="15" font-weight="700" fill="#2d3748">Audio CNN — 4 khối (Conv → BatchNorm → ReLU → Conv → BatchNorm → ReLU → MaxPool) + Global Avg Pool</text>
+    <text x="1028" y="626" text-anchor="end" font-size="11.5" fill="#718096">train từ đầu · không pretrained</text>
+
+    <!-- blocks -->
+    <g>
+      <rect x="112" y="646" width="132" height="62" rx="7" fill="#e6e0f8" stroke="#6b46c1" stroke-width="1.5"/>
+      <text x="178" y="670" text-anchor="middle" font-size="12.5" font-weight="700" fill="#553c9a">Khối 0</text>
+      <text x="178" y="689" text-anchor="middle" font-size="11.5" fill="#44337d">1 → 32 kênh</text>
+      <text x="178" y="703" text-anchor="middle" font-size="10.5" fill="#6b46c1">128×128 → 64×64</text>
+
+      <rect x="272" y="646" width="132" height="62" rx="7" fill="#e6e0f8" stroke="#6b46c1" stroke-width="1.5"/>
+      <text x="338" y="670" text-anchor="middle" font-size="12.5" font-weight="700" fill="#553c9a">Khối 1</text>
+      <text x="338" y="689" text-anchor="middle" font-size="11.5" fill="#44337d">32 → 64 kênh</text>
+      <text x="338" y="703" text-anchor="middle" font-size="10.5" fill="#6b46c1">64×64 → 32×32</text>
+
+      <rect x="432" y="646" width="132" height="62" rx="7" fill="#e6e0f8" stroke="#6b46c1" stroke-width="1.5"/>
+      <text x="498" y="670" text-anchor="middle" font-size="12.5" font-weight="700" fill="#553c9a">Khối 2</text>
+      <text x="498" y="689" text-anchor="middle" font-size="11.5" fill="#44337d">64 → 128 kênh</text>
+      <text x="498" y="703" text-anchor="middle" font-size="10.5" fill="#6b46c1">32×32 → 16×16</text>
+
+      <rect x="592" y="646" width="132" height="62" rx="7" fill="#e6e0f8" stroke="#6b46c1" stroke-width="1.5"/>
+      <text x="658" y="670" text-anchor="middle" font-size="12.5" font-weight="700" fill="#553c9a">Khối 3</text>
+      <text x="658" y="689" text-anchor="middle" font-size="11.5" fill="#44337d">128 → 256 kênh</text>
+      <text x="658" y="703" text-anchor="middle" font-size="10.5" fill="#6b46c1">16×16 → 8×8</text>
+
+      <rect x="752" y="646" width="132" height="62" rx="7" fill="#dbeafe" stroke="#2b6cb0" stroke-width="1.5"/>
+      <text x="818" y="670" text-anchor="middle" font-size="12.5" font-weight="700" fill="#1a4a80">GAP</text>
+      <text x="818" y="689" text-anchor="middle" font-size="11.5" fill="#1a4a80">AvgPool 1×1</text>
+      <text x="818" y="703" text-anchor="middle" font-size="10.5" fill="#2b6cb0">256×1×1</text>
+    </g>
+
+    <path d="M244,677 L268,677" stroke="#6b46c1" stroke-width="2" marker-end="url(#ar)"/>
+    <path d="M404,677 L428,677" stroke="#6b46c1" stroke-width="2" marker-end="url(#ar)"/>
+    <path d="M564,677 L588,677" stroke="#6b46c1" stroke-width="2" marker-end="url(#ar)"/>
+    <path d="M724,677 L748,677" stroke="#6b46c1" stroke-width="2" marker-end="url(#ar)"/>
+
+    <!-- head -->
+    <rect x="904" y="646" width="126" height="62" rx="7" fill="#fce7f3" stroke="#b83280" stroke-width="1.5"/>
+    <text x="967" y="668" text-anchor="middle" font-size="12.5" font-weight="700" fill="#97266d">Head</text>
+    <text x="967" y="686" text-anchor="middle" font-size="11.5" fill="#9b2c68">Dropout 0,45</text>
+    <text x="967" y="701" text-anchor="middle" font-size="10.5" fill="#b83280">FC 256→128→7</text>
+
+    <path d="M884,677 L900,677" stroke="#b83280" stroke-width="2" marker-end="url(#ar)"/>
+
+    <!-- output -->
+    <rect x="330" y="730" width="300" height="38" rx="8" fill="#e8f5ec" stroke="#2f855a" stroke-width="1.6"/>
+    <text x="480" y="754" text-anchor="middle" font-size="14" font-weight="700" fill="#276749">Softmax → 7 lớp cảm xúc</text>
+    <path d="M570,558 L570,590 Q570,610 550,610 L480,610 L480,726" stroke="#2b6cb0" stroke-width="2" fill="none" marker-end="url(#arb)"/>
+
+    <text x="700" y="754" font-size="12.5" fill="#3e4c59">angry · disgust · fear · happy · sad · surprise · neutral</text>
+
+    <!-- loss box -->
+    <rect x="770" y="724" width="270" height="50" rx="8" fill="#fff7e6" stroke="#d69e2e" stroke-width="1.5"/>
+    <text x="905" y="745" text-anchor="middle" font-size="12.5" font-weight="700" fill="#975a16">CrossEntropyLoss (class_weight=inv_sqrt)</text>
+    <text x="905" y="763" text-anchor="middle" font-size="11" fill="#7b5c17">AdamW · lr 0,001 · wd 0,001 · Cosine · 60 epoch</text>
+    <path d="M630,749 L766,749" stroke="#d69e2e" stroke-width="2" marker-end="url(#arw)"/>
+
+    <!-- ======= CHÚ THÍCH ======= -->
+    <text x="18" y="836" font-size="11.5" fill="#718096">Nguồn: mel.py (D-19 — chuẩn mel 2048 duy nhất) · split.py (seed 42, theo speaker) · audio_dataset.py (z-score per-sample) · transforms.py (SpecAugment) · architectures.py (AudioCNN 4 khối)</text>
+  </svg>
+
+  <div class="legend">
+    <div><span class="sw" style="background:#fff7e6"></span> Dữ liệu thô</div>
+    <div><span class="sw" style="background:#eef6ff"></span> Xử lý tín hiệu (mel)</div>
+    <div><span class="sw" style="background:#e8f5ec"></span> Lưu trữ / kết quả</div>
+    <div><span class="sw" style="background:#fdf0f5"></span> Augment &amp; chuẩn hoá</div>
+    <div><span class="sw" style="background:#f0f4f8"></span> Chia tập dữ liệu</div>
+    <div><span class="sw" style="background:#e6e0f8"></span> Khối CNN</div>
+    <div><span class="sw" style="background:#fce7f3"></span> Head phân loại</div>
+  </div>
+  </div>
+
+  <h2>Bảng đối chiếu từng bước với code</h2>
+  <table>
+    <thead><tr><th style="width:26%">Bước trong hình</th><th style="width:34%">Code thực thi</th><th style="width:26%">Tham số / giá trị</th><th style="width:14%">Trạng thái</th></tr></thead>
+    <tbody>
+      <tr><td>Resample + cắt/pad 4 s</td><td><code>src/data/mel.py</code> → <code>wav_sang_mel_128()</code></td><td>16.000 Hz · mono · 4,0 s = 64.000 mẫu</td><td class="ok">Đúng</td></tr>
+      <tr><td>Log-Mel dB</td><td><code>src/data/mel.py</code> → <code>chuan_hoa_mel_128()</code></td><td>n_fft=2048 · hop=512 · n_mels=128 · ref=max · top_db=80 → [-80,0] dB</td><td class="ok">Đúng</td></tr>
+      <tr><td>Cache .npy</td><td><code>src/data/make_processed.py</code> → <code>process_audio()</code></td><td><code>audio_{split}_proc.csv</code> cột <code>mel_path</code></td><td class="ok">Đúng</td></tr>
+      <tr><td>Split 70/15/15 seed 42</td><td><code>src/data/split.py</code></td><td>Âm thanh chia <b>theo speaker</b> (chống leakage)</td><td class="ok">Đúng</td></tr>
+      <tr><td>SpecAugment (train only)</td><td><code>src/data/transforms.py</code> → <code>spec_augment()</code></td><td>freq_mask=24 · time_mask=32 · n_masks=2</td><td class="ok">Đúng</td></tr>
+      <tr><td>z-score</td><td><code>src/data/audio_dataset.py</code> L76-77</td><td><b>Per-sample</b> (không phải thống kê toàn tập)</td><td class="warn">Cần nêu rõ</td></tr>
+      <tr><td>Audio CNN 4 khối</td><td><code>src/models/architectures.py</code> → <code>AudioCNN</code></td><td>1→32→64→128→256 + BN + ReLU + MaxPool</td><td class="ok">Đúng</td></tr>
+      <tr><td>Head FC 256→128→7</td><td><code>architectures.py</code> L88-94</td><td>Dropout 0,45 · FC 256→128 → ReLU → FC 128→7</td><td class="ok">Đúng</td></tr>
+      <tr><td>Loss</td><td><code>src/models/architecture.py</code> → <code>build_loss()</code></td><td>CrossEntropyLoss, class_weight=inv_sqrt</td><td class="ok">Đúng</td></tr>
+      <tr><td>Optimizer</td><td><code>configs/audio.yaml</code></td><td>AdamW · lr 0,001 · wd 0,001 · Cosine · 60 epoch</td><td class="ok">Đúng</td></tr>
+    </tbody>
+  </table>
+
+  <div class="note">
+    <b>Hai điểm cần lưu ý khi trình bày:</b><br>
+    1. <b>z-score theo từng mẫu</b>, không dùng mean/std toàn tập → có rò rỉ thống kê rất nhẹ giữa train và test. Nên nêu rõ trong báo cáo thay vì ghi "chuẩn hoá toàn tập".<br>
+    2. <b>SpecAugment chỉ áp dụng cho train</b> — val/test dùng mel sạch đã chuẩn hoá. Đây là một trong các hướng khắc phục đề xuất cho nhánh tiếng (xem <code>docs/evaluation.md</code> mục 7d).
+  </div>
+</div>
+</body>
+</html>

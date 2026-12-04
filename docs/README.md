@@ -20,7 +20,7 @@
 - `runbook.md` — sổ vận hành end-to-end: split → sanity → train → eval → visualize → demo.
 - `training.md` — quy trình huấn luyện 2 nhánh (2 CLI, 2 bộ config).
 - `evaluation.md` — đánh giá 2 lớp model + pipeline.
-- `visualization.md` — render `report.html` offline.
+- `visualization.md` — render `report.html` offline + **sơ đồ luồng xử lý dữ liệu** (`docs/figures/`).
 - `demo.md` — demo 1 lệnh sinh JSON + `index.html`.
 
 ## Quản trị
@@ -43,3 +43,4 @@
 ariant\) — **chưa chạy train thật** (cần GPU + dữ liệu đầy đủ, đang ở máy khác) | \plan_remaining.md\ khối T · \	raining.md\ mục 5 |
 | Model dùng bao nhiêu tham số? | FaceCNN 11.173.831 · AudioCNN 1.206.439 — **đúng 2 model** | `models.md` |
 | Chạy lại thì dùng lệnh nào? | `python -m src.training.train_cli --config configs/face.yaml` (CLI đã tạo ra checkpoint thực tế) | `training.md` mục 4 |
+| Sơ đồ luồng xử lý dữ liệu để chèn vào báo cáo? | `docs/figures/data_pipeline_audio.png` + `data_pipeline_face.png` — sinh bằng `python -m src.evaluation.plot_pipeline --branch both` | `visualization.md` mục 7 |
