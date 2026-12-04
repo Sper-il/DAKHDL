@@ -1,0 +1,99 @@
+{
+  "n_pairs": 10,
+  "seed": 42,
+  "per_class": 1,
+  "emotions": [
+    "angry",
+    "disgust",
+    "fear",
+    "happy",
+    "sad",
+    "surprise",
+    "neutral",
+    "contempt",
+    "boredom",
+    "excited"
+  ],
+  "pairs": [
+    {
+      "index": 1,
+      "label": 0,
+      "emotion": "angry",
+      "emotion_vi": "Giận dữ",
+      "face": "data/processed/demo/face_01_label0_angry.png",
+      "audio": "data/processed/demo/voice_01_label0_angry.wav"
+    },
+    {
+      "index": 2,
+      "label": 1,
+      "emotion": "disgust",
+      "emotion_vi": "Ghê tởm",
+      "face": "data/processed/demo/face_02_label1_disgust.png",
+      "audio": "data/processed/demo/voice_02_label1_disgust.wav"
+    },
+    {
+      "index": 3,
+      "label": 2,
+      "emotion": "fear",
+      "emotion_vi": "Sợ hãi",
+      "face": "data/processed/demo/face_03_label2_fear.png",
+      "audio": "data/processed/demo/voice_03_label2_fear.wav"
+    },
+    {
+      "index": 4,
+      "label": 3,
+      "emotion": "happy",
+      "emotion_vi": "Vui vẻ",
+      "face": "data/processed/demo/face_04_label3_happy.png",
+      "audio": "data/processed/demo/voice_04_label3_happy.wav"
+    },
+    {
+      "index": 5,
+      "label": 4,
+      "emotion": "sad",
+      "emotion_vi": "Buồn",
+      "face": "data/processed/demo/face_05_label4_sad.png",
+      "audio": "data/processed/demo/voice_05_label4_sad.wav"
+    },
+    {
+      "index": 6,
+      "label": 5,
+      "emotion": "surprise",
+      "emotion_vi": "Ngạc nhiên",
+      "face": "data/processed/demo/face_06_label5_surprise.png",
+      "audio": "data/processed/demo/voice_06_label5_surprise.wav"
+    },
+    {
+      "index": 7,
+      "label": 6,
+      "emotion": "neutral",
+      "emotion_vi": "Trung tính",
+      "face": "data/processed/demo/face_07_label6_neutral.png",
+      "audio": "data/processed/demo/voice_07_label6_neutral.wav"
+    },
+    {
+      "index": 8,
+      "label": 7,
+      "emotion": "contempt",
+      "emotion_vi": "Khinh bỉ",
+      "face": "data/processed/demo/face_08_label7_contempt.png",
+      "audio": "data/processed/demo/voice_08_label7_contempt.wav"
+    },
+    {
+      "index": 9,
+      "label": 8,
+      "emotion": "boredom",
+      "emotion_vi": "Chán nản",
+      "face": "data/processed/demo/face_09_label8_boredom.png",
+      "audio": "data/processed/demo/voice_09_label8_boredom.wav"
+    },
+    {
+      "index": 10,
+      "label": 9,
+      "emotion": "excited",
+      "emotion_vi": "Hào hứng",
+      "face": "data/processed/demo/face_10_label9_excited.png",
+      "audio": "data/processed/demo/voice_10_label9_excited.wav"
+    }
+  ]
+}

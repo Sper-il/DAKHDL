@@ -1,0 +1,52 @@
+# Không gian tìm kiếm siêu tham số — emotion-fusion
+#
+# Yêu cầu đề tài: 5 siêu tham số, mỗi siêu tham số 5 giá trị
+#   -> 5^5 = 3125 tổ hợp, chạy random search N trial
+#   -> mỗi trial train 20 epoch, chọn theo val_f1_macro
+#
+# Dùng bởi:
+#   python -m src.training.tuner --branch face \
+#       --space configs/tuning_space.yaml --trials 30 \
+#       --train-csv data/splits/face_hq_train.csv \
+#       --val-csv data/splits/face_hq_val.csv
+#
+# Chỉ chọn trên val; test set giữ kín tới bước eval cuối.
+
+face:
+  # 5 variant mặt — dùng để so sánh model sau khi tuning xong
+  model_variants:
+    - {name: resnet50_gray, backbone: resnet50, pretrained: true}
+    - {name: resnet50_gray_nopretrain, backbone: resnet50, pretrained: false}
+    - {name: efficientnet_b0_gray, backbone: efficientnet_b0, pretrained: true}
+    - {name: efficientnet_b2_gray, backbone: efficientnet_b2, pretrained: true}
+    - {name: vit_small_gray, backbone: vit_small, pretrained: true}
+
+  # 5 siêu tham số x 5 gia tri
+  hyperparameters:
+    learning_rate: [0.0001, 0.0003, 0.001, 0.003, 0.01]
+    weight_decay: [0.00001, 0.0001, 0.001, 0.01, 0.0005]
+    dropout: [0.0, 0.1, 0.2, 0.3, 0.5]
+    label_smoothing: [0.0, 0.05, 0.1, 0.15, 0.3]
+    class_weight_power: [0.0, 0.25, 0.5, 0.75, 1.5]
+
+audio:
+  # 4 variant tiếng — wav2vec2 nặng nên không đưa vào tuning space
+  model_variants:
+    - {name: cnn_mel_4blocks, input: mel}
+    - {name: bilstm_mel, input: mel}
+    - {name: wav2vec2_base, input: waveform}
+    - {name: wav2vec2_base_finetune, input: waveform}
+
+  # 5 siêu tham số x 5 gia tri
+  hyperparameters:
+    learning_rate: [0.0001, 0.0003, 0.001, 0.003, 0.01]
+    weight_decay: [0.00001, 0.0001, 0.001, 0.01, 0.0005]
+    dropout: [0.0, 0.1, 0.2, 0.3, 0.5]
+    label_smoothing: [0.0, 0.05, 0.1, 0.15, 0.3]
+    spec_augment_prob: [0.0, 0.1, 0.3, 0.5, 0.7]
+
+# --- Chung ---
+epochs: 20          # epoch cho moi trial tuning
+patience: 10        # early stopping trong trial (theo val_f1_macro)
+objective: val_f1_macro
+seed: 42
