@@ -30,8 +30,11 @@ data_datviet.zip
 DataViet/
 
 # --- Models (dùng LFS nếu cần share) ---
-models/checkpoints/
-models/trained/
+# Giữ .gitkeep để giữ cấu trúc thư mục; nội dung model không track
+models/checkpoints/*
+models/trained/*
+!models/checkpoints/.gitkeep
+!models/trained/.gitkeep
 *.pt
 *.pth
 *.onnx
@@ -48,7 +51,8 @@ results/runs/*/steps.csv
 results/runs/*/probs_*.npy
 results/runs/*/labels_*.npy
 results/runs/*/sources_*.npy
-results/demo/*/
+results/demo/*
+!results/demo/.gitkeep
 
 # --- Legacy run dir (đã gộp sang results/runs/<timestamp>/) ---
 /runs/
