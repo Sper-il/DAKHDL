@@ -1,7 +1,7 @@
 # Hệ thống nhận diện cảm xúc con người dựa trên biểu cảm khuôn mặt và tín hiệu âm thanh sử dụng Deep Learning
 
 > Single source of truth cho **đang làm gì, tại sao, và đã làm được gì**.
-> Cập nhật lần cuối: 2026-12-04 (tái cấu trúc project theo chuẩn skill `ai-fusion-workflow` + thu về thang 7 lớp)
+> Cập nhật lần cuối: 2026-12-04 (gộp `origin/main` + khôi phục API bị ghi đè + chuẩn hoá mel 2048)
 
 ## Project Context (Phase 1 — DEFINE)
 | Trường | Giá trị |
@@ -77,6 +77,7 @@ esult.json (du emotion, confidence, probs_fused 7 phan tu tong = 1, inference_ti
 | 18 | **VISUALIZE + DEMO (buoc 3 & 4)** | 2026-12-04 | ✅ | — | `src/evaluation/visualize.py` (confusion matrix, loss curve, F1 tung lop, weight curve), `src/evaluation/visualize_html.py` (`report.html` offline), `src/demo/__main__.py` (CLI 1 lenh); `tests/unit/test_visualize_and_demo.py` 20 test |
 | 19 | **Don file thua + chuyen script goc vao src/** | 2026-12-04 | ✅ | — | xoa `web/scripts/` (11 file trung lap), `plan_remaining.md` o goc, `configs/audio_datviet*.yaml`, `Run/` (195 MB trung lap); chuyen `train.py`→`src/training/train_cli.py`, `evaluate.py`→`src/evaluation/evaluate_cli.py`, `fuse_eval.py`→`src/evaluation/fuse_cli.py`, `app_realtime_fusion.py`→`src/demo/realtime_app.py`, `emotion_predictor.py`→`src/demo/emotion_predictor.py`; sua import tuong doi + duong dan tai 6 file docs |
 | 20 | **Dong bo toan bo docs theo code that** | 2026-12-04 | ✅ | — | quet 19 file docs + README, doi chieu tung khai dinh voi code/checkpoint/config that; sua: trang thai VISUALIZE/DEMO (da lam), 2 model duy nhat (ResNet-18 + VGG4, bo `part_head`/`tone_head`), dataset that (mat 10k can bang 49k/10.5k/10.5k), schema `metrics.json` vs `results.json`, 2 CLI train + 2 bo config, tuning chua trien khai, fusion accuracy 0,8292 |
+| 21 | **Ghep nhanh `origin/main` vao `main` local** | Push de, bo merge | Hai lich su tach roi hoan toan (khong co merge base) -> dung `git merge --allow-unrelated-histories`. Giu ban local cho 55 file conflict (code/docs da rao soat), nhan 153 file moi tu remote (scripts Colab T4, mel cache, tuner, variant search, docs Colab, `configs/tuning_space.yaml`, data demo 2,35 MB). Sua them: `build_mel_cache.py` n_fft 1024→2048 (D-19), khoi phuc API bi ghi de (`variant` trong `architecture.py`, `mode='waveform'` trong `audio_dataset.py`, `compute_metrics`/`format_report` trong `metrics.py`, `load_model`/`plot_confusion` trong `evaluation/__main__.py`, `mode`/`waveform_sec`/`persistent_workers` trong `dataloaders.py`). Verify: 82 passed / 3 skipped, 5 CLI OK, 0 import loi, 2 checkpoint load OK |
 
 ## Decisions Log
 | Ngày | Quyết định | Lựa chọn khác | Lý do |
@@ -129,7 +130,7 @@ esult.json (du emotion, confidence, probs_fused 7 phan tu tong = 1, inference_ti
 - [x] Nhánh realtime webcam/micro: đã có ở `web/` → coi là Should, đã làm.
 - [x] `src/evaluation/visualize.py` + `visualize_html.py` sinh `report.html` — ✅ đã làm (module 18).
 - [x] `src/demo/__main__.py` — demo 1 lệnh — ✅ đã làm (module 18).
-- [ ] Hyperparameter tuning 160 trial/nhánh (khối T) — chưa làm. **Đính chính 2026-12-04**: `src/training/tuner.py` và `configs/tuning_space.yaml` chưa tồn tại; `architectures.py`/`architecture.py` chưa có tham số `variant`; `src/training/__main__.py` chưa có subcommand `tune`.
+- [x] Hyperparameter tuning 160 trial/nhánh (khối T) — **code đã có sau merge 2026-12-04**: `src/training/tuner.py`, `src/training/variant_search.py`, `src/training/baseline.py`, `src/training/colab_perf.py`, `configs/tuning_space.yaml` (5 siêu tham số × 5 giá trị = 3125 tổ hợp, random search N trial). `src/models/architecture.py` đã có tham số `variant` + `FACE_VARIANTS`/`AUDIO_VARIANTS`. **Việc chạy train thật vẫn cần máy có GPU + dữ liệu đầy đủ** (đang ở máy khác).
 - [ ] **Cần chạy trên máy có GPU + dữ liệu audio đầy đủ** — máy hiện tại **không có** `data/raw/{audio,crema,asvp}` (đều gitignore), chỉ còn 6 file demo. Phần train audio đang nằm ở máy khác.
 - [ ] Đo latency end-to-end trên GPU lab.
 - [x] Sửa `configs/face.yaml` + `configs/audio.yaml` cho khớp giá trị checkpoint (`input_size=96`, `dropout` 0,35/0,45) — ✅ đã làm 2026-12-04, xác minh `load_state_dict` missing=0 unexpected=0 cho cả 2 nhánh.

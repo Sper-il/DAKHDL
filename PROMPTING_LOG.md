@@ -492,6 +492,32 @@ Quy tắc: mỗi mục ghi rõ mục tiêu nhỏ, prompt theo bước, kết qu�
 - **Cách kiểm chứng:** Grep toàn `MODEL_WORKFLOW.md` không còn đường dẫn file cũ (`src/models.py`, `src/data_utils.py`, `src/trainer.py`, `src/metrics.py`); đối chiếu mọi đường dẫn mới với file thật trong repo; mã `P-0xx` trong MD liên tục không trùng lặp; CSV khớp 1-1 với MD.
 - **Vấn đề / chỉnh sửa tay:** `PROMPTING_LOG.csv` trước đó thiếu `P-035`/`P-036` (chỉ có 34 dòng trong khi MD có 36 mục) — đã đồng bộ lại khi thêm `P-037` → `P-043`. `PROMPTING_LOG.csv` dùng dấu phẩy làm phân tách nên phải escape mọi trường chứa dấu phẩy bằng dấu nháy kép.
 
+### P-044 | 2026-12-04 13:25 | Cursor | OK
+- **Mục tiêu:** Push toàn bộ code đã thực hiện lên GitHub, nhánh `main`
+- **Prompt:**
+  ```text
+  Push lên github tất cả code đã thực hiện , push nhánh main
+  ```
+- **Kết quả:** Phát hiện `main` local và `origin/main` có **lịch sử git tách rời hoàn toàn** (không có merge base — remote đã bị ghi lại lịch sử ở đâu đó): local 26 commit, remote 29 commit. Không thể push thẳng (sẽ bị từ chối non-fast-forward) nên:
+  1. Tạo 2 nhánh backup: `backup/local-main-before-merge` (f66e301) + `backup/remote-main-snapshot` (1919462).
+  2. `git merge origin/main --allow-unrelated-histories` → **55 file conflict**.
+  3. **Chiến lược giải quyết**: giữ bản **local** cho 55 file conflict (code/docs đã rà soát kỹ: config↔checkpoint parity, mel canonical 2048) + nhận **153 file mới** từ remote (scripts tối ưu Colab T4, `build_mel_cache.py`, `tuner.py`, `variant_search.py`, `baseline.py`, `colab_perf.py`, `configs/tuning_space.yaml`, `docs/colab_*.md`, `docs/spec_tuning.md`, `data/processed/demo/` 2,35 MB).
+  4. **Rà soát lại code sau merge** — phát hiện và sửa:
+     - `src/data/build_mel_cache.py`: file từ remote dùng **`n_fft=1024`** (tối ưu tốc độ) → **lệch checkpoint** → sửa về `2048` + `hop_length=512` + `power_to_db(top_db=80)`.
+     - `src/models/architecture.py`: remote đã ghi đè, mất hỗ trợ `variant` → khôi phục `FACE_VARIANTS`/`AUDIO_VARIANTS`/`RAW_WAVEFORM_VARIANTS` + `build_face_model`/`build_audio_model`/`count_parameters`, giữ mặc định `resnet18_gray`/`cnn_mel_4blocks` để load được checkpoint.
+     - `src/data/audio_dataset.py`: khôi phục `mode='waveform'` (Wav2Vec2) + `_resolve_path` (manifest sinh trên Windows → chạy trên Colab Linux).
+     - `src/data/dataloaders.py`: thêm `mode`/`waveform_sec`/`persistent_workers` (tối ưu Colab T4).
+     - `src/evaluation/metrics.py`: thêm `compute_metrics`/`format_report`/`confusion_to_text` (được `fusion_eval.py` + `scripts/eval_fusion.py` gọi).
+     - `src/evaluation/__main__.py`: thêm `load_model`/`plot_confusion`.
+     - `src/data/transforms.py`: dùng `class TrainFaceTransform` (picklable khi `num_workers > 0` trên Windows) thay closure.
+     - `configs/model_config.yaml`: thêm khoá `variant` cho 2 nhánh.
+  5. **Viết lại** `tests/unit/test_fusion_and_demo.py` (file từ remote viết cho thang 10 lớp + `n_fft=1024`) cho khớp thiết kế 7 lớp + mel 2048.
+  6. Cập nhật `docs/progress_status.md` (module 21) + `MODEL_WORKFLOW.md` (bảng cập nhật mới).
+  7. Commit: `6ef757c` (merge) → `d2fb7dc` (khôi phục API + chuẩn hoá mel).
+- **File thay đổi:** 160 file (153 file mới từ remote + 10 file sửa) + `docs/progress_status.md` + `MODEL_WORKFLOW.md` + `tests/unit/test_fusion_and_demo.py`
+- **Cách kiểm chứng:** `pytest tests/unit -q` → **82 passed, 3 skipped**; script AST quét **toàn bộ** `src/**/*.py` + `scripts/*.py` → **0 lỗi import** (mọi `from src.x import y` đều resolve được); 5 CLI (`src.data`/`src.models`/`src.training`/`src.evaluation`/`src.demo`) chạy OK; cả 2 checkpoint load OK (`num_classes=7`); `build_model` dựng được 5 variant mặt + 2 variant tiếng.
+- **Vấn đề / chỉnh sửa tay:** `scripts/check_balance.py`, `check_files_exist.py`, `viz_report.py`, `verify_final.py` (từ remote) **báo lỗi `FileNotFoundError`** vì cần `data/splits/*.csv` thật — `data/` bị `.gitignore` nên máy này không có (dữ liệu đang ở máy khác). Đây là hạn chế môi trường, không phải lỗi code. Ngoài ra `PROMPTING_LOG.csv` phải escape dấu phẩy trong mọi trường.
+
 ## 📊 Tổng quan nhanh
 
 | Nhóm | Mã | Trạng thái |
@@ -508,6 +534,7 @@ Quy tắc: mỗi mục ghi rõ mục tiêu nhỏ, prompt theo bước, kết qu�
 | Tái cấu trúc repo + VISUALIZE + DEMO | `P-037` → `P-039` | ✅ OK |
 | Rà soát docs bám sát code + đính chính claim | `P-040` → `P-041` | ✅ OK |
 | Chuẩn hóa Mel + khoá config/checkpoint parity | `P-042` → `P-043` | ✅ OK |
+| Gộp `origin/main` + push nhánh `main` | `P-044` | ✅ OK |
 
-> Tổng: **43** mục · OK: **40** · PARTIAL: **3** · FAIL: **0**
+> Tổng: **44** mục · OK: **41** · PARTIAL: **3** · FAIL: **0**
 

@@ -79,6 +79,7 @@ python scripts/prepare_data10k.py --root <data_root>
 | `src/demo/emotion_predictor.py` | → gọi canonical | -80,0 | ✅ **đã sửa** (trước: torchaudio, lệch 18,7 dB) |
 | `src/demo/__main__.py` | → gọi canonical | -80,0 | ✅ **đã sửa** (gọi librosa rời rạc) |
 | `src/data/audio_dataset.py` | → gọi canonical | -80,0 | ✅ **đã sửa** (gọi librosa rời rạc) |
+| `src/data/build_mel_cache.py` | → mel canonical `n_fft=2048`, `hop=512` | -80,0 | ✅ **đã sửa 2026-12-04** (sau gộp `origin/main`: file từ remote dùng `n_fft=1024` → lệch checkpoint) |
 
 **Chi tiết lỗi đã sửa:**
 - `scripts/prepare_datviet.py` + `prepare_data10k.py` dùng **torchaudio** `MelSpectrogram(n_fft=1024)` + `AmplitudeToDB(top_db=80)` → min **-61,9 dB**, lệch chuẩn.

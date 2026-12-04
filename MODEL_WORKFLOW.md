@@ -4,6 +4,17 @@
 > ⚠️ **Mục 7** mô tả thử nghiệm **thang 10 lớp** đã bị bỏ khỏi thiết kế cuối cùng — xem `docs/decisions.md` D-13.
 > Trạng thái thiết kế **hiện tại** (thang 7 lớp): `docs/progress_status.md` · `docs/models.md` · `docs/architecture.md`.
 
+> ### ✅ Cập nhật 2026-12-04 (commit `6ef757c` + `d2fb7dc`) — gộp `origin/main` và khôi phục API
+>
+> | # | Nội dung | Chi tiết |
+> |---|---|---|
+> | 1 | **Gộp 29 commit từ `origin/main`** | Hai lịch sử git tách rời hoàn toàn (không có merge base) → dùng `git merge --allow-unrelated-histories`. Chiến lược: **giữ bản local** cho 55 file conflict (code/docs đã rà soát kỹ) + **nhận 153 file mới** từ remote (scripts tối ưu Colab T4, mel cache, `tuner.py`, `variant_search.py`, `baseline.py`, `colab_perf.py`, `configs/tuning_space.yaml`, `docs/colab_*.md`, `docs/spec_tuning.md`, data demo 2,35 MB). |
+> | 2 | **Sửa bug mel trong `build_mel_cache.py`** | File mới từ remote dùng `n_fft=1024` (nhằm tối ưu tốc độ) → **lệch với checkpoint đã train** (chuẩn 2048). Đã sửa về `n_fft=2048`, `hop_length=512`, `power_to_db(ref=max, top_db=80)`. |
+> | 3 | **Khôi phục API bị ghi đè khi merge** | `src/models/architecture.py`: thêm hỗ trợ `variant` (`FACE_VARIANTS`, `AUDIO_VARIANTS`, `RAW_WAVEFORM_VARIANTS`) + `count_parameters` — mặc định giữ `resnet18_gray` / `cnn_mel_4blocks` để load được checkpoint. `src/data/audio_dataset.py`: thêm `mode='waveform'` (Wav2Vec2) + `_resolve_path` (manifest Windows → Colab Linux). `src/data/dataloaders.py`: thêm `mode`/`waveform_sec`/`persistent_workers`. `src/evaluation/metrics.py`: thêm `compute_metrics`/`format_report`/`confusion_to_text`. `src/evaluation/__main__.py`: thêm `load_model`/`plot_confusion`. |
+> | 4 | **Transform picklable cho Windows** | `src/data/transforms.py` dùng lại `class TrainFaceTransform` (thay closure) — closure không pickle được khi `num_workers > 0` trên Windows. |
+> | 5 | **Khối T — code tuning đã có** | `src/training/tuner.py` (random search N trial × 20 epoch, chọn theo `val_f1_macro`), `src/training/variant_search.py`, `src/training/baseline.py` (baseline/final), `src/training/colab_perf.py` (tối ưu T4: `torch.compile`, AMP, batch auto-tune), `configs/tuning_space.yaml` (5 siêu tham số × 5 giá trị). **Việc chạy train thật cần GPU + dữ liệu đầy đủ** (đang ở máy khác). |
+> | 6 | **Verify sau merge** | `pytest tests/unit -q` → **82 passed, 3 skipped**; 5 CLI (`src.data`/`src.models`/`src.training`/`src.evaluation`/`src.demo`) chạy OK; **0 lỗi import** trong toàn repo; cả 2 checkpoint load OK (`num_classes=7`, `missing=0 unexpected=0`). |
+
 > ### ✅ Cập nhật 2026-12-04 (commit `c6a8dde`) — các sửa đổi đã áp dụng
 >
 > | # | Nội dung | Chi tiết |

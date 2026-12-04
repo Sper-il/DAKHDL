@@ -13,7 +13,7 @@ Dự án nghiên cứu và xây dựng hệ thống nhận diện cảm xúc đa
 
 Đối tượng dùng là sinh viên và giảng viên: chạy trên GPU lab, xem kết quả qua `report.html` mở bằng double-click, demo bằng một lệnh duy nhất. Mọi quyết định Define và Design được chốt trong `docs/progress_status.md`.
 
-> 📋 **Trạng thái hiện tại:** DATA ✅ · MODELS ✅ · TRAINING ✅ · EVALUATION ✅ · VISUALIZE ✅ · DEMO ✅ · WEB CLIENT ✅ · TUNING ⏳
+> 📋 **Trạng thái hiện tại:** DATA ✅ · MODELS ✅ · TRAINING ✅ · EVALUATION ✅ · VISUALIZE ✅ · DEMO ✅ · WEB CLIENT ✅ · TUNING ⏳ (code đã có, chưa chạy train thật)
 > Kế hoạch công việc còn lại: **`docs/plan_remaining.md`**.
 
 ## 2. Problem Statement
@@ -42,7 +42,7 @@ Nhận diện cảm xúc từ khuôn mặt và giọng nói trên **thang 7 lớ
 | Must | Web client realtime (camera + micro) chạy 100% trong trình duyệt | Trình diễn trực tiếp, không cần server |
 | Should | Confusion matrix per-class + phân tích theo nguồn dữ liệu | Phân tích lỗi trung thực, tăng điểm báo cáo |
 | Should | Log chi tiết từng tensor tham số (`params.csv`) | Thấy rõ tham số nào đứng yên, tham số nào bất ổn |
-| Could | Hyperparameter tuning 160 trial/nhánh (khối T) | Vượt baseline sau khi chốt cấu hình |
+| Could | Hyperparameter tuning (khối T — code đã có: `src/training/tuner.py`, `configs/tuning_space.yaml`; chưa chạy train thật) | Vượt baseline sau khi chốt cấu hình |
 
 ✅ Đã xong: `report.html` offline (bước VISUALIZE) · Demo 1 lệnh `python -m src.demo` (bước DEMO).
 
@@ -185,11 +185,11 @@ Lần chạy mới nhất nằm ở `results/runs/<timestamp>/` — mỗi run c�
 - **Lớp `surprise` ở nhánh tiếng chỉ có ở ASVP-ESD** → model có thể học "bộ nào thu âm"; đã tách kết quả theo nguồn để đối chiếu.
 - **Nhánh tiếng chưa đạt ngưỡng 0,70** → đã chẩn đoán là **domain shift giữa 3 corpus**, không phải lỗi model. Hướng khắc phục đã định: augmentation mô phỏng điều kiện ghi âm → train lâu hơn + LR cao hơn → tăng `label_smoothing` → mới đến đổi kiến trúc (xem `docs/evaluation.md` mục 7d).
 - **Chưa đo latency end-to-end** trên đúng phần cứng mục tiêu (GPU lab).
-- Chưa chạy hyperparameter tuning (random search 160 trial/nhánh) — baseline hiện tại dùng cấu hình đã khớp checkpoint.
+- **Chưa chạy hyperparameter tuning** (random search, 5 siêu tham số × 5 giá trị) — baseline hiện tại dùng cấu hình đã khớp checkpoint. *Code tuning đã có trong repo (`src/training/tuner.py`, `variant_search.py`, `baseline.py`, `colab_perf.py`, `configs/tuning_space.yaml`); cần máy có GPU + dữ liệu đầy đủ để chạy.*
 - **Dữ liệu audio để train không nằm trong repo** (`data/` bị gitignore) — phần train nhánh tiếng chạy ở máy có GPU + 3 corpus đầy đủ.
 
 ## 10. Future Improvements
-- Chạy hyperparameter tuning (160 trial/nhánh, random search seed 42) để vượt baseline — xem `docs/plan_remaining.md` khối T.
+- Chạy hyperparameter tuning (random search seed 42, chọn theo `val_f1_macro`) để vượt baseline — lệnh: `python -m src.training.tuner --branch face --space configs/tuning_space.yaml --trials 30` (xem `docs/plan_remaining.md` khối T).
 - Tune trọng số late fusion trên tập val (`tune_on_val: true`).
 - Thu thập dữ liệu audio-video cùng clip để đánh giá fusion trên cặp thật.
 - Đo latency end-to-end trên GPU lab và bổ sung vào `report.html`.

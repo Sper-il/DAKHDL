@@ -131,8 +131,17 @@ lớn nhất của nhánh tiếng:
 | Đọc `.npy` đã cache | ~1,1 ms | **1,3 phút** |
 
 Ngoài ra `librosa.feature.melspectrogram` với `n_fft=2048` (mặc định) mất
-~1715 ms/mẫu trên CPU do fallback scipy. Đổi sang `n_fft=1024` → 13 ms
-(**nhanh hơn 143 lần**), tương quan > 0,988 với `n_fft=2048`.
+~1715 ms/mẫu trên CPU do fallback scipy.
+
+> ⚠️ **Đính chính 2026-12-04 (xem `docs/decisions.md` D-19 & D-21):** một số tài liệu
+> cũ khuyến nghị đổi sang `n_fft=1024` (nhanh hơn ~143 lần, tương quan > 0,988 với
+> `n_fft=2048`) để tăng tốc. **Điều này KHÔNG được áp dụng** vì checkpoint đã train
+> bằng `n_fft=2048` → mel lệch → accuracy suy giảm **âm thầm**.
+> `src/data/build_mel_cache.py` đã được sửa về `n_fft=2048`, `hop_length=512`,
+> `power_to_db(ref=max, top_db=80)`.
+>
+> **Cách tăng tốt đúng cách:** cache mel `.npy` **một lần** rồi đọc lại mỗi epoch
+> (1,1 ms/mẫu, nhanh hơn 12 giờ/epoch) — giữ nguyên chuẩn mel.
 
 Dùng `soundfile` thay `librosa.load` cũng nhanh hơn ~90 lần (4 ms vs 373 ms).
 
@@ -195,7 +204,9 @@ và in ra khuyến nghị cuối cùng.
 3. **Số liệu phải truy được về file.** Mọi khuyến nghị đều kèm log và
    nằm trong `metrics.json`.
 4. **Không đánh đổi độ chính xác với tốc độ** một cách im lặng. TF32 và
-   `n_fft=1024` đều được ghi rõ trong tài liệu và trong code.
+   các tham số tối ưu khác đều được ghi rõ trong tài liệu và trong code.
+   **Riêng `n_fft` phải giữ `2048`** (chuẩn checkpoint) — tốc độ được tăng
+   bằng **cache mel**, không bằng cách đổi tham số mel.
 
 ## 6. Liên kết
 
@@ -204,7 +215,7 @@ và in ra khuyến nghị cuối cùng.
 | `src/training/colab_perf.py` | Module tối ưu (TF32, channels_last, compile, batch size, num_workers) |
 | `scripts/colab_perf_check.py` | Script benchmark & khuyến nghị |
 | `src/data/build_mel_cache.py` | Cache mel `.npy` cho nhánh tiếng |
-| `src/data/audio_dataset.py` | `soundfile` + `n_fft=1024` + đọc cache |
+| `src/data/audio_dataset.py` | `soundfile` + **mel canonical `n_fft=2048`** (`src/data/mel.py`) + đọc cache |
 | `src/training/trainer.py` | `channels_last`, AMP, early stopping |
 | `src/data/dataloaders.py` | `persistent_workers`, `prefetch_factor` |
 | `notebooks/tune_*_colab.ipynb` | Ô tối ưu + `--optimize-perf` |

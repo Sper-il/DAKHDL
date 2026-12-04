@@ -64,18 +64,24 @@ notebooks/tune_colab.ipynb   # notebook chạy toàn bộ trên Colab T4
 
 Sau khi tìm được siêu tham số tốt nhất, **thử thêm các variant khác** với cấu hình thắng (ít trial, ~5 epoch mỗi variant để so sánh nhanh) → chọn model tốt nhất.
 
-## 3. Những gì cần thêm vào code (chưa tồn tại)
+## 3. Những gì cần thêm vào code — trạng thái sau khi gộp `origin/main` (2026-12-04)
 
-| # | Hạng mục | File | Ghi chú |
-|---|---|---|---|
-| 1 | `label_smoothing` | `src/training/trainer.py` | CrossEntropyLoss(..., label_smoothing=X) |
-| 2 | `class_weight_power` | `src/training/trainer.py` | Trọng số lớp = `(1/count)^power`, power=0 → không dùng |
-| 3 | `spec_augment_prob` | `src/data/audio_transforms.py` | `SpecAugment(p=prob)` — đã có tham số `p`, chỉ cần truyền vào |
-| 4 | `dropout` theo variant | `src/training/tuner.py` | Truyền vào `build_model(dropout=...)` |
-| 5 | `tuner.py` | `src/training/tuner.py` | Random search + `trials.csv` |
-| 6 | `baseline.py` | `src/training/baseline.py` | Train config mặc định |
-| 7 | Biểu đồ tuning | `src/evaluation/tuning_report.py` | 6 nhóm biểu đồ + HTML report |
-| 8 | Notebook tuning | `notebooks/tune_colab.ipynb` | Chạy baseline → tuning → train final trên Colab |
+> **Cập nhật 2026-12-04 (xem `docs/decisions.md` D-21):** toàn bộ code khối T **đã có** trong repo. Cột "Trạng thái" bên dưới phản ánh hiện trạng thực tế.
+
+| # | Hạng mục | File | Trạng thái | Ghi chú |
+|---|---|---|---|---|
+| 1 | `label_smoothing` | `src/training/trainer.py` | ✅ Đã có | CrossEntropyLoss(..., label_smoothing=X) |
+| 2 | `class_weight_power` | `src/training/trainer.py` | ✅ Đã có | Trọng số lớp = `(1/count)^power`, power=0 → không dùng |
+| 3 | `spec_augment_prob` | `src/data/audio_transforms.py` | ✅ Đã có | `SpecAugment(p=prob)` |
+| 4 | `dropout` theo variant | `src/training/tuner.py` | ✅ Đã có | Truyền vào `build_model(dropout=...)` |
+| 5 | `tuner.py` | `src/training/tuner.py` | ✅ Đã có | Random search + `trials.csv` + `--resume-trials` |
+| 6 | `baseline.py` | `src/training/baseline.py` | ✅ Đã có | Chế độ `baseline` / `final` (đọc `best_config.json`) |
+| 7 | Biểu đồ tuning | `src/evaluation/tuning_report.py` | ✅ Đã có | 6 nhóm biểu đồ + HTML report |
+| 8 | Notebook tuning | `notebooks/tune_*.ipynb` | ✅ Đã có | Chạy baseline → tuning → train final trên Colab |
+| 9 | Hỗ trợ `variant` | `src/models/architecture.py` | ✅ Đã có | `build_model(kind, variant=...)` + `FACE_VARIANTS`/`AUDIO_VARIANTS` |
+| 10 | Không gian tìm kiếm | `configs/tuning_space.yaml` | ✅ Đã có | 5 siêu tham số × 5 giá trị |
+| 11 | Subcommand `tune` | `src/training/__main__.py` | ⏳ Chưa có | Dùng `python -m src.training.tuner` |
+| 12 | **Chạy train thật** | — | ⏳ Chưa chạy | Cần GPU + dữ liệu đầy đủ (`data/` bị gitignore, đang ở máy khác) |
 
 ## 4. Biểu đồ quan sát quá trình train (yêu cầu #4)
 

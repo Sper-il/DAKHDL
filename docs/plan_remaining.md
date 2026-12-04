@@ -139,14 +139,16 @@ python -m src.training --branch audio \
 - Chỉ giữ checkpoint của trial thắng: `models/checkpoints/<branch>/tuning_best.pt` + `tuning_best_config.yaml`.
 - Cần `--resume` để bỏ qua trial đã chạy khi bị crash.
 
-**Lệnh (⚠️ CHƯA tồn tại — cần làm bước 1.4 trước):**
+**Lệnh (⚠️ dùng `python -m src.training.tuner` — `src/training/__main__.py` chưa có subcommand `tune`):**
 ```bash
-# Sau khi tạo `src/training/tuner.py` và thêm subcommand `tune` vào `src/training/__main__.py`:
-python -m src.training tune --branch face \
-  --space configs/tuning_space.yaml --trials 40
+# Code đã có sau khi gộp `origin/main` (2026-12-04): `src/training/tuner.py` + `configs/tuning_space.yaml`
+python -m src.training.tuner --branch face \
+  --space configs/tuning_space.yaml --trials 40 \
+  --train-csv data/splits/face_hq_train.csv --val-csv data/splits/face_hq_val.csv
 
-python -m src.training tune --branch audio \
-  --space configs/tuning_space.yaml --trials 40
+python -m src.training.tuner --branch audio \
+  --space configs/tuning_space.yaml --trials 40 \
+  --train-csv data/splits/audio_hq_train.csv --val-csv data/splits/audio_hq_val.csv
 ```
 
 **Đạt khi:** lệnh `train` cũ vẫn chạy y như trước; lệnh `tune` sinh `trials.csv` có ≥ 40 dòng, cột `val_f1_macro` điền hết.
@@ -394,11 +396,11 @@ python -m src.demo \
 
 | File | Trạng thái | Bước |
 |------|-----------|------|
-| `configs/tuning_space.yaml` | ⏳ Tạo mới | 1.3 |
-| `src/training/tuner.py` | ⏳ Tạo mới | 1.4 |
-| `src/models/architectures.py` | ⏳ **Chưa làm** — cần thêm variant cho 4 backbone (hiện chỉ có `FaceCNN` + `AudioCNN`) | 1.3 |
-| `src/models/architecture.py` | ⏳ **Chưa làm** — `build_model` chưa hỗ trợ tham số `variant` | 1.3 |
-| `src/training/__main__.py` | ⏳ **Chưa làm** — chưa có subcommand `tune` (hiện chỉ `--branch/--config/--data-config/--model-config/--train-csv/--val-csv/--epochs/--sanity`) | 1.4 |
+| `configs/tuning_space.yaml` | ✅ Đã làm (2026-12-04, từ `origin/main`) | 1.3 |
+| `src/training/tuner.py` | ✅ Đã làm (2026-12-04, từ `origin/main`) | 1.4 |
+| `src/models/architectures.py` | ✅ Đã làm — `src/models/architecture.py` có hỗ trợ `variant` + `FACE_VARIANTS`/`AUDIO_VARIANTS` | 1.3 |
+| `src/models/architecture.py` | ✅ Đã làm — `build_model(kind, variant=..., num_classes=..., ...)` + `build_face_model`/`build_audio_model`/`count_parameters` | 1.3 |
+| `src/training/__main__.py` | ⏳ **Chưa làm** — chưa có subcommand `tune` (dùng `python -m src.training.tuner --branch ...`); hiện chỉ `--branch/--config/--data-config/--model-config/--train-csv/--val-csv/--epochs/--sanity` | 1.4 |
 | `src/evaluation/metrics.py` | ✅ Đã làm | 2.1 |
 | `src/evaluation/__main__.py` | ✅ Đã làm | 2.2 |
 | `src/evaluation/visualize.py` | ✅ Đã làm | 3.1 |
@@ -406,12 +408,16 @@ python -m src.demo \
 | `src/data/make_demo.py` | ✅ Đã làm | 4.1 |
 | `src/demo/__main__.py` | ✅ Đã làm | 4.2 |
 
-> ⚠️ **Đính chính 2026-12-04:** bảng này trước đây ghi "✅ Sửa xong" cho `src/models/architectures.py`, `src/models/architecture.py` và `src/training/__main__.py` (bước 1.3–1.4) — nhưng **kiểm chứng trực tiếp** cho thấy:
-> - `src/models/architectures.py` **không có** tham số `variant`, không có `mobilenet_v2` / `small_cnn` / `n_blocks`.
-> - `src/models/architecture.py::build_model()` **không có** tham số `variant`.
-> - `src/training/__main__.py` **không có** subcommand `tune`.
+> ✅ **Cập nhật 2026-12-04 (sau khi gộp `origin/main` — xem `docs/decisions.md` D-21):** phần lớn **code khối T đã có**:
+> - `configs/tuning_space.yaml` — 5 siêu tham số × 5 giá trị (5⁵ = 3125 tổ hợp), chọn theo `val_f1_macro`.
+> - `src/training/tuner.py` — random search N trial × 20 epoch, hỗ trợ `--resume-trials`.
+> - `src/training/variant_search.py` — so sánh 5 biến thể model mặt.
+> - `src/training/baseline.py` — chế độ `baseline` / `final` (đọc `best_config.json`).
+> - `src/training/colab_perf.py` — tối ưu T4 (`torch.compile`, AMP, tự chọn batch size / num_workers).
+> - `src/models/architecture.py` — tham số `variant` + `FACE_VARIANTS`/`AUDIO_VARIANTS`/`RAW_WAVEFORM_VARIANTS`.
 >
-> → Toàn bộ khối T (T0–T6) **chưa triển khai**. Các lệnh `python -m src.training tune ...` trong tài liệu này và `docs/training.md` là **đặc tả thiết kế**, không phải lệnh chạy được.
+> ⚠️ **Còn lại:** (1) `src/training/__main__.py` chưa có subcommand `tune` (dùng `python -m src.training.tuner`); (2) **chưa chạy train thật** — cần máy có GPU + dữ liệu đầy đủ (`data/` bị gitignore, đang ở máy khác).
+> → Lệnh chạy thực tế: `python -m src.training.tuner --branch face --space configs/tuning_space.yaml --trials 30 --train-csv ... --val-csv ...`
 
 > Cơ chế kiểm tra placeholder do `scripts/check_pending_modules.py` + `tests/unit/test_pending_modules.py` theo dõi — chạy `python scripts/check_pending_modules.py` trước khi commit.
 

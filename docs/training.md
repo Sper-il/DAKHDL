@@ -110,58 +110,65 @@ python -m src.training.train_cli --config configs/face.yaml --run-dir results/ru
 python -m src.training.train_cli --config configs/face.yaml --init-ckpt <best.pt> --set train.lr=0.0005
 ```
 
-## 5. Tìm kiếm siêu tham số (4 model × 6 tham số × 6–7 giá trị) — CHƯA TRIỂN KHAI
+## 5. Tìm kiếm siêu tham số (5 model variants × 5 tham số × 5 giá trị) — CODE ĐÃ CÓ, CHƯA CHẠY TRAIN THẬT
 
-> **Trạng thái: chưa làm.** Chưa có `configs/tuning_space.yaml` và `src/training/tuner.py` trong repo — khối T của `docs/plan_remaining.md` chưa thực hiện.
+> **Cập nhật 2026-12-04 (sau khi gộp `origin/main` — `docs/decisions.md` D-21):** **code khối T đã có trong repo**:
+> - `configs/tuning_space.yaml` — không gian tìm kiếm: 5 variant mặt × **5 siêu tham số × 5 giá trị** (5⁵ = 3125 tổ hợp), chọn theo `val_f1_macro`.
+> - `src/training/tuner.py` — random search N trial × 20 epoch, hỗ trợ `--resume-trials`.
+> - `src/training/variant_search.py` — so sánh các biến thể model.
+> - `src/training/baseline.py` — chế độ `baseline` / `final` (đọc `best_config.json`).
+> - `src/training/colab_perf.py` — tối ưu Colab T4 (`torch.compile`, AMP, tự chọn batch size / num_workers).
+> - `src/models/architecture.py` — tham số `variant` + `FACE_VARIANTS` / `AUDIO_VARIANTS` / `RAW_WAVEFORM_VARIANTS`.
 >
-> Đây là **đặc tả thiết kế** cho bước T0–T6, chưa phải mô tả code đang chạy.
+> ⚠️ **Còn lại:** (1) `src/training/__main__.py` **chưa có** subcommand `tune` → dùng `python -m src.training.tuner`; (2) **chưa chạy train thật** — cần máy có GPU + dữ liệu đầy đủ (`data/` bị `.gitignore`, đang nằm ở máy khác).
 
-Kế hoạch: mỗi nhánh thử **4 model variants** × **6 siêu tham số** (mỗi tham số 6–7 giá trị) = random search **160 trial/nhánh**, so sánh theo `val_f1_macro`, chọn cấu hình tốt nhất.
+Kế hoạch: mỗi nhánh thử **5 model variants** × **5 siêu tham số** (mỗi tham số 5 giá trị) = random search **N trial/nhánh**, so sánh theo `val_f1_macro`, chọn cấu hình tốt nhất.
 
 > Chi tiết đầy đủ (từng bước, lệnh chạy, output, DoD): **`docs/plan_remaining.md` — Bước 1.3 → 1.6**.
 
-**Khai báo không gian tìm kiếm (dự kiến tạo)** — `configs/tuning_space.yaml`:
+**Khai báo không gian tìm kiếm** — `configs/tuning_space.yaml` (đã có trong repo):
 ```yaml
 face:
   model_variants:
-    - {name: resnet18_gray, backbone: resnet18, pretrained: true}
-    - {name: resnet18_gray_nopretrain, backbone: resnet18, pretrained: false}
-    - {name: mobilenetv2_gray, backbone: mobilenet_v2, pretrained: true}
-    - {name: small_cnn, backbone: small_cnn, pretrained: false}
+    - {name: resnet50_gray, backbone: resnet50, pretrained: true}
+    - {name: resnet50_gray_nopretrain, backbone: resnet50, pretrained: false}
+    - {name: efficientnet_b0_gray, backbone: efficientnet_b0, pretrained: true}
+    - {name: efficientnet_b2_gray, backbone: efficientnet_b2, pretrained: true}
+    - {name: vit_small_gray, backbone: vit_small, pretrained: true}
   hyperparameters:
-    learning_rate: [0.0001, 0.0003, 0.001, 0.003, 0.01, 0.00003]
-    weight_decay: [0.00001, 0.0001, 0.001, 0.01, 0.00005, 0.0005]
-    batch_size: [32, 64, 128, 16, 96, 256]
-    dropout: [0.0, 0.1, 0.2, 0.3, 0.4, 0.5]
-    label_smoothing: [0.0, 0.05, 0.1, 0.15, 0.2, 0.3]
-    class_weight_power: [0.0, 0.25, 0.5, 0.75, 1.0, 1.5]
-  epochs: 12
-  patience: 4
+    learning_rate: [0.0001, 0.0003, 0.001, 0.003, 0.01]
+    weight_decay: [0.00001, 0.0001, 0.001, 0.00005, 0.0005]
+    batch_size: [32, 64, 128, 16, 256]
+    dropout: [0.0, 0.1, 0.3, 0.4, 0.5]
+    label_smoothing: [0.0, 0.05, 0.1, 0.2, 0.3]
+  epochs: 20
+  patience: 10
   objective: val_f1_macro
 ```
 
-**Chạy (dự kiến — lệnh này CHƯA tồn tại trong repo)** — `src/training/tuner.py`:
+**Chạy** — `src/training/tuner.py` (đã có trong repo):
 ```bash
 # ⚠️ CLI `python -m src.training tune` CHƯA được cài đặt — `src/training/__main__.py`
 # hiện chỉ có `--branch/--config/--data-config/--model-config/--train-csv/--val-csv/--epochs/--sanity`.
-# Cần tạo `src/training/tuner.py` + thêm subcommand `tune` trước khi chạy.
-python -m src.training tune --branch face \
-  --space configs/tuning_space.yaml --trials 40
+# Dùng module riêng: `python -m src.training.tuner`.
+python -m src.training.tuner --branch face \
+  --space configs/tuning_space.yaml --trials 40 \
+  --train-csv data/splits/face_hq_train.csv --val-csv data/splits/face_hq_val.csv
 
-python -m src.training tune --branch audio \
-  --space configs/tuning_space.yaml --trials 40
+python -m src.training.tuner --branch audio \
+  --space configs/tuning_space.yaml --trials 40 \
+  --train-csv data/splits/audio_hq_train.csv --val-csv data/splits/audio_hq_val.csv
 ```
 
-**6 siêu tham số được chỉnh:**
+**5 siêu tham số được chỉnh** (mỗi tham số 5 giá trị — xem `configs/tuning_space.yaml`):
 
 | # | Tham số | Mặt — giá trị thử | Tiếng — giá trị thử |
 |---|---------|-------------------|--------------------|
-| 1 | `learning_rate` | 1e-4 / 3e-4 / 1e-3 / 3e-3 / 1e-2 / 3e-5 | (giống mặt) |
-| 2 | `weight_decay` | 1e-5 / 1e-4 / 1e-3 / 1e-2 / 5e-5 / 5e-4 | (giống mặt) |
-| 3 | `batch_size` | 16 / 32 / 64 / 96 / 128 / 256 | 8 / 16 / 32 / 64 / 96 / 128 |
-| 4 | `dropout` | 0,0 / 0,1 / 0,2 / 0,3 / 0,4 / 0,5 | (giống mặt) |
-| 5 | `label_smoothing` | 0,0 / 0,05 / 0,1 / 0,15 / 0,2 / 0,3 | (giống mặt) |
-| 6 | `class_weight_power` | 0,0 / 0,25 / 0,5 / 0,75 / 1,0 / 1,5 | `spec_augment_prob`: 0,0 / 0,1 / 0,2 / 0,3 / 0,4 / 0,5 |
+| 1 | `learning_rate` | 1e-4 / 3e-4 / 1e-3 / 3e-3 / 1e-2 | (giống mặt) |
+| 2 | `weight_decay` | 1e-5 / 1e-4 / 1e-3 / 5e-5 / 5e-4 | (giống mặt) |
+| 3 | `batch_size` | 16 / 32 / 64 / 128 / 256 | (giống mặt) |
+| 4 | `dropout` | 0,0 / 0,1 / 0,3 / 0,4 / 0,5 | (giống mặt) |
+| 5 | `label_smoothing` | 0,0 / 0,05 / 0,1 / 0,2 / 0,3 | (giống mặt) |
 
 **Output:**
 ```

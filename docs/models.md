@@ -20,13 +20,16 @@ probs_face + probs_audio → Late Fusion (w_face * p_face + w_audio * p_audio) �
 
 Mã nguồn: `src/models/architectures.py` (định nghĩa `FaceCNN` + `AudioCNN`), `src/models/fusion.py` (`fuse_probs`), dựng chung qua `src/models/architecture.py::build_model(kind)`.
 
-## 1b. Các biến thể model (hyperparameter tuning) — CHƯA TRIỂN KHAI
+## 1b. Các biến thể model (hyperparameter tuning) — CODE ĐÃ CÓ, CHƯA CHẠY TRAIN THẬT
 
-> **Trạng thái: chưa làm.** Bước 1.3–1.6 của `docs/plan_remaining.md` chưa thực hiện — hiện chưa có `configs/tuning_space.yaml` và `src/training/tuner.py` trong repo.
+> **Cập nhật 2026-12-04 (sau khi gộp `origin/main` — `docs/decisions.md` D-21):** code khối T **đã có**:
+> - `src/models/architecture.py::build_model(kind, variant=..., ...)` — hỗ trợ tham số `variant` + `build_face_model` / `build_audio_model` / `count_parameters` + hằng `FACE_VARIANTS` / `AUDIO_VARIANTS` / `RAW_WAVEFORM_VARIANTS`.
+> - `configs/tuning_space.yaml` — 5 variant mặt × 5 siêu tham số × 5 giá trị.
+> - `src/training/tuner.py`, `src/training/variant_search.py`, `src/training/baseline.py`, `src/training/colab_perf.py`.
 >
-> ⚠️ **Kiểm chứng 2026-12-04:** `src/models/architectures.py` **không có** tham số `variant`, không có `mobilenet_v2` / `small_cnn` / `n_blocks`. `src/models/architecture.py::build_model()` không có tham số `variant`. `src/training/__main__.py` **không có** subcommand `tune`. Toàn bộ khối T (T0–T6) chưa triển khai.
+> ⚠️ **Còn lại:** `src/training/__main__.py` **chưa có** subcommand `tune` (dùng `python -m src.training.tuner`); và **chưa chạy train thật** — cần máy có GPU + dữ liệu đầy đủ (`data/` bị `.gitignore`, đang ở máy khác).
 >
-> Kế hoạch dự kiến: mỗi nhánh thử **4 kiến trúc** × **6 siêu tham số** (mỗi siêu tham số 6–7 giá trị), random search 40 trial/variant = **160 trial mỗi nhánh**. Chi tiết ở `docs/plan_remaining.md` khối T (T0–T6) và `docs/training.md` mục 5.
+> Kế hoạch: mỗi nhánh thử **5 kiến trúc** × **5 siêu tham số** (mỗi siêu tham số 5 giá trị = 5⁵ = 3125 tổ hợp), random search N trial, chọn theo `val_f1_macro`. Chi tiết ở `docs/plan_remaining.md` khối T và `docs/training.md` mục 5.
 >
 > **Quy tắc:** chỉ chọn siêu tham số trên **val**. Test set giữ kín tới bước eval cuối.
 >
@@ -37,9 +40,19 @@ Mã nguồn: `src/models/architectures.py` (định nghĩa `FaceCNN` + `AudioCNN
 | Nhánh | Variant | Kiến trúc | Ghi chú |
 |-------|---------|-----------|---------|
 | Mặt | `resnet18_gray` | ResNet-18 1 kênh, pretrained, `input_size=96` | Baseline — run `20261202-055803` |
-| Tiếng | `cnn_4blocks` | 4 khối conv + GAP + MLP, `dropout=0.45` | Baseline — run `20261117-063812` |
+| Tiếng | `cnn_mel_4blocks` | 4 khối conv + GAP + MLP, `dropout=0.45` | Baseline — run `20261117-063812` |
 
-**6 siêu tham số** dự kiến dùng khi tuning: `learning_rate`, `weight_decay`, `batch_size`, `dropout`, `label_smoothing`, và `class_weight_power` (mặt) / `spec_augment_prob` (tiếng).
+**Các variant khác có thể dùng khi tuning** (xem `FACE_VARIANTS` / `AUDIO_VARIANTS` trong `src/models/architecture.py`):
+
+| Nhánh | Variant | Kiến trúc |
+|-------|---------|-----------|
+| Mặt | `resnet50_gray` / `resnet50_gray_nopretrain` | ResNet-50 1 kênh |
+| Mặt | `efficientnet_b0_gray` / `efficientnet_b2_gray` | EfficientNet grayscale |
+| Mặt | `vit_small_gray` | ViT-small |
+| Tiếng | `bilstm_mel` | CNN + BiLSTM trên phổ Mel |
+| Tiếng | `wav2vec2_base` / `wav2vec2_base_finetune` | Wav2Vec2 (nhận **waveform thô**, `mode='waveform'`) |
+
+**5 siêu tham số** dùng khi tuning: `learning_rate`, `weight_decay`, `batch_size`, `dropout`, `label_smoothing` (thêm `class_weight_power` cho mặt / `spec_augment_prob` cho tiếng).
 
 ## 2. Danh mục cảm xúc
 Thứ tự cố định dùng chung cho **cả 2 nhánh**, 7 lớp:

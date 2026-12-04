@@ -185,3 +185,24 @@
 - **Quyết định**: Đính chính tất cả claim đó thành **"⏳ Chưa làm"** và đánh dấu các lệnh `tune` là **đặc tả thiết kế, không phải lệnh chạy được**.
 - **Lý do**: Claim sai làm người đọc tưởng repo hoàn thành, và không thể chạy được lệnh được ghi là "chạy lệnh này".
 - **Hệ quả**: Đã bổ sung bảng "Đính chính 2026-12-04" trong `docs/plan_remaining.md`, `docs/training.md`, `docs/models.md`.
+
+### D-21: Gộp `origin/main` bằng `--allow-unrelated-histories`, giữ bản local cho code đã rà soát (2026-12-04)
+- **Bối cảnh**: `main` local (26 commit) và `origin/main` (29 commit) có **lịch sử git tách rời hoàn toàn** — `git merge-base` trả về rỗng (không có commit cha chung). Nguyên nhân: lịch sử remote đã bị ghi lại (force-push) ở đâu đó trước đây. Không thể push thẳng (non-fast-forward), cũng không thể merge thông thường (`fatal: refusing to merge unrelated histories`).
+- **Quyết định**:
+  1. Tạo 2 nhánh backup trước khi merge: `backup/local-main-before-merge` (f66e301) + `backup/remote-main-snapshot` (1919462).
+  2. `git merge origin/main --allow-unrelated-histories` → 55 file conflict.
+  3. **Giữ bản local** cho toàn bộ 55 file conflict — vì chúng là code/docs đã được rà soát kỹ (config↔checkpoint parity D-18, mel canonical D-19).
+  4. **Nhận 153 file mới** từ remote: scripts tối ưu Colab T4, `src/data/build_mel_cache.py`, `src/training/{tuner,variant_search,baseline,colab_perf}.py`, `src/data/audio_transforms.py`, `configs/tuning_space.yaml`, `docs/{colab_notebook,colab_t4,spec_tuning}.md`, `data/processed/demo/` (2,35 MB).
+- **Rà soát lại sau merge** (bắt buộc — remote dùng thang 10 lớp + `n_fft=1024`):
+  1. `src/data/build_mel_cache.py`: `n_fft=1024` (tối ưu tốc độ) → **lệch checkpoint** → sửa về `2048` + `hop_length=512` + `power_to_db(top_db=80)`.
+  2. `src/models/architecture.py`: remote đã ghi đè, mất hỗ trợ `variant` → khôi phục `FACE_VARIANTS`/`AUDIO_VARIANTS`/`RAW_WAVEFORM_VARIANTS` + `build_face_model`/`build_audio_model`/`count_parameters`; mặc định giữ `resnet18_gray`/`cnn_mel_4blocks` để load được checkpoint 7 lớp.
+  3. `src/data/audio_dataset.py`: khôi phục `mode='waveform'` (Wav2Vec2) + `_resolve_path` (manifest Windows → Colab Linux).
+  4. `src/data/dataloaders.py`: thêm `mode`/`waveform_sec`/`persistent_workers`.
+  5. `src/evaluation/metrics.py`: thêm `compute_metrics`/`format_report`/`confusion_to_text` (được `fusion_eval.py` + `scripts/eval_fusion.py` gọi).
+  6. `src/evaluation/__main__.py`: thêm `load_model`/`plot_confusion`.
+  7. `src/data/transforms.py`: dùng `class TrainFaceTransform` (picklable khi `num_workers > 0` trên Windows) thay closure.
+  8. `configs/model_config.yaml`: thêm khoá `variant` cho 2 nhánh.
+  9. `tests/unit/test_fusion_and_demo.py`: file từ remote viết cho thang 10 lớp + `n_fft=1024` → viết lại cho thang 7 lớp + mel 2048.
+- **Lý do**: Push trực tiếp sẽ mất toàn bộ công việc local (26 commit); force-push sẽ mất 29 commit remote (gồm scripts tối ưu Colab T4 đã tốn công). Merge + giữ bản local cho phần đã rà soát là phương án ít rủi ro nhất.
+- **Kiểm chứng**: `pytest tests/unit -q` → **82 passed, 3 skipped**; script AST quét toàn bộ `src/**/*.py` + `scripts/*.py` → **0 lỗi import**; 5 CLI chạy OK; cả 2 checkpoint load OK (`num_classes=7`); `build_model` dựng được 5 variant mặt + 2 variant tiếng.
+- **Hệ quả**: Cập nhật `docs/progress_status.md` (module 21), `MODEL_WORKFLOW.md` (bảng cập nhật), `PROMPTING_LOG.md`/`.csv` (P-044). Claim "khối T chưa triển khai" ở D-20 được đính chính: **code đã có**, chỉ còn chạy train thật trên máy có GPU + dữ liệu.
