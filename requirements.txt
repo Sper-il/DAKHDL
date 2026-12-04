@@ -5,3 +5,6 @@ pandas>=1.5
 pyyaml>=6.0
 matplotlib>=3.6
 tensorboard>=2.12
+librosa>=0.10          # chuẩn Mel-spectrogram canonical (src/data/mel.py) — BẮT BUỘC
+scipy>=1.10            # librosa phụ thuộc scipy
+soundfile>=0.12        # librosa phụ thuộc soundfile để đọc/ghi WAV

@@ -66,16 +66,28 @@ python scripts/prepare_data10k.py --root <data_root>
 
 ## 4b. Quy ước Mel-spectrogram (bắt buộc dùng chung)
 
-> ⚠️ **Có 2 quy ước mel khác nhau trong repo — dùng sai là mô hình hỏng âm thầm.** Kiểm chứng 2026-12-04 trên `data/processed/demo/voice_01_label6.wav`:
+> ✅ **Đã chuẩn hóa 2026-12-04 (D-19).** Tất cả đường sinh mel trong repo giờ gọi **chung một hàm canonical**: `src/data/mel.py::wav_sang_mel_128()`.
 
-| Nguồn | Cách tính | Min dB | Dùng cho checkpoint? |
+| Đường sinh mel | Thư viện | min dB | Trạng thái |
 |---|---|---|---|
-| `src/data/make_processed.py` | `librosa.feature.melspectrogram(n_mels=128)` + `librosa.power_to_db(ref=np.max)` | **-80,0** | ✅ **CÓ** — nguồn tạo ra 21.109 mel của checkpoint audio |
-| Web client `web/src/utils/melSpectrogram128.ts` | librosa, `n_fft=2048`, `hop=512`, `top_db=80` | **-80,0** | ✅ khớp tuyệt đối với dòng trên (`max_abs_diff = 0.000000`) |
-| `scripts/prepare_data10k.py` (qua `scripts/prepare_datviet.py`) | `torchaudio.MelSpectrogram` + `AmplitudeToDB(top_db=80)` | **-61,9** | ❌ **KHÔNG** — lệch quy ước |
+| `src/data/mel.py` (**canonical**) | librosa, `n_fft=2048`, `hop=512` | **-80,0** | ✅ nguồn sự thật duy nhất |
+| `src/data/make_processed.py` | → gọi canonical | -80,0 | ✅ nguồn tạo 21.109 mel của checkpoint |
+| `web/src/utils/melSpectrogram128.ts` | librosa, `n_fft=2048`, `hop=512` | -80,0 | ✅ khớp tuyệt đối (`max_abs_diff = 0.000000`) |
+| `scripts/prepare_datviet.py` | → gọi canonical | -80,0 | ✅ **đã sửa** (trước: torchaudio -61,9) |
+| `scripts/prepare_data10k.py` | → gọi canonical | -80,0 | ✅ **đã sửa** (trước: torchaudio -61,9) |
+| `src/demo/realtime_app.py` | → gọi canonical | -80,0 | ✅ **đã sửa** (trước: torchaudio, lệch 18,7 dB) |
+| `src/demo/emotion_predictor.py` | → gọi canonical | -80,0 | ✅ **đã sửa** (trước: torchaudio, lệch 18,7 dB) |
+| `src/demo/__main__.py` | → gọi canonical | -80,0 | ✅ **đã sửa** (gọi librosa rời rạc) |
+| `src/data/audio_dataset.py` | → gọi canonical | -80,0 | ✅ **đã sửa** (gọi librosa rời rạc) |
 
-- Đường `prepare_data10k.py --include-audio` chỉ dùng cho bộ `audio_wav_10k` thử nghiệm, **không** phải nguồn của checkpoint audio.
-- Khi sinh lại mel cho nhánh tiếng, dùng `python -m src.data.make_processed --audio-only`.
+**Chi tiết lỗi đã sửa:**
+- `scripts/prepare_datviet.py` + `prepare_data10k.py` dùng **torchaudio** `MelSpectrogram(n_fft=1024)` + `AmplitudeToDB(top_db=80)` → min **-61,9 dB**, lệch chuẩn.
+- `src/demo/realtime_app.py` + `emotion_predictor.py` dùng **torchaudio** `n_fft=1024` + `AmplitudeToDB` (mặc định `ref=1.0`, **không** phải `ref=max`) → giá trị max là **+18 dB** thay vì **0 dB**, lệch trung bình **18,7 dB**, cực đại **66 dB** so với checkpoint → **accuracy realtime suy giảm âm thầm**.
+
+**Quy tắc:**
+- Không được gọi `librosa`/`torchaudio` trực tiếp để tạo mel — luôn gọi `src/data/mel.py`.
+- Test chống tái phát: `tests/unit/test_mel_standard.py` (11 test) — kiểm tra khớp **tuyệt đối** với cách tính gốc của checkpoint, với web client, và với từng đường trong repo.
+- `requirements.txt` phải có `librosa` (trước đó thiếu → cài từ scratch sẽ crash `make_processed.py`).
 - Chuẩn hóa sau đó là **toàn cục theo tập train** (mean -58,3231 / std 21,0296), không phải theo từng mẫu.
 
 ## 5. Ghi chú

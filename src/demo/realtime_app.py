@@ -21,7 +21,7 @@ import cv2
 import numpy as np
 import torch
 import torch.nn.functional as F
-import torchaudio.transforms as T
+# Sửa 2026-12-04 (D-19): bỏ `torchaudio` — mel dùng chuẩn canonical `src/data/mel.py`.
 
 try:
     from PIL import Image, ImageDraw, ImageFont
@@ -109,8 +109,11 @@ THOI_GIAN_MAT_MAT_TOI_DA = 1.0                           # Số giây mất mặ
 # ==========================================
 # BỘ BIẾN ĐỔI DỮ LIỆU & PHÁT HIỆN KHUÔN MẶT
 # ==========================================
-bo_bien_doi_mel = T.MelSpectrogram(sample_rate=TAN_SO_LAY_MAU, n_fft=1024, hop_length=512, n_mels=KICH_THUOC_PHO_MEL)
-bo_doi_sang_db = T.AmplitudeToDB(stype="power", top_db=80)
+# Sửa 2026-12-04 (D-19): bỏ `torchaudio` — mel dùng chuẩn canonical `src/data/mel.py`
+# (librosa, min -80 dB), khớp tuyệt đối checkpoint audio + web client.
+# Giữ 2 tên biến để không phá code gọi cũ (giá trị None = không dùng nữa).
+bo_bien_doi_mel = None
+bo_doi_sang_db = None
 
 TEN_FILE_HAAR = "haarcascade_frontalface_default.xml"
 _danh_sach_ung_vien_haar = [
@@ -201,15 +204,18 @@ def anh_mat_sang_tensor(anh_cat_xam, trung_binh=0.5, do_lech_chuan=0.5):
 
 
 def am_thanh_sang_tensor(bo_dem_am_thanh, trung_binh=0.0, do_lech_chuan=1.0):
-    """Chuyển mảng sóng âm float32 16kHz -> tensor phổ Mel-spectrogram chuẩn hóa [1, 1, 128, 128]."""
-    song_am = torch.from_numpy(bo_dem_am_thanh).float().unsqueeze(0)
-    pho_mel = bo_doi_sang_db(bo_bien_doi_mel(song_am))
-    if pho_mel.shape[-1] != KICH_THUOC_PHO_MEL:
-        pho_mel = F.interpolate(
-            pho_mel.unsqueeze(0), size=(KICH_THUOC_PHO_MEL, KICH_THUOC_PHO_MEL), mode="bilinear", align_corners=False
-        ).squeeze(0)
+    """Chuyển mảng sóng âm float32 16kHz -> tensor phổ Mel-spectrogram chuẩn hóa [1, 1, 128, 128].
+
+    ⚠️ Sửa 2026-12-04 (D-19): trước đây dùng torchaudio (`n_fft=1024`,
+    `AmplitudeToDB` mặc định `ref=1.0`) → lệch trung bình **18,7 dB**, cực đại **66 dB**
+    so với checkpoint audio → accuracy realtime suy giảm. Nay dùng chuẩn canonical
+    `src/data/mel.py` (librosa, `n_fft=2048`, `power_to_db(ref=max, top_db=80)`),
+    khớp **tuyệt đối** checkpoint + web client.
+    """
+    from ..data.mel import wav_sang_mel_128
+    pho_mel = wav_sang_mel_128(np.asarray(bo_dem_am_thanh, dtype=np.float32), TAN_SO_LAY_MAU)
     pho_mel = (pho_mel - trung_binh) / (do_lech_chuan + 1e-6)
-    return pho_mel.unsqueeze(0)
+    return torch.from_numpy(pho_mel).float().unsqueeze(0).unsqueeze(0)
 
 
 def tim_checkpoint_moi_nhat(mau_tim_kiem):

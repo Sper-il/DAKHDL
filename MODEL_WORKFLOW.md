@@ -174,7 +174,7 @@ flowchart LR
     CROP --> M_FACE["FaceCNN (best.pt) -> p_face"]
 
     MIC["Micro 16 kHz Mono"] --> BUF["Bộ đệm trượt 3.0 giây (48,000 mẫu) + Ngưỡng RMS > 0.005"]
-    BUF --> MEL["MelSpectrogram (n_fft=1024, hop=512, n_mels=128) -> AmplitudeToDB"]
+    BUF --> MEL["Mel-spectrogram chuẩn canonical (librosa: n_fft=2048, hop=512, n_mels=128, power_to_db ref=max top_db=80)"]
     MEL --> M_AUD["AudioCNN (best.pt) -> p_audio"]
 
     M_FACE --> LF["Hợp nhất có trọng số (mỗi 0.35s)"]

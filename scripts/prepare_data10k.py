@@ -49,17 +49,14 @@ def tao_splits_giong_noi(thu_muc_goc: Path, thu_muc_splits: Path, hat_giong: int
     """Chuyển `data/processed/audio_wav_10k/{train,val}/*.wav` sang Mel 128x128 (.npy) + CSV.
     Tự động tách 50/50 tập `val` thành `val` và `test` nếu chưa có thư mục `test`.
     """
-    import torch
-    import torchaudio.transforms as T
-    from scripts.prepare_datviet import doc_file_wav_float32, chuyen_wav_sang_mel128, TAN_SO_LAY_MAU, KICH_THUOC_PHO_MEL
+    # Sửa 2026-12-04 (D-19): bỏ `torchaudio` — dùng chuẩn mel canonical của project
+    # (`src/data/mel.py`, librosa, min -80 dB) khớp checkpoint audio + web client.
+    from scripts.prepare_datviet import doc_file_wav_float32, chuyen_wav_sang_mel128
 
     thu_muc_audio = thu_muc_goc / "data" / "processed" / "audio_wav_10k"
     if not thu_muc_audio.is_dir():
         print(f"[Bỏ qua Audio] Không thấy {thu_muc_audio}")
         return
-
-    bo_bien_doi_mel = T.MelSpectrogram(sample_rate=TAN_SO_LAY_MAU, n_fft=1024, hop_length=512, n_mels=KICH_THUOC_PHO_MEL)
-    bo_doi_db = T.AmplitudeToDB(stype="power", top_db=80)
 
     def quet_wav(thu_muc_tap: Path):
         ket_qua = []
@@ -98,7 +95,7 @@ def tao_splits_giong_noi(thu_muc_goc: Path, thu_muc_splits: Path, hat_giong: int
             bo_ghi.writerow(["mel_path", "label", "speaker", "source"])
             for stt, (file_wav, nhan) in enumerate(danh_sach, 1):
                 mang_song, tan_so = doc_file_wav_float32(file_wav)
-                pho_mel = chuyen_wav_sang_mel128(mang_song, tan_so, bo_bien_doi_mel, bo_doi_db)
+                pho_mel = chuyen_wav_sang_mel128(mang_song, tan_so)
                 ten_npy = f"{file_wav.stem}.npy"
                 np.save(thu_muc_mel / ten_npy, pho_mel)
                 bo_ghi.writerow([f"data/processed/audio/{ten_tap}/{ten_npy}", nhan, file_wav.stem, "audio_10k"])

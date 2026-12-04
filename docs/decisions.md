@@ -163,13 +163,20 @@
 - **Lý do**: Train lại từ config sẽ ra **đúng kiến trúc** của checkpoint gốc. Trước đó chỉ config khởi tạo sai (mặt 48×48, dropout 0.3) và augment audio yếu hơn checkpoint.
 - **Kiểm chứng**: `load_state_dict(ckpt["model"], strict=False)` → **missing=0, unexpected=0** cho cả 2 nhánh; tham số mặt 11.173.831, tiếng 1.206.439.
 
-### D-19: Chuẩn hóa quy ước Mel-spectrogram (2026-12-04)
-- **Bối cảnh**: Repo có **2 quy ước mel xung đột**. Đo trực tiếp trên `data/processed/demo/voice_01_label6.wav`:
+### D-19: Chuẩn hóa quy ước Mel-spectrogram — 1 hàm canonical cho toàn project (2026-12-04)
+- **Bối cảnh**: Repo có **nhiều quy ước mel xung đột**. Đo trực tiếp trên `data/processed/demo/voice_01_label6.wav`:
   - `src/data/make_processed.py` (librosa `power_to_db(ref=max)`): min **-80,0 dB** → **đúng** (nguồn tạo 21.109 mel của checkpoint audio).
   - `web/src/utils/melSpectrogram128.ts` (librosa, `n_fft=2048`, `hop=512`, `top_db=80`): min **-80,0 dB**, khớp **tuyệt đối** với dòng trên (`max_abs_diff = 0.000000`).
-  - `scripts/prepare_data10k.py` qua `scripts/prepare_datviet.py` (torchaudio `AmplitudeToDB(top_db=80)`): min **-61,9 dB** → **sai quy ước**.
-- **Quyết định**: Chọn **librosa** làm chuẩn. Khi sinh lại mel cho nhánh tiếng dùng `python -m src.data.make_processed --audio-only`; `prepare_data10k.py --include-audio` chỉ để thử nghiệm, không phải nguồn checkpoint.
-- **Lý do**: Mel sai quy ước làm model hỏng âm thầm — không lỗi, không crash, chỉ accuracy rớt.
+  - `scripts/prepare_datviet.py` + `prepare_data10k.py` (torchaudio `MelSpectrogram(n_fft=1024)` + `AmplitudeToDB(top_db=80)`): min **-61,9 dB** → **sai chuẩn**.
+  - `src/demo/realtime_app.py` + `emotion_predictor.py` (torchaudio `n_fft=1024`, `AmplitudeToDB` mặc định `ref=1.0` **không** phải `ref=max`): giá trị max là **+18 dB** thay vì **0 dB** → lệch trung bình **18,7 dB**, cực đại **66 dB** → **accuracy realtime suy giảm âm thầm**.
+- **Quyết định**:
+  1. Tạo **`src/data/mel.py`** — hàm canonical `wav_sang_mel_128()` / `chuan_hoa_mel_128()` (librosa, `n_fft=2048`, `hop=512`, `n_mels=128`, `power_to_db(ref=max, top_db=80)` → giá trị trong **[-80, 0] dB**).
+  2. **Tất cả** đường sinh mel trong repo gọi chung hàm này: `make_processed.py`, `audio_dataset.py`, `scripts/prepare_datviet.py`, `scripts/prepare_data10k.py`, `src/demo/__main__.py`, `src/demo/realtime_app.py`, `src/demo/emotion_predictor.py`.
+  3. Xóa mọi import `torchaudio` khỏi repo.
+  4. Thêm `librosa`, `scipy`, `soundfile` vào `requirements.txt` (trước đó **thiếu** `librosa` → cài từ scratch sẽ crash `make_processed.py`).
+  5. Thêm `tests/unit/test_mel_standard.py` (11 test) chống tái phát.
+- **Lý do**: Mel sai chuẩn làm model hỏng **âm thầm** — không lỗi, không crash, chỉ accuracy rớt. Riêng đường realtime lệch 18,7 dB là nguồn sai lệch rõ ràng nhất vì nó đưa phổ hoàn toàn khác vào **cùng một checkpoint**.
+- **Kiểm chứng**: `wav_sang_mel_128` khớp **tuyệt đối** (`max_abs_diff = 0.000000`) với cách tính gốc của checkpoint, với web client, và với mọi đường trong repo. `realtime_app.am_thanh_sang_tensor` khớp tuyệt đối sau khi áp cùng công thức chuẩn hóa của checkpoint.
 - **Hệ quả**: Đã ghi bằng mục 4b trong `docs/data.md`.
 
 ### D-20: Không tự huyễn claim "đã triển khai" cho khối T (2026-12-04)

@@ -52,7 +52,7 @@ Out of scope MVP: nhiều người cùng lúc, video dài, 4 nhãn ASVP còn l�
 ```
 [Ảnh mặt 48×48 xám → 96×96] ──► [FaceCNN: ResNet-18 1 kênh] ──► p_mặt[7] ─┐
                                                                        ├─► [Late Fusion] ──► emotion + confidence
-[WAV 16 kHz] ──► [Mel 128×128] ──► [AudioCNN: VGG4 4 khối] ──► p_tiếng[7] ─┘
+[WAV 16 kHz] ──► [Mel 128×128 chuẩn librosa] ──► [AudioCNN: VGG4 4 khối] ──► p_tiếng[7] ─┘
 ```
 
 Chi tiết xem `docs/architecture.md`, luồng dữ liệu xem `docs/data-flow.md`, API từng module xem `docs/api.md`.

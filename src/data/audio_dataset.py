@@ -28,7 +28,12 @@ class AudioDataset(Dataset):
         if p.endswith(".npy"):
             mel = np.load(p).astype(np.float32)
         else:
-            # WAV gốc: trích mel bằng librosa
+            # WAV gốc: trích mel bằng chuẩn canonical (`src/data/mel.py`, librosa)
+            # — khớp checkpoint audio + web client (min -80 dB).
+            # Sửa 2026-12-04 (D-19): trước đây gọi librosa trực tiếp với
+            # `n_fft` mặc định (2048) và `power_to_db(ref=max)` — trùng chuẩn,
+            # nhưng dùng chung hàm để không bao giờ lệch trong tương lai.
+            from .mel import wav_sang_mel_128
             import librosa
             y, sr = librosa.load(p, sr=16000, mono=True, duration=4.0)
             target_len = 16000 * 4
@@ -36,8 +41,7 @@ class AudioDataset(Dataset):
                 y = np.pad(y, (0, target_len - len(y)))
             else:
                 y = y[:target_len]
-            mel = librosa.feature.melspectrogram(y=y, sr=16000, n_mels=self.n_mels)
-            mel = librosa.power_to_db(mel, ref=np.max).astype(np.float32)
+            mel = wav_sang_mel_128(y, 16000)
         # Chuẩn hóa kích thước về [n_mels, n_frames]
         if mel.shape[1] < self.n_frames:
             mel = np.pad(mel, ((0, 0), (0, self.n_frames - mel.shape[1])))

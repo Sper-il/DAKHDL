@@ -68,6 +68,11 @@ def _doc_mel_tu_wav(duong_dan: Path) -> np.ndarray:
     """Đọc WAV -> 16 kHz mono, cắt/pad 4 giây -> Mel 128×128 (dB) -> float32.
 
     Nếu file là `.npy` (phổ Mel đã xử lý sẵn) thì nạp thẳng.
+
+    ⚠️ Sửa 2026-12-04 (D-19): dùng chuẩn mel canonical `src/data/mel.py`
+    (librosa, `n_fft=2048`, `power_to_db(ref=max, top_db=80)`) — khớp **tuyệt đối**
+    checkpoint audio + web client. Trước đây gọi librosa trực tiếp với tham số
+    rời rạc, dễ lệch khỏi chuẩn khi ai đó sửa.
     """
     duong_dan = Path(duong_dan)
     if duong_dan.suffix.lower() == ".npy":
@@ -81,9 +86,8 @@ def _doc_mel_tu_wav(duong_dan: Path) -> np.ndarray:
     if y is None or len(y) == 0:
         raise ValueError(f"Không đọc được âm thanh từ {duong_dan}")
 
-    mel = librosa.feature.melspectrogram(y=y, sr=TAN_SO_LAY_MAU,
-                                         n_mels=KICH_THUOC_PHO_MEL)
-    mel = librosa.power_to_db(mel, ref=np.max).astype(np.float32)
+    from ..data.mel import wav_sang_mel_128
+    mel = wav_sang_mel_128(y, TAN_SO_LAY_MAU, do_dai_giay=THOI_LUONG_AUDIO)
     return _chuan_hoa_kich_thuoc_mel(mel)
 
 

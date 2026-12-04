@@ -39,7 +39,7 @@ def process_face(splits: Path, out_root: Path, limit: int | None = None) -> dict
 
 
 def process_audio(splits: Path, out_root: Path, limit: int | None = None) -> dict:
-    import librosa
+    from .mel import wav_sang_mel_128
     out_root.mkdir(parents=True, exist_ok=True)
     stats = {}
     for split in ["train", "val", "test"]:
@@ -56,15 +56,12 @@ def process_audio(splits: Path, out_root: Path, limit: int | None = None) -> dic
             dst = d / f"{split}_{i:05d}_label{int(row['label'])}.npy"
             if not dst.exists():
                 try:
+                    import librosa
                     y, _ = librosa.load(src, sr=16000, mono=True, duration=4.0)
                     target = 16000 * 4
                     y = np.pad(y, (0, max(0, target - len(y))))[:target]
-                    mel = librosa.feature.melspectrogram(y=y, sr=16000, n_mels=128)
-                    mel = librosa.power_to_db(mel, ref=np.max).astype(np.float32)
-                    if mel.shape[1] < 128:
-                        mel = np.pad(mel, ((0, 0), (0, 128 - mel.shape[1])))
-                    else:
-                        mel = mel[:, :128]
+                    # Dùng chuẩn mel canonical (librosa, -80..0 dB) — khớp checkpoint + web client
+                    mel = wav_sang_mel_128(y, 16000)
                     np.save(dst, mel)
                     n_new += 1
                 except Exception as e:

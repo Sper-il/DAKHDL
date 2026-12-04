@@ -11,7 +11,7 @@
 
 > ⚠️ **`data/` bị gitignore** — clone mới sẽ **không có** dữ liệu. Phần train nhánh tiếng cần máy có GPU + đủ 3 corpus (RAVDESS + CREMA-D + ASVP-ESD). Trên máy chỉ có dataset gốc cho nhánh mặt thì chỉ chạy được các bước liên quan tới mặt + eval/demo dùng checkpoint có sẵn.
 >
-> ⚠️ **Mel-spectrogram phải theo chuẩn librosa** (min -80 dB, `power_to_db(ref=max)`). Sinh bằng `python -m src.data.make_processed --audio-only` — **không** dùng `prepare_data10k.py --include-audio` (dùng torchaudio, min -61,9 dB, lệch chuẩn → model hỏng âm thầm). Xem `docs/data.md` mục 4b.
+> ⚠️ **Mel-spectrogram phải theo chuẩn librosa** (min -80 dB, `power_to_db(ref=max, top_db=80)`). Mọi đường sinh mel trong repo đều gọi chung `src/data/mel.py::wav_sang_mel_128()` — **không** gọi `librosa`/`torchaudio` trực tiếp (lệch chuẩn → model hỏng âm thầm). Test chống tái phát: `pytest tests/unit/test_mel_standard.py`. Xem `docs/data.md` mục 4b.
 
 ## 1. Split dữ liệu (chạy 1 lần)
 ```bash

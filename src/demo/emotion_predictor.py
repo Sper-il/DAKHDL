@@ -21,7 +21,7 @@ import cv2
 import numpy as np
 import torch
 import torch.nn.functional as F
-import torchaudio.transforms as T
+# Sửa 2026-12-04 (D-19): bỏ `torchaudio` — mel dùng chuẩn canonical `src/data/mel.py`.
 
 from ..data.labels import CHI_SO_MAT_7_SANG_4, lay_ten_lop, lay_ten_lop_vi
 from ..models.architectures import AudioCNN, FaceCNN
@@ -55,8 +55,12 @@ class BoDuDoanCamXuc:
         self.nhan_en = lay_ten_lop(self.num_classes)
         self.nhan_vi = lay_ten_lop_vi(self.num_classes)
 
-        self.mel_tf = T.MelSpectrogram(sample_rate=16000, n_fft=1024, hop_length=512, n_mels=128)
-        self.to_db = T.AmplitudeToDB(stype="power", top_db=80)
+        # Sửa 2026-12-04 (D-19): chuẩn Mel-spectrogram canonical của project —
+        # librosa, `n_fft=2048`, `hop=512`, `power_to_db(ref=max, top_db=80)` → giá trị
+        # trong [-80, 0] dB, khớp **tuyệt đối** checkpoint audio + web client.
+        # Trước đây dùng torchaudio (`n_fft=1024`, `AmplitudeToDB` mặc định `ref=1.0`)
+        # → lệch trung bình 18,7 dB, cực đại 66 dB so với checkpoint → accuracy realtime suy giảm.
+        self.mel_tf = None  # giữ tương thích thuộc tính cũ, không dùng nữa
 
         # `opencv-python >= 5.0` đã bỏ `cv2.CascadeClassifier` — dùng FaceDetectorYN (YuNet) nếu có.
         self.face_cascade = None
@@ -136,10 +140,8 @@ class BoDuDoanCamXuc:
                 p_f = p_f / (p_f.sum() + 1e-9)
 
         if song_am_16k is not None and len(song_am_16k) > 0 and self.audio_model is not None:
-            wav = torch.from_numpy(np.asarray(song_am_16k, dtype=np.float32)).unsqueeze(0)
-            mel = self.to_db(self.mel_tf(wav))
-            if mel.shape[-1] != 128:
-                mel = F.interpolate(mel.unsqueeze(0), size=(128, 128), mode="bilinear", align_corners=False).squeeze(0)
+            from ..data.mel import wav_sang_mel_128
+            mel = wav_sang_mel_128(np.asarray(song_am_16k, dtype=np.float32), 16000)
             mel = (mel - self.audio_mean) / (self.audio_std + 1e-6)
             p_a = F.softmax(self.audio_model(mel.unsqueeze(0).to(self.device)), dim=-1).cpu().numpy()[0]
 

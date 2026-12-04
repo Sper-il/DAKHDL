@@ -12,9 +12,8 @@ from collections import defaultdict
 from pathlib import Path
 
 import numpy as np
-import torch
-import torch.nn.functional as F
-import torchaudio.transforms as T
+# Sửa 2026-12-04 (D-19): bỏ `torch` / `torchaudio` — mel giờ dùng chuẩn canonical
+# `src/data/mel.py` (librosa), khớp checkpoint audio + web client.
 
 TAN_SO_LAY_MAU = 16000
 KICH_THUOC_PHO_MEL = 128
@@ -73,20 +72,22 @@ def doc_file_wav_float32(duong_dan_wav: Path) -> tuple[np.ndarray, int]:
     return mang_song, tan_so
 
 
-def chuyen_wav_sang_mel128(mang_song: np.ndarray, tan_so: int, bo_bien_doi_mel, bo_doi_db) -> np.ndarray:
-    """Chuyển sóng âm 1D sang phổ Mel-Spectrogram 2D kích thước 128x128 (thang dB, float16)."""
-    tensor_song = torch.from_numpy(mang_song).float()
-    if tan_so != TAN_SO_LAY_MAU:
-        do_dai_moi = max(1, int(round(len(mang_song) * TAN_SO_LAY_MAU / tan_so)))
-        tensor_song = F.interpolate(
-            tensor_song.view(1, 1, -1), size=do_dai_moi, mode="linear", align_corners=False
-        ).view(-1)
-    pho_mel = bo_doi_db(bo_bien_doi_mel(tensor_song.unsqueeze(0)))
-    if pho_mel.shape[-1] != KICH_THUOC_PHO_MEL:
-        pho_mel = F.interpolate(
-            pho_mel.unsqueeze(0), size=(KICH_THUOC_PHO_MEL, KICH_THUOC_PHO_MEL), mode="bilinear", align_corners=False
-        ).squeeze(0)
-    return pho_mel.squeeze(0).numpy().astype(np.float16)
+def chuyen_wav_sang_mel128(mang_song: np.ndarray, tan_so: int, bo_bien_doi_mel=None, bo_doi_db=None) -> np.ndarray:
+    """Chuyển sóng âm 1D sang phổ Mel-Spectrogram 2D kích thước 128x128 (thang dB, float32).
+
+    ⚠️ **Sửa 2026-12-04 (D-19):** trước đây hàm này dùng **torchaudio**
+    (`MelSpectrogram` + `AmplitudeToDB(top_db=80)`) → phổ có min **-61,9 dB**,
+    **lệch chuẩn** so với checkpoint audio và web client (min -80 dB).
+    Mel sai chuẩn làm model hỏng **âm thầm** — không lỗi, không crash, chỉ accuracy rớt.
+
+    Nay dùng `src.data.mel.wav_sang_mel_128` (librosa, `n_fft=2048`, `hop=512`,
+    `power_to_db(ref=max, top_db=80)`) — chuẩn canonical của toàn project.
+
+    Tham số `bo_bien_doi_mel` / `bo_doi_db` giữ lại để tương thích gọi cũ, nhưng
+    **không dùng nữa**.
+    """
+    from src.data.mel import wav_sang_mel_128
+    return wav_sang_mel_128(mang_song, tan_so)
 
 
 def chia_train_val_theo_nhom(danh_sach_mau: list[dict], ty_le_val: float, hat_giong: int) -> tuple[list[dict], list[dict]]:
@@ -154,9 +155,8 @@ def chuan_bi_du_lieu_datviet():
     thu_muc_splits = thu_muc_xuat / "data" / "splits"
     thu_muc_splits.mkdir(parents=True, exist_ok=True)
 
-    bo_bien_doi_mel = T.MelSpectrogram(sample_rate=TAN_SO_LAY_MAU, n_fft=1024, hop_length=512, n_mels=KICH_THUOC_PHO_MEL)
-    bo_doi_db = T.AmplitudeToDB(stype="power", top_db=80)
-
+    # Sửa 2026-12-04 (D-19): bỏ `torchaudio` — dùng chuẩn mel canonical của
+    # project (`src/data/mel.py`, librosa, min -80 dB) khớp checkpoint + web client.
     for ten_tap, danh_sach_muc in cac_tap_chia.items():
         thu_muc_mel = thu_muc_xuat / "data" / "processed" / "audio" / ten_tap
         thu_muc_mel.mkdir(parents=True, exist_ok=True)
@@ -166,7 +166,7 @@ def chuan_bi_du_lieu_datviet():
             bo_ghi.writerow(["mel_path", "label", "speaker", "source", "emotion_name"])
             for stt, muc in enumerate(danh_sach_muc, 1):
                 mang_song, tan_so = doc_file_wav_float32(muc["wav_path"])
-                pho_mel = chuyen_wav_sang_mel128(mang_song, tan_so, bo_bien_doi_mel, bo_doi_db)
+                pho_mel = chuyen_wav_sang_mel128(mang_song, tan_so)
                 ten_file_npy = f"{muc['stem']}.npy"
                 np.save(thu_muc_mel / ten_file_npy, pho_mel)
                 duong_dan_mel_tuong_doi = f"data/processed/audio/{ten_tap}/{ten_file_npy}"
