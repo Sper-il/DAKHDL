@@ -1,10 +1,11 @@
-<<<<<<< HEAD
+# --- Node / Vite ---
 node_modules
 dist
 public/wasm
 public/models/*.onnx
 public/models/*.tflite
-=======
+
+# --- Python ---
 __pycache__/
 .cache/
 runs/
@@ -15,4 +16,3 @@ data_datviet/
 data_datviet.zip
 .DS_Store
 .venv/
->>>>>>> 1dd32caa1873b1fc5fd9f4141a57acc9c7011a3c

@@ -1,0 +1,26 @@
+# Eval config — đánh giá 3 nhánh (mặt / tiếng / fusion) sau khi train
+#
+# Mọi ngưỡng ở đây được đọc bởi `python -m src.evaluation` — KHÔNG hardcode trong code.
+metrics: [accuracy, f1_macro, confusion_matrix, inference_time_ms]
+
+targets:
+  accuracy_face: 0.65
+  accuracy_audio: 0.70
+  accuracy_fusion: 0.70
+  e2e_latency_ms: 200
+
+# Điều kiện DoD bổ sung: fusion phải hơn nhánh đơn tốt nhất >= 3 điểm
+min_gain_over_best_branch: 0.03
+
+fusion:
+  method: geometric          # arithmetic | geometric
+  w_face: null               # null = chọn w_face tối ưu trên tập VAL (không rò rỉ test)
+  w_face_grid: [0.0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1.0]
+
+# Ghép cặp mặt-tiếng: 2 bộ dữ liệu độc lập -> ghép NGẪU NHIÊN cùng nhãn.
+# Đây là ghép cặp GIẢ LẬP, KHÔNG phải cùng một người (xem `note` trong metrics.json).
+pairing:
+  strategy: random_same_label
+  seed: 42
+
+report_html: results/runs/<ts>/report.html
