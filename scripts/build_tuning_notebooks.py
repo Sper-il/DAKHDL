@@ -486,7 +486,41 @@ if BRANCH == "audio":
     TEST_CSV = MEL_MANIFESTS["test"]
     print("✅ Sẽ train với manifest có cache:")
     for tag, p in MEL_MANIFESTS.items():
-        print(f"   {{tag}}: {{p}}")""",
+        print(f"   {{tag}}: {{p}}")
+
+    # --- KIỂM TRA cache sau khi build (D-24) ---
+    # `build_mel_cache` có thể bị ngắt giữa chừng -> manifest `_mel.csv` vẫn
+    # được ghi nhưng file `.npy` chưa tạo xong. Trước đây điều này làm
+    # `np.load` ném FileNotFoundError -> hỏng cả run train.
+    # Nay: đếm rõ số file thiếu + AudioDataset tự trích lại từ WAV gốc.
+    print("\\n" + "=" * 60)
+    print("KIỂM TRA CACHE MEL")
+    print("=" * 60)
+    _tong_thieu = 0
+    for _tag, _csv in MEL_MANIFESTS.items():
+        try:
+            _df = pd.read_csv(_csv)
+        except Exception as _exc:
+            print(f"  {{_tag}}: KHÔNG ĐỌC ĐƯỢC manifest ({{_exc}})")
+            continue
+        if "mel_path" not in _df.columns:
+            print(f"  {{_tag}}: manifest không có cột 'mel_path'")
+            continue
+        _np = [Path(p) for p in _df["mel_path"].tolist()]
+        _miss = sum(1 for p in _np if not p.exists())
+        _tong_thieu += _miss
+        _ok = len(_np) - _miss
+        if _miss:
+            print(f"  ⚠️  {{_tag}}: thiếu {{_miss}}/{{len(_np)}} file .npy")
+            print(f"      -> AudioDataset sẽ TỰ TRÍCH LẠI từ WAV gốc")
+            print(f"         (train vẫn chạy được, chỉ chậm hơn ~60 lần ở phần data)")
+            print(f"      -> Muốn tạo lại cache đầy đủ: chạy lại ô này")
+        else:
+            print(f"  ✅ {{_tag}}: {{_ok}}/{{len(_np)}} file .npy — cache đầy đủ")
+    if _tong_thieu:
+        print("\\n⚠️  Cache chưa đầy đủ — nhưng KHÔNG chặn train.")
+        print("   Ô 9 (baseline) sẽ chạy bình thường nhờ fallback trích mel "
+              "từ WAV gốc.")""",
 )
 
 CELL_BASELINE = code(

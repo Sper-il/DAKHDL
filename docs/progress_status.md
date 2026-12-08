@@ -69,7 +69,7 @@ esult.json (du emotion, confidence, probs_fused 7 phan tu tong = 1, inference_ti
 | 10 | Triển khai EVAL | 2026-11-15 | ✅ | — | `src/evaluation/{metrics,data,__main__}.py` — suy `num_classes` từ checkpoint |
 | 11 | Plan công việc còn lại | 2026-11-15 | ✅ | — | `docs/plan_remaining.md` |
 | 12 | Đồng bộ docs theo trạng thái | 2026-11-15 | ✅ | — | `scripts/check_pending_modules.py` + test |
-| 13 | Bổ sung khối T — hyperparameter tuning | 2026-11-15 | ⏳ | — | 160 trial/nhánh, random search seed 42 || 14 | Web client React realtime | 2026-11-17 | ✅ | — | `web/` ONNX Runtime Web + MediaPipe; fix lỗi protobuf (export ONNX hợp lệ) |
+| 13 | Bổ sung khối T — hyperparameter tuning | 2026-11-15 | ⏳ | — | **cập nhật 2026-12-08**: grid search 4 HP × 4 giá trị = 256 tổ hợp/nhánh, 15 epoch/trial (xem D-24) || 14 | Web client React realtime | 2026-11-17 | ✅ | — | `web/` ONNX Runtime Web + MediaPipe; fix lỗi protobuf (export ONNX hợp lệ) |
 | 15 | Bảo toàn công việc chưa commit | 2026-12-04 | ✅ | `144d6df` | commit skill files + `src/evaluation/` + `src/fusion.py` + `configs/eval_config.yaml` + `plan_remaining.md` |
 | 16 | **Tái cấu trúc project theo chuẩn skill** | 2026-12-04 | ✅ | `042bc1f` | gộp `docs/`+`tests/`+`configs` từ `main`; dọn file trùng lặp; `src/` chia 5 module; `Run/` → `results/runs/<ts>/`; `.gitignore` + docs viết lại theo số liệu thật |
 | 17 | **Thu về thang 7 lớp cảm xúc** | 2026-12-04 | ✅ | — | bỏ 3 lớp mở rộng khỏi code Python + web client + config + toàn bộ docs; xoá `add_face_extra.py` + `face_10c.yaml` |
@@ -91,6 +91,7 @@ esult.json (du emotion, confidence, probs_fused 7 phan tu tong = 1, inference_ti
 | 2026-11-09 | Loại 4 nhãn ASVP (pleasure/pain/disappointment/breath) | Giữ đủ 13 nhãn | 4 nhãn không ánh xạ được vào thang cảm xúc của đề tài. |
 | 2026-11-09 | Đọc mel nhanh qua `audio_*_proc.csv` (cột `mel_path`) | Đọc WAV on-the-fly bằng librosa lúc train | Train nhanh hơn, không phụ thuộc librosa lúc train. |
 | 2026-11-15 | Random search cho hyperparameter tuning | Grid search 6^6 ≈ 46.656 tổ hợp | 46.656 lần train không khả thi; random search 160 trial/nhánh cho kết quả gần bằng. |
+| 2026-12-08 | **Đổi random search → grid search** (4 HP × 4 giá trị = 256 tổ hợp, 15 epoch/trial) | Giữ random search | Yêu cầu đề tài: "4 siêu tham số × 4 giá trị, mỗi cấu hình 15 epoch" + giá trị **có sẵn, không random**. 256 tổ hợp còn khả thi trên T4 (mỗi trial chỉ 15 epoch), và deterministic (chạy lại ra cùng kết quả). Xem D-24. |
 | 2026-11-15 | Tune trên val, test chỉ dùng 1 lần cuối | Dùng test để chọn siêu tham số | Chọn cấu hình trên test là rò rỉ test set. |
 | 2026-11-17 | Web client dùng ONNX Runtime Web + MediaPipe chạy client-side | Gọi API Python server | Không cần server, latency thấp, demo realtime mở được bằng 1 lệnh `npm run dev`. |
 | 2026-11-17 | `web/` là bản authoritative của React app; gốc repo không giữ bản trùng lặp | Giữ cả 2 bản | Bản ở gốc thiếu `src/config/runtimeModel.ts` và dùng sai mean/std audio → build hỏng. |
@@ -133,7 +134,7 @@ esult.json (du emotion, confidence, probs_fused 7 phan tu tong = 1, inference_ti
 - [x] Nhánh realtime webcam/micro: đã có ở `web/` → coi là Should, đã làm.
 - [x] `src/evaluation/visualize.py` + `visualize_html.py` sinh `report.html` — ✅ đã làm (module 18).
 - [x] `src/demo/__main__.py` — demo 1 lệnh — ✅ đã làm (module 18).
-- [x] Hyperparameter tuning 160 trial/nhánh (khối T) — **code đã có sau merge 2026-12-04**: `src/training/tuner.py`, `src/training/variant_search.py`, `src/training/baseline.py`, `src/training/colab_perf.py`, `configs/tuning_space.yaml` (5 siêu tham số × 5 giá trị = 3125 tổ hợp, random search N trial). `src/models/architecture.py` đã có tham số `variant` + `FACE_VARIANTS`/`AUDIO_VARIANTS`. **Việc chạy train thật vẫn cần máy có GPU + dữ liệu đầy đủ** (đang ở máy khác).
+- [x] Hyperparameter tuning — **code đã có** (sau merge 2026-12-04, cập nhật 2026-12-08 theo D-24): `src/training/tuner.py` (**grid search `--search grid`** thử hết 256 tổ hợp, `--epochs 15` mặc định), `src/training/variant_search.py`, `src/training/baseline.py`, `src/training/colab_perf.py`, `configs/tuning_space.yaml` (**4 siêu tham số × 4 giá trị = 256 tổ hợp**). `src/models/architecture.py` đã có tham số `variant` + `FACE_VARIANTS`/`AUDIO_VARIANTS`. **Việc chạy train thật trên Colab T4 vẫn còn** (đã chuẩn bị 2 notebook + fallback cache mel).
 - [x] **Xoá model phụ, chốt 2 model duy nhất** — ✅ đã làm 2026-12-07: xoá 5 file model phụ, gỡ khỏi variant + `tuning_space.yaml`, sửa `TUNING_VARIANT` trong 2 notebook (mặt: `resnet50_gray` → `resnet18_gray`). Xem `docs/decisions.md` D-22.
 - [ ] **Cần chạy trên máy có GPU + dữ liệu audio đầy đủ** — máy hiện tại **không có** `data/raw/{audio,crema,asvp}` (đều gitignore), chỉ còn 6 file demo. Phần train audio đang nằm ở máy khác.
 - [ ] Đo latency end-to-end trên GPU lab.

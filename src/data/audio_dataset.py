@@ -32,6 +32,9 @@ class AudioDataset(Dataset):
             raise ValueError(f"mode phải là 'mel' hoặc 'waveform', nhận được: {mode}")
         self.mode = mode
         self.waveform_sec = waveform_sec
+        # Chỉ cảnh báo 1 lần khi cache mel thiếu (D-24) — tránh spam log
+        # với hàng chục nghìn mẫu.
+        self._warned_missing_npy = False
         # Thang 7 lớp của project: bỏ mẫu thuộc lớp mở rộng
         # (contempt/boredom/excited = 7/8/9) — model chỉ có 7 đầu ra.
         if num_classes is not None and "label" in self.df.columns:
@@ -69,7 +72,7 @@ class AudioDataset(Dataset):
     def _load_mel(self, path: str) -> np.ndarray:
         p = str(path)
         if p.endswith(".npy"):
-            mel = np.load(p).astype(np.float32)
+            mel = self._load_mel_npy_or_fallback(p)
         else:
             # WAV gốc: trích mel bằng chuẩn canonical (`src/data/mel.py`, librosa)
             # — khớp checkpoint audio + web client (min -80 dB).
@@ -88,6 +91,66 @@ class AudioDataset(Dataset):
         mean, std = float(mel.mean()), float(mel.std()) + 1e-6
         mel = (mel - mean) / std
         return mel.astype(np.float32)
+
+    def _load_mel_npy_or_fallback(self, npy_path: str) -> np.ndarray:
+        """Nạp mel từ cache `.npy`; nếu file hỏng/mất -> trích lại từ WAV gốc.
+
+        Sửa 2026-12-08 (D-24): cache mel có thể bị thiếu một phần (Colab bị
+        ngắt giữa lúc build cache, hoặc session bị xoá `data/processed`).
+        Trước đây `np.load` ném `FileNotFoundError` -> **làm hỏng cả run train**.
+        Nay fallback sang WAV gốc (chậm hơn ~60 lần ở phần data nhưng vẫn chạy
+        được) và chỉ cảnh báo 1 lần cho cả dataset.
+        """
+        try:
+            return np.load(npy_path).astype(np.float32)
+        except (FileNotFoundError, OSError, ValueError, EOFError) as exc:
+            if not self._warned_missing_npy:
+                self._warned_missing_npy = True
+                logging.getLogger(__name__).warning(
+                    "[audio] cache mel thiếu/hỏng (%s: %s) -> trích lại từ WAV "
+                    "gốc (chậm hơn). Hãy chạy lại `python -m src.data.build_mel_cache` "
+                    "để tạo lại cache cho lần train sau.",
+                    type(exc).__name__, exc)
+            return self._mel_from_wav_fallback(npy_path)
+
+    def _mel_from_wav_fallback(self, npy_path: str) -> np.ndarray:
+        """Trích lại mel từ WAV gốc khi cache `.npy` không dùng được.
+
+        Nguồn WAV lấy theo thứ tự ưu tiên:
+          1. Cột `filepath` trong manifest (nhanh + chính xác nhất).
+          2. `rglob` trong `data/processed` — chỉ khi (1) không có.
+        """
+        from .mel import wav_sang_mel_128
+
+        stem = Path(npy_path).stem
+        wav = None
+
+        # (1) manifest có cột `filepath` -> dùng luôn
+        if "filepath" in self.df.columns:
+            for raw in self.df["filepath"].tolist():
+                if Path(str(raw)).stem == stem:
+                    cand = Path(self._resolve_path(str(raw)))
+                    if cand.exists():
+                        wav = cand
+                        break
+
+        # (2) fallback: quét cây `data/processed`
+        if wav is None:
+            root = Path("data/processed")
+            if root.exists():
+                for p in root.rglob(f"{stem}.wav"):
+                    wav = p
+                    break
+
+        if wav is None:
+            raise FileNotFoundError(
+                f"Không tìm thấy WAV gốc cho '{stem}.npy' (đã thử cột "
+                f"'filepath' trong manifest và rglob trong "
+                f"{Path('data/processed').resolve()}). Cache mel bị thiếu và "
+                f"không có WAV để trích lại.")
+
+        y = self._doc_wav(self._resolve_path(str(wav)))
+        return wav_sang_mel_128(y, TAN_SO_LAY_MAU)
 
     def _load_waveform(self, path: str) -> np.ndarray:
         """Waveform thô, chuẩn hóa zero-mean unit-variance (yêu cầu Wav2Vec2)."""

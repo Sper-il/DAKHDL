@@ -4,6 +4,7 @@ Chay: python scripts/verify_colab_fixes.py
 """
 from __future__ import annotations
 
+import json
 import sys
 from pathlib import Path
 
@@ -106,7 +107,7 @@ def main() -> int:
     import subprocess
     checks = [
         ("src.training.tuner", ["--branch", "--space", "--train-csv",
-                                "--val-csv", "--trials", "--epochs",
+                                "--val-csv", "--trials", "--search", "--epochs",
                                 "--patience", "--batch-size", "--variant",
                                 "--num-workers", "--seed", "--out-dir",
                                 "--resume-trials", "--optimize-perf"]),
@@ -139,6 +140,37 @@ def main() -> int:
         missing = [a for a in args if a not in h]
         check(f"{mod} --help co du tham so", not missing,
               f"thieu: {missing}" if missing else "")
+
+    print()
+    print("=" * 74)
+    print("6) Fallback cache mel (D-24): .npy thieu -> trich lai tu WAV")
+    print("=" * 74)
+    ad = (REPO / "src/data/audio_dataset.py").read_text(encoding="utf-8")
+    check("audio_dataset.py co _load_mel_npy_or_fallback",
+          "_load_mel_npy_or_fallback" in ad)
+    check("audio_dataset.py co _mel_from_wav_fallback",
+          "_mel_from_wav_fallback" in ad)
+    check("bắt được EOFError (file .npy rỗng)",
+          "EOFError" in ad)
+    check("fallback dùng chuẩn mel canonical (wav_sang_mel_128)",
+          "wav_sang_mel_128" in ad)
+    check("cảnh báo chỉ 1 lần (_warned_missing_npy)",
+          "_warned_missing_npy" in ad)
+
+    bmc = (REPO / "src/data/build_mel_cache.py").read_text(encoding="utf-8")
+    check("build_mel_cache ghi cột mel_ok", "mel_ok" in bmc)
+    check("build_mel_cache cảnh báo số file .npy thiếu",
+          "CHƯA có" in bmc or "chưa có" in bmc.lower())
+
+    # notebook phải có ô kiểm tra cache
+    for nb_name in ("tune_audio_colab.ipynb",):
+        nb = json.loads((REPO / "notebooks" / nb_name).read_text(encoding="utf-8"))
+        src_all = "\n".join("".join(c.get("source", []))
+                            for c in nb.get("cells", []))
+        check(f"{nb_name} co o kiem tra cache mel",
+              "KIỂM TRA CACHE MEL" in src_all)
+        check(f"{nb_name} bao loi fallback khi .npy thieu",
+              "TỰ TRÍCH LẠI" in src_all)
 
     print()
     print("=" * 74)

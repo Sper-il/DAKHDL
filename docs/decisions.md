@@ -277,3 +277,44 @@ Cả 2 notebook **đều được sinh từ** `scripts/build_tuning_notebooks.py
 - Bộ dữ liệu dùng trên Colab: `face_hq_*` (mặt) + `audio_wav_hq_*` (tiếng) — cả hai 7 lớp, khớp `num_classes: 7`.
 - Thêm 3 script tiện ích: `scripts/check_tuning_notebooks.py`, `scripts/verify_colab_fixes.py`, `scripts/list_notebook_cells.py`.
 - **Chưa chạy train/tuning** — `results/tuning/` vẫn rỗng. Anh đẩy notebook lên Colab T4 để chạy.
+
+---
+
+## D-24 — Grid search 4x4 + fallback cache mel (2026-12-08)
+
+### Phần 1 — Tuning đổi từ random search sang grid search (4 HP x 4 gia tri)
+
+- **Yêu cầu**: tuning dùng **4 siêu tham so x 4 gia tri**, moi cau hinh **15 epoch**; train final **60 epoch** (patience 15). Gia tri **co san, khong random**.
+- **Quyet dinh**:
+  - `configs/tuning_space.yaml` — viet lai: 4 HP x 4 gia tri moi (4^4 = **256 to hop**).
+    - Mat: `learning_rate, weight_decay, dropout, label_smoothing` (bo `class_weight_power`).
+    - Tieng: `learning_rate, weight_decay, dropout, spec_augment_prob` (bo `label_smoothing`).
+    - Bo gia tri `learning_rate = 1e-2` (diverge voi Adam + batch nho tren T4) va `dropout = 0.5` (head da co Dropout 0.35/0.45 -> underfit).
+  - `src/training/tuner.py` — them **`--search {grid,random}`** (mac dinh `grid`) + ham `build_grid_plan()` dung `itertools.product`: thu **HET** 256 to hop, **khong trung lap**, **deterministic** (chay lai ra cung tap hop). `--trials 0` = khong gioi han. `--epochs` mac dinh **15**.
+  - `src/training/baseline.py` — `HP_KEYS` khop 4 HP moi.
+  - `scripts/build_tuning_notebooks.py` — `TRIAL_EPOCHS = 15`, `FINAL_EPOCHS = 60`, `FINAL_PATIENCE = 15`, them bien `SEARCH`.
+  - `src/models/fusion.py` **khong doi** — late fusion van la geometric voi `w_face` quet tren val.
+- **Tieu chi chon**: van la **`val_f1_macro` cao nhat** (F1-macro vi du lieu mat can bang 7 lop). **Test set giu kin** toi buoc eval cuoi, dung 1 lan duy nhat.
+- **Kiem chung**: `scripts/verify_grid_search.py` (moi) → **29/29 PASS** (256 to hop khac nhau, deterministic, CLI dung mac dinh). `pytest tests/unit` → **83 passed, 10 skipped**.
+
+### Phan 2 — Fallback cache mel (sua loi "Baseline that bai (code 1)")
+
+- **Trieu chung**: tren Colab, `python -m src.training.baseline --branch audio ...` that bai ngay. Nguyen nhan: `build_mel_cache` bi **ngat giua chung** (het thoi gian/OOM) → manifest `_mel.csv` **van duoc ghi** voi cot `mel_path` day du, nhung file `.npy` **chua tao xong**. `AudioDataset._load_mel` goi `np.load` → **`FileNotFoundError`** → **hong ca run train** (baseline/final/tuning deu fail).
+- **Sua** (3 phan):
+  1. `src/data/audio_dataset.py::_load_mel_npy_or_fallback` — nap `.npy`; neu **thieu / hong / rong** (`FileNotFoundError, OSError, ValueError, EOFError`) → **tu trich lai tu WAV goc** bang chuan mel canonical (`wav_sang_mel_128`). Chi canh bao **1 lan** cho ca dataset (`_warned_missing_npy`).
+     - `_mel_from_wav_fallback` — tim WAV theo thu tu uu tien: cot `filepath` trong manifest → `rglob` trong `data/processed` (chi khi can).
+  2. `src/data/build_mel_cache.py::build_cache` — manifest `_mel.csv` ghi them cot **`mel_ok`** (True/False) + canh bao ro so file `.npy` chua co.
+  3. `scripts/build_tuning_notebooks.py::CELL_MEL_CACHE` — sau khi build, **dem va bao cao** so file `.npy` thieu/hong theo tung split; khong chan train.
+- **Hien qua**:
+  - Train **khong con bi chet** vi cache mel hong — chi cham hon ~60 lan o phan data.
+  - Mel fallback **dung chuan canonical** (D-19) nen khong lech chat luong so voi cache.
+- **Kiem chung**:
+  - `tests/unit/test_mel_cache_fallback.py` (moi, 8 test) → **8/8 PASS**: cache hop le, `.npy` thieu, `.npy` hong, fallback khop cache, `mel_path` luon tuong doi POSIX, `mel_ok` duoc ghi.
+  - `scripts/verify_colab_fixes.py` → **26/26 PASS** (them muc 6 kiem tra fallback + `--search`).
+  - `scripts/check_tuning_notebooks.py` → **2/2 notebook san sang**.
+  - `pytest tests/unit -q` → **83 passed, 10 skipped**.
+
+### Phan 3 — Bai "download data.7z ve may" (lam thua)
+
+- **Quyet dinh**: bo file `data.7z` ve may de kiem tra cau truc archive. Ly do lam thua: du lieu da nam trong `E:/DAKHDL/data/processed`, Drive chi la **ban nen** cua dung folder do; viec kiem tra khong them giia tri nao, ton ~40 phut va ~4 GB dia.
+- **Hien qua**: `scripts/check_drive_archive.py` **da xoa**. `DRIVE_FILE_ID` van duoc giu trong `scripts/build_tuning_notebooks.py` de notebook tu tai tren Colab.

@@ -16,13 +16,13 @@
 ```
 Baseline (40 ep, patience 10)
    ↓
-Tuning: 5 siêu tham số × 5 giá trị, 20 epoch/trial
+Tuning: 4 siêu tham số × 4 giá trị (grid search, 256 tổ hợp), 15 epoch/trial
    ↓  chọn theo val_f1_macro
 Báo cáo tuning (7 biểu đồ + tuning_report.html offline)
    ↓
 So sánh model variant (hiện 1 variant/nhánh × 5 epoch) → xác nhận model thắng
    ↓
-Train final (40 epoch, patience 10) với cấu hình + model thắng
+Train final (60 epoch, patience 15) với cấu hình + model thắng
    ↓
 Đánh giá val/test → report.html offline
    ↓
@@ -141,10 +141,10 @@ cd E:/DAKHDL
 | 7 | Kiểm tra dữ liệu (số mẫu/lớp + check leak speaker cho tiếng) |
 | 8 | *[Tiếng]* Cache mel `.npy` |
 | 9 | **Baseline** — 40 epoch, patience 10 |
-| 10 | **Tuning** — random search, 20 epoch/trial |
+| 10 | **Tuning** — grid search 4 HP × 4 giá trị = 256 tổ hợp, 15 epoch/trial |
 | 11 | Báo cáo tuning (7 biểu đồ + HTML) |
 | 12 | So sánh model variant → **model tốt nhất** |
-| 13 | **Train final** — 40 epoch, patience 10 |
+| 13 | **Train final** — 60 epoch, patience 15 |
 | 14 | Đánh giá val/test + `report.html` |
 | 15 | Biểu đồ quan sát quá trình train |
 | 16 | Lưu Drive + tải về máy |

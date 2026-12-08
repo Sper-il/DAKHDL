@@ -39,38 +39,39 @@ src/evaluation/tuning_report.py  # render báo cáo tuning (HTML + biểu đồ)
 notebooks/tune_colab.ipynb   # notebook chạy toàn bộ trên Colab T4
 ```
 
-### 2.1. 5 siêu tham số × 5 giá trị
+### 2.1. 4 siêu tham số × 4 giá trị
 
 **Mặt:**
 
-| # | Siêu tham số | 5 giá trị | Ghi chú |
+| # | Siêu tham số | 4 giá trị | Ghi chú |
 |---|---|---|---|
-| 1 | `learning_rate` | `1e-4, 3e-4, 1e-3, 3e-3, 1e-2` | |
-| 2 | `weight_decay` | `1e-5, 1e-4, 1e-3, 1e-2, 5e-4` | |
-| 3 | `dropout` | `0.0, 0.1, 0.2, 0.3, 0.5` | |
-| 4 | `label_smoothing` | `0.0, 0.05, 0.1, 0.15, 0.3` | **cần thêm vào code** |
-| 5 | `class_weight_power` | `0.0, 0.25, 0.5, 0.75, 1.5` | **cần thêm vào code** |
+| 1 | `learning_rate` | `1e-4, 3e-4, 1e-3, 3e-3` | bỏ `1e-2` (diverge) |
+| 2 | `weight_decay` | `1e-5, 1e-4, 5e-4, 1e-3` | |
+| 3 | `dropout` | `0.0, 0.1, 0.2, 0.35` | `0.35` = giá trị checkpoint |
+| 4 | `label_smoothing` | `0.0, 0.05, 0.1, 0.2` | |
 
 **Tiếng:**
 
-| # | Siêu tham số | 5 giá trị | Ghi chú |
+| # | Siêu tham số | 4 giá trị | Ghi chú |
 |---|---|---|---|
-| 1 | `learning_rate` | `1e-4, 3e-4, 1e-3, 3e-3, 1e-2` | |
-| 2 | `weight_decay` | `1e-5, 1e-4, 1e-3, 1e-2, 5e-4` | |
-| 3 | `dropout` | `0.0, 0.1, 0.2, 0.3, 0.5` | |
-| 4 | `label_smoothing` | `0.0, 0.05, 0.1, 0.15, 0.3` | **cần thêm vào code** |
-| 5 | `spec_augment_prob` | `0.0, 0.1, 0.3, 0.5, 0.7` | **cần thêm vào code** |
+| 1 | `learning_rate` | `1e-4, 3e-4, 1e-3, 3e-3` | bỏ `1e-2` (diverge) |
+| 2 | `weight_decay` | `1e-5, 1e-4, 5e-4, 1e-3` | |
+| 3 | `dropout` | `0.0, 0.1, 0.2, 0.45` | `0.45` = giá trị checkpoint |
+| 4 | `spec_augment_prob` | `0.0, 0.1, 0.3, 0.5` | |
 
 > `batch_size` **không** đưa vào tuning space (nó ảnh hưởng tốc độ nhiều hơn chất lượng, và trên Colab T4 phải cố định theo VRAM). Giữ `64` (mặt) / `32` (tiếng).
+> `class_weight_power` (mặt) và `label_smoothing` (tiếng) đã bị bỏ khỏi space nhưng **code vẫn hỗ trợ** — chỉ không được tìm trong lượt tuning này.
 
 ### 2.2. Số trial
 
-| | Tổ hợp lý thuyết | Số trial đề xuất | Lý do |
+| | Tổ hợp lý thuyết | Số trial thực thi | Cách tìm |
 |---|---|---|---|
-| Mặt | 5⁵ = 3.125 | **30 trial** | 30 × 20 epoch × 70k mẫu ≈ 20–25 giờ trên T4 |
-| Tiếng | 5⁵ = 3.125 | **20 trial** | Tiếng chậm hơn (Wav2Vec2 nặng) |
+| Mặt | 4⁴ = **256** | **256** (thử hết) | grid search (`itertools.product`) |
+| Tiếng | 4⁴ = **256** | **256** (thử hết) | grid search (`itertools.product`) |
 
-> ⚠️ **Về thời gian:** 30 trial × 20 epoch trên T4 là **~1 ngày**. Nếu quota Colab không đủ, giảm còn 15 trial/nhánh (vẫn đủ để random search có ý nghĩa). Có thể chạy 2 nhánh song song bằng 2 notebook.
+> **Grid search, không random** — mỗi tổ hợp có 1 giá trị, không trùng lặp, **deterministic** (chạy lại ra cùng tập hợp). Mỗi trial **15 epoch**.
+>
+> ⚠️ **Về thời gian:** 256 trial × 15 epoch trên T4 là **nhiều giờ/ngày** mỗi nhánh. Nếu Colab bị ngắt → **chạy lại ô TUNING**, trial đã xong bị bỏ qua (`--resume-trials`). Muốn xem kết quả sớm: đặt `SEARCH = "random"`, `N_TRIALS = 8`. Chạy 2 nhánh song song bằng 2 notebook.
 
 ### 2.3. Model variant trong tuning
 
@@ -96,7 +97,7 @@ notebooks/tune_colab.ipynb   # notebook chạy toàn bộ trên Colab T4
 | 7 | Biểu đồ tuning | `src/evaluation/tuning_report.py` | ✅ Đã có | 6 nhóm biểu đồ + HTML report |
 | 8 | Notebook tuning | `notebooks/tune_*.ipynb` | ✅ Đã có | Chạy baseline → tuning → train final trên Colab |
 | 9 | Hỗ trợ `variant` | `src/models/architecture.py` | ✅ Đã có | `build_model(kind, variant=...)` + `FACE_VARIANTS`/`AUDIO_VARIANTS` |
-| 10 | Không gian tìm kiếm | `configs/tuning_space.yaml` | ✅ Đã có | 5 siêu tham số × 5 giá trị |
+| 10 | Không gian tìm kiếm | `configs/tuning_space.yaml` | ✅ Đã có | **4 siêu tham số × 4 giá trị** (256 tổ hợp), grid search |
 | 11 | Subcommand `tune` | `src/training/__main__.py` | ⏳ Chưa có | Dùng `python -m src.training.tuner` |
 | 12 | **Chạy train thật** | — | ⏳ Chưa chạy | Cần GPU + dữ liệu đầy đủ (`data/` bị gitignore, đang ở máy khác) |
 
@@ -127,7 +128,7 @@ Sinh trong `results/tuning/<branch>/plots/`:
 Ô 2  Tải data từ Drive link (gdown) → giải nén 7z → copy vào data/
 Ô 3  Kiểm tra data (số mẫu/lớp, leak speaker)
 Ô 4  BASELINE: train 40 epoch, patience 10 → best.pt + biểu đồ
-Ô 5  TUNING: random search N trial × 20 epoch → trials.csv + biểu đồ
+Ô 5  TUNING: grid search 256 tổ hợp (4 HP × 4 giá trị) × 15 epoch → trials.csv + biểu đồ
 Ô 6  Báo cáo tuning: đọc trials.csv → 6 biểu đồ + bảng top-10
 Ô 7  Chọn model tốt nhất (cấu hình thắng + so sánh variant)
 Ô 8  TRAIN FINAL: 40 epoch, patience 10 với cấu hình thắng → best.pt
@@ -201,7 +202,7 @@ gdown.download(id="1KjE-KHDtUyUiZhSKDv-ULnTWt72LVxCo", output="data/data.7z")
 | Baseline + final train | `src/training/baseline.py` | ✅ `--mode baseline` / `--mode final` |
 | So sánh variant | `src/training/variant_search.py` | ✅ `best_variant.json` |
 | Báo cáo tuning | `src/evaluation/tuning_report.py` | ✅ 7 biểu đồ + `tuning_report.html` offline |
-| Không gian tìm kiếm | `configs/tuning_space.yaml` | ✅ 5 HP × 5 giá trị, 20 epoch, patience 10 |
+| Không gian tìm kiếm | `configs/tuning_space.yaml` | ✅ **4 HP × 4 giá trị** (256 tổ hợp), grid search, 15 epoch/trial, patience 10 |
 | Notebook Colab | `notebooks/tune_{face,audio}_colab.ipynb` | ✅ 31 cell, tải `data.7z` bằng `gdown` |
 | Sinh notebook | `scripts/build_tuning_notebooks.py` | ✅ |
 | Test E2E pipeline | `scripts/check_tuning_e2e.py` | ✅ PASS cả 2 nhánh |

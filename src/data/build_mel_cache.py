@@ -170,17 +170,35 @@ def build_cache(csv_paths: list[str], cache_root: str | Path,
                                 f"ETA {eta/60:.1f} phut")
         if errors:
             logger.warning(f"{len(errors)} file loi, vd: {errors[:3]}")
+            logger.warning(
+                "  → Các file này sẽ được AudioDataset trích lại từ WAV gốc "
+                "(train vẫn chạy được nhưng chậm hơn). Chạy lại lệnh này "
+                "sau khi hết lỗi để tạo lại cache.")
 
     # ghi manifest moi voi cot mel_path
+    # D-24: ghi kem cot `mel_ok` (True/False) cho biet file .npy co that su
+    # ton tai hay khong. Truoc day manifest duoc ghi du chua tinh xong cache ->
+    # `np.load` nem FileNotFoundError lam hong ca run train.
     out_frames = []
     for csv_path in csv_paths:
         df = pd.read_csv(csv_path)
         df["mel_path"] = df["filepath"].map(
             lambda p: mel_path_for(p, cache_root))
+        df["mel_ok"] = df["mel_path"].map(lambda p: Path(p).exists())
+        n_ok = int(df["mel_ok"].sum())
+        n_bad = len(df) - n_ok
         out = Path(csv_path).with_name(
             Path(csv_path).stem + "_mel" + Path(csv_path).suffix)
         df.to_csv(out, index=False)
         logger.info(f"manifest -> {out}")
+        if n_bad:
+            logger.warning(
+                "  ⚠️  %d/%d file .npy CHƯA có (thiếu %d) -> AudioDataset "
+                "sẽ tự trích lại từ WAV gốc (chậm hơn ~60 lần ở phần data). "
+                "Chạy lại lệnh này để tạo lại phần cache còn thiếu.",
+                n_bad, len(df), n_bad)
+        else:
+            logger.info(f"  ✅ cache mel đầy đủ ({n_ok}/{len(df)})")
         out_frames.append(out)
     return all_df
 
