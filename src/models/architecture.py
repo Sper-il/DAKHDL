@@ -6,11 +6,14 @@ giữ nguyên tên thuộc tính (`backbone`, `features`, `head`) để khớp `
 `src.training` mà không cần biết chi tiết bên trong.
 
 Hỗ trợ **variant** (dùng cho khối T — tuning/hyperparameter search):
-  - Mặt:  `resnet18_gray` (mặc định — kiến trúc đã train), `resnet50_gray`,
-          `resnet50_gray_nopretrain`, `efficientnet_b0_gray`,
-          `efficientnet_b2_gray`, `vit_small_gray`
-  - Tiếng: `cnn_mel_4blocks` (mặc định — kiến trúc đã train), `bilstm_mel`,
-          `wav2vec2_base`, `wav2vec2_base_finetune`
+  - Mặt:  `resnet18_gray` (mặc định — kiến trúc đã train)
+  - Tiếng: `cnn_mel_4blocks` (mặc định — kiến trúc đã train)
+
+> Ghi chú (2026-12-07): đã **xoá các file model phụ** (`face_cnn.py` ResNet-50,
+> `face_efficientnet.py`, `face_vit.py`, `audio_lstm.py`, `audio_wav2vec.py`) và
+> gỡ tương ứng khỏi danh sách variant. Hệ thống chỉ còn **2 model duy nhất**
+> đúng thiết kế cuối cùng: `FaceCNN` (ResNet-18 1 kênh) + `AudioCNN` (VGG-style
+> 4 khối) + late fusion.
 """
 from __future__ import annotations
 
@@ -18,26 +21,19 @@ import torch.nn as nn
 
 __all__ = [
     "build_loss", "build_model", "count_parameters",
-    "FACE_VARIANTS", "AUDIO_VARIANTS", "RAW_WAVEFORM_VARIANTS",
+    "FACE_VARIANTS", "AUDIO_VARIANTS",
 ]
 
 # Variant nào đọc waveform thô thay vì mel-spectrogram
-RAW_WAVEFORM_VARIANTS = {"wav2vec2_base", "wav2vec2_base_finetune"}
+# (hiện không còn variant nào dùng waveform thô — giữ lại để mở rộng sau)
+RAW_WAVEFORM_VARIANTS: set[str] = set()
 
 FACE_VARIANTS = [
     "resnet18_gray",              # mặc định — khớp checkpoint đã train
-    "resnet50_gray",
-    "resnet50_gray_nopretrain",
-    "efficientnet_b0_gray",
-    "efficientnet_b2_gray",
-    "vit_small_gray",
 ]
 
 AUDIO_VARIANTS = [
     "cnn_mel_4blocks",            # mặc định — khớp checkpoint đã train
-    "bilstm_mel",
-    "wav2vec2_base",
-    "wav2vec2_base_finetune",
 ]
 
 # Variant tương ứng kiến trúc đã train (dùng khi không chỉ định variant)
@@ -67,19 +63,6 @@ def _build_face_variant(variant: str, num_classes: int, pretrained: bool,
             input_size=input_size,
             dropout=dropout,
         )
-    if variant in ("resnet50_gray", "resnet50_gray_nopretrain"):
-        from .face_cnn import build_face_model as _b
-        return _b(num_classes=num_classes,
-                  pretrained=pretrained and variant == "resnet50_gray",
-                  dropout=dropout)
-    if variant in ("efficientnet_b0_gray", "efficientnet_b2_gray"):
-        from .face_efficientnet import build_face_model as _b
-        return _b(num_classes=num_classes, pretrained=pretrained,
-                  dropout=dropout, arch="b0" if "b0" in variant else "b2")
-    if variant == "vit_small_gray":
-        from .face_vit import build_face_model as _b
-        return _b(num_classes=num_classes, pretrained=pretrained,
-                  dropout=dropout, image_size=input_size)
     raise ValueError(f"face variant không hợp lệ: {variant}. "
                      f"Chọn trong: {FACE_VARIANTS}")
 
@@ -91,23 +74,6 @@ def _build_audio_variant(variant: str, num_classes: int, dropout: float,
         # Kiến trúc đã train — giữ nguyên để load được state_dict checkpoint.
         from .architectures import AudioCNN
         return AudioCNN(num_classes=num_classes, dropout=dropout)
-    if variant == "bilstm_mel":
-        from .audio_lstm import build_audio_model as _b
-        return _b(num_classes=num_classes, dropout=dropout)
-    if variant in RAW_WAVEFORM_VARIANTS:
-        from .audio_wav2vec import build_audio_model as _b
-        cfg = wav2vec2_cfg or {}
-        return _b(
-            num_classes=num_classes,
-            dropout=dropout,
-            model_name=cfg.get("model_name", "facebook/wav2vec2-base"),
-            freeze_feature_encoder=(
-                variant == "wav2vec2_base_finetune"
-                if "freeze_feature_encoder" not in cfg
-                else cfg["freeze_feature_encoder"]
-            ),
-            sample_rate=cfg.get("sample_rate", 16000),
-        )
     raise ValueError(f"audio variant không hợp lệ: {variant}. "
                      f"Chọn trong: {AUDIO_VARIANTS}")
 

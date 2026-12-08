@@ -82,38 +82,34 @@ python -m src.training --branch audio \
 
 | File | Việc |
 |------|------|
-| `configs/tuning_space.yaml` | Khai báo **4 model variants** + **6 siêu tham số**, mỗi tham số **6–7 giá trị** |
-| `src/models/architectures.py` | Thêm `build_face_cnn(backbone=...)` cho resnet18 / mobilenet_v2 / small_cnn |
-| `src/models/architectures.py` | Cho phép đổi `n_blocks`, `channels` cho Audio-CNN |
-| `src/models/architecture.py` | `build_model(branch, variant=...)` chọn kiến trúc theo config |
+| `configs/tuning_space.yaml` | Khai báo **1 model variant mỗi nhánh** + **5 siêu tham số**, mỗi tham số **5 giá trị** |
+| `src/models/architectures.py` | ✅ Đã có — `FaceCNN` (ResNet-18 1 kênh) + `AudioCNN` (VGG-style 4 khối) |
+| `src/models/architecture.py` | ✅ Đã có — `build_model(branch, variant=...)` chọn kiến trúc theo config |
 
-**Model variants:**
+**Model variants** (đã chốt 2026-12-07 — chỉ 2 model duy nhất, khớp thiết kế cuối cùng):
 
 | Nhánh | Variant | Ghi chú |
 |-------|---------|---------|
-| Mặt | `resnet18_gray` | Baseline hiện tại |
-| Mặt | `resnet18_gray_nopretrain` | Kiểm chứng pretrained có giúp không |
-| Mặt | `mobilenetv2_gray` | Nhẹ hơn → hợp latency ≤ 200 ms |
-| Mặt | `small_cnn` | CNN tự viết, đối chứng |
-| Tiếng | `cnn_4blocks` | Baseline hiện tại |
-| Tiếng | `cnn_3blocks_wide` | Ít layer, nhiều capacity |
-| Tiếng | `cnn_5blocks` | Tham khảo VGG-style |
-| Tiếng | `cnn_4blocks_deep` | Dropout cao |
+| Mặt | `resnet18_gray` | ResNet-18 1 kênh pretrained — model đã train |
+| Tiếng | `cnn_mel_4blocks` | VGG-style 4 khối trên Mel 128×128 — model đã train |
 
-**6 siêu tham số:**
+> Đã **xoá** các model phụ (`face_cnn.py` ResNet-50, `face_efficientnet.py`, `face_vit.py`,
+> `audio_lstm.py`, `audio_wav2vec.py`) và gỡ khỏi `tuning_space.yaml` + `FACE_VARIANTS`/`AUDIO_VARIANTS`.
+> Tuning siêu tham số chạy trên chính 2 model này, **không** đổi kiến trúc.
 
-| # | Tham số | Mặt — 6–7 giá trị | Tiếng — 6–7 giá trị |
-|---|---------|-------------------|--------------------|
-| 1 | `learning_rate` | 1e-4 / 3e-4 / 1e-3 / 3e-3 / 1e-2 / 3e-5 | (giống mặt) |
-| 2 | `weight_decay` | 1e-5 / 1e-4 / 1e-3 / 1e-2 / 5e-5 / 5e-4 | (giống mặt) |
-| 3 | `batch_size` | 16 / 32 / 64 / 96 / 128 / 256 | 8 / 16 / 32 / 64 / 96 / 128 |
-| 4 | `dropout` | 0,0 / 0,1 / 0,2 / 0,3 / 0,4 / 0,5 | (giống mặt) |
-| 5 | `label_smoothing` | 0,0 / 0,05 / 0,1 / 0,15 / 0,2 / 0,3 | (giống mặt) |
-| 6 | `class_weight_power` | 0,0 / 0,25 / 0,5 / 0,75 / 1,0 / 1,5 | `spec_augment_prob`: 0,0 / 0,1 / 0,2 / 0,3 / 0,4 / 0,5 |
+**5 siêu tham số** (khớp `configs/tuning_space.yaml` hiện tại):
 
-**Đạt khi:** YAML hợp lệ, mỗi tham số có 6–7 giá trị, có 4 variant mỗi nhánh, và `pytest tests/unit -q` vẫn pass (gọi `build_model("face", num_classes=7)` không có `variant` phải ra model như cũ).
+| # | Tham số | Mặt — 5 giá trị | Tiếng — 5 giá trị |
+|---|---------|------------------|-------------------|
+| 1 | `learning_rate` | 1e-4 / 3e-4 / 1e-3 / 3e-3 / 1e-2 | (giống mặt) |
+| 2 | `weight_decay` | 1e-5 / 1e-4 / 1e-3 / 1e-2 / 5e-4 | (giống mặt) |
+| 3 | `dropout` | 0,0 / 0,1 / 0,2 / 0,3 / 0,5 | (giống mặt) |
+| 4 | `label_smoothing` | 0,0 / 0,05 / 0,1 / 0,15 / 0,3 | (giống mặt) |
+| 5 | `class_weight_power` | 0,0 / 0,25 / 0,5 / 0,75 / 1,5 | `spec_augment_prob`: 0,0 / 0,1 / 0,3 / 0,5 / 0,7 |
 
-**Làm thêm sau được gì:** thêm `efficientnet_b0` cho mặt; thêm `n_mels` ∈ {64, 96, 128, 160} cho tiếng.
+**Đạt khi:** YAML hợp lệ, mỗi tham số có 5 giá trị, 1 variant mỗi nhánh, và `pytest tests/unit -q` vẫn pass (gọi `build_model("face", num_classes=7)` không có `variant` phải ra model như cũ).
+
+**Làm thêm sau được gì:** thêm `n_mels` ∈ {64, 96, 128, 160} cho tiếng.
 
 ### 1.4 — Viết engine tuning (T1 + T2)
 
@@ -414,7 +410,7 @@ python -m src.demo \
 > - `src/training/variant_search.py` — so sánh 5 biến thể model mặt.
 > - `src/training/baseline.py` — chế độ `baseline` / `final` (đọc `best_config.json`).
 > - `src/training/colab_perf.py` — tối ưu T4 (`torch.compile`, AMP, tự chọn batch size / num_workers).
-> - `src/models/architecture.py` — tham số `variant` + `FACE_VARIANTS`/`AUDIO_VARIANTS`/`RAW_WAVEFORM_VARIANTS`.
+> - `src/models/architecture.py` — tham số `variant` + `FACE_VARIANTS`/`AUDIO_VARIANTS`.
 >
 > ⚠️ **Còn lại:** (1) `src/training/__main__.py` chưa có subcommand `tune` (dùng `python -m src.training.tuner`); (2) **chưa chạy train thật** — cần máy có GPU + dữ liệu đầy đủ (`data/` bị gitignore, đang ở máy khác).
 > → Lệnh chạy thực tế: `python -m src.training.tuner --branch face --space configs/tuning_space.yaml --trials 30 --train-csv ... --val-csv ...`
@@ -475,7 +471,7 @@ python -m src.demo \
 - [x] Accuracy fusion ≥ 0,70 — **đạt 0,8292**
 - [x] Fusion hơn nhánh đơn tốt nhất ≥ 3 điểm — **đạt +0,1118** (0,8292 − 0,7174 trên bộ ghép cặp 20 seed)
 - [x] F1 macro ≥ 0,60 — fusion 0,8258 / mặt 0,7140 / tiếng 0,6411
-- [ ] Đã tune: mỗi nhánh có ≥ 4 model variants × ≥ 20 trial, có bảng top-10 trong docs
+- [ ] Đã tune: mỗi nhánh có ≥ 20 trial (5 siêu tham số × 5 giá trị, random search), có bảng top-10 trong docs
 - [ ] Model cuối dùng cấu hình tối ưu từ tuning (không phải config mặc định)
 - [ ] Có bảng so sánh baseline vs tuned trong `docs/progress_status.md`
 - [ ] Latency end-to-end ≤ 200 ms/mẫu trên GPU

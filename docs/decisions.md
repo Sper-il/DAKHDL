@@ -206,3 +206,74 @@
 - **Lý do**: Push trực tiếp sẽ mất toàn bộ công việc local (26 commit); force-push sẽ mất 29 commit remote (gồm scripts tối ưu Colab T4 đã tốn công). Merge + giữ bản local cho phần đã rà soát là phương án ít rủi ro nhất.
 - **Kiểm chứng**: `pytest tests/unit -q` → **82 passed, 3 skipped**; script AST quét toàn bộ `src/**/*.py` + `scripts/*.py` → **0 lỗi import**; 5 CLI chạy OK; cả 2 checkpoint load OK (`num_classes=7`); `build_model` dựng được 5 variant mặt + 2 variant tiếng.
 - **Hệ quả**: Cập nhật `docs/progress_status.md` (module 21), `MODEL_WORKFLOW.md` (bảng cập nhật), `PROMPTING_LOG.md`/`.csv` (P-044). Claim "khối T chưa triển khai" ở D-20 được đính chính: **code đã có**, chỉ còn chạy train thật trên máy có GPU + dữ liệu.
+
+---
+
+## D-22 — Xoá 5 file model phụ, chốt 2 model duy nhất (2026-12-07)
+
+- **Quyết định**: Xoá `src/models/face_cnn.py` (ResNet-50), `face_efficientnet.py`, `face_vit.py`, `audio_lstm.py`, `audio_wav2vec.py`. Gỡ tương ứng khỏi `FACE_VARIANTS` / `AUDIO_VARIANTS` trong `src/models/architecture.py` và khỏi `configs/tuning_space.yaml`. Sửa `TUNING_VARIANT` trong `notebooks/tune_face_colab.ipynb` (`resnet50_gray` → `resnet18_gray`).
+- **Lý do**:
+  1. **Nhất quán với D-14** — thiết kế cuối cùng chỉ có 2 model (ResNet-18 1 kênh + VGG-style 4 khối). Giữ 5 file model phụ + 6 biến thể trong tuning space khiến tài liệu mô tả sai so với code (đúng lỗi đã bị chỉ ra ở P-041).
+  2. **Bug nghiêm trọng trong notebook tuning** — `tune_face_colab.ipynb` đặt `TUNING_VARIANT = "resnet50_gray"`. Chạy notebook đó sẽ train **ResNet-50** thay vì ResNet-18, tức là **train lại model khác hẳn model đã train** (11,17M tham số, kiến trúc khác, `state_dict` không load được) — mất trắng toàn bộ kết quả mặt.
+  3. **Rủi ro OOM / chậm trên Colab T4** — `vit_small_gray` (22M tham số, ảnh 224×224) và `wav2vec2_base` (~94M tham số, waveform thô) rất nặng so với T4 16 GB.
+  4. **Đề tài yêu cầu 5 siêu tham số**, không yêu cầu 5 kiến trúc. Không gian tìm kiếm 5⁵ = 3125 tổ hợp vẫn giữ nguyên.
+- **Kiểm chứng**:
+  - `python -m src.models` → OK: face ~11,17M, audio ~1,21M, fusion `[2, 7]`.
+  - `build_model("face", variant="resnet50_gray")` → `ValueError` đúng như mong đợi.
+  - Số tham số khớp **chính xác** checkpoint: face `11.173.831` (`20261202-055803`), audio `1.206.439` (`20261117-063812`).
+  - `configs/tuning_space.yaml` parse OK: 1 variant mỗi nhánh, 5 siêu tham số × 5 giá trị.
+  - Grep toàn repo: **0** tham chiếu còn sót tới 5 file/variant đã xoá.
+- **Hệ quả**:
+  - `RAW_WAVEFORM_VARIANTS` thành set rỗng (giữ lại để mở rộng sau) → `mode='waveform'` trong `audio_dataset.py` không còn được dùng, nhưng vẫn giữ nguyên.
+  - Bước "so sánh variant" trong 2 notebook trở nên **vô nghĩa** (chỉ 1 variant) — vẫn chạy được nhưng chỉ xác nhận lại model hiện tại.
+  - `src/training/variant_search.py` vẫn giữ nguyên (hợp đồng CLI), dùng `--only` để giới hạn.
+  - Cập nhật: `docs/models.md`, `docs/training.md`, `docs/spec_tuning.md`, `docs/plan_remaining.md`, `docs/colab_notebook.md`, `docs/colab_t4.md`, `docs/progress_status.md`, `configs/{model_config,tuning_space}.yaml`, `scripts/*` (5 file tham chiếu variant cũ).
+
+---
+
+## D-23 — 6 lỗi chặn chạy trên Colab T4 (2026-12-08)
+
+- **Bối cảnh**: Không chạy notebook trên máy local (CPU) — đẩy lên Google Colab T4 để chạy. Trước khi đẩy, em rà toàn bộ 2 notebook + module mà chúng gọi, phát hiện **6 lỗi chắc chắn làm notebook hỏng trên Colab**. Toàn bộ đã sửa và kiểm chứng tĩnh (không chạy train).
+
+### Lỗi 1 — Notebook audio trỏ nhầm bộ dữ liệu 10 lớp
+- **Triệu chứng**: `notebooks/tune_audio_colab.ipynb` dùng `data/splits/audio_wav_10k_*.csv` — bộ này có **10 lớp** (label 0–9), trong khi `configs/model_config.yaml` khai `num_classes: 7`. Ba mẫu/lớp `contempt/boredom/excited` sẽ bị lọc bỏ (~30% dữ liệu) hoặc gây `IndexError`.
+- **Sửa**: Dùng `audio_wav_hq_{train,val,test}.csv` (7 lớp, 49.000 mẫu) — đúng bộ mà `src/data/build_mel_cache.py` mặc định và tài liệu `docs/colab_notebook.md` quy định.
+
+### Lỗi 2 — Ô "Kiểm tra dữ liệu" có **dead code**
+- **Triệu chứng**: Khối thống kê phân bố lớp nằm **sau** `raise SystemExit(_nl.join(_lines))` → không bao giờ chạy. Người dùng không bao giờ thấy phân bố nhãn.
+- **Sửa**: Tách thành vòng lặp riêng **sau** khối kiểm tra thiếu file (áp dụng cho cả 2 notebook).
+
+### Lỗi 3 — Ô eval dùng CLI không tồn tại
+- **Triệu chứng**: Ô eval trong notebook gọi `python -m src.evaluation` với `--branch / --variant / --ckpt / --val-csv / --test-csv / --out` — CLI thật của `src/evaluation/__main__.py` **không có** các tham số này (chỉ có `--face-ckpt / --audio-ckpt / --face-val-csv / ...`). → `argparse` báo lỗi, eval hỏng.
+- **Sửa**: Sinh tên tham số theo nhánh: `_CKPT_ARG = "--face-ckpt" if BRANCH == "face" else "--audio-ckpt"` (tương tự cho `--*-val-csv`, `--*-test-csv`).
+
+### Lỗi 4 — Ô report gọi module không có CLI
+- **Triệu chứng**: `python -m src.evaluation.visualize_html --run-dir ... --out ...` — `visualize_html.py` là **module thư viện thuần**, không có `argparse`/`__main__` → chạy sẽ không sinh `report.html`.
+- **Sửa**: Dùng `python -m src.evaluation.visualize --run-dir ...` (có CLI thật, `--run-dir` bắt buộc).
+
+### Lỗi 5 — Đường dẫn tuyệt đối Windows trong manifest
+- **Triệu chứng**: Cả 2 manifest chứa path Windows tuyệt đối (`E:/DAKHDL/data/processed/...`). Trên Colab (Linux) các path này **không tồn tại**:
+  - `FaceDataset.__getitem__` gọi thẳng `Image.open(row["filepath"])` → **crash ngay** khi train nhánh mặt.
+  - `src/data/build_mel_cache.py::_compute_one` đọc thẳng `str(wav_path)` → **toàn bộ cache mel lỗi**.
+- **Sửa**: Thêm hàm resolve dùng chung cho cả 3 chỗ — thử path gốc → thử lại tương đối từ marker `/data/` hoặc `data/` → thử `cwd/<tên file>`:
+  - `src/data/face_dataset.py::_resolve_path`
+  - `src/data/audio_dataset.py::_resolve_path` (đã có sẵn — dùng làm chuẩn)
+  - `src/data/build_mel_cache.py::_resolve_wav_path`
+
+### Lỗi 6 — `input_size` (48 vs 96) không được truyền cho `build_model`
+- **Triệu chứng**: `configs/model_config.yaml` khai `face.input_size: 96` (khớp checkpoint `20261202-055803`), nhưng `src/training/tuner.py` và `src/training/baseline.py` — **2 module notebook dùng để train** — gọi `build_model(...)` **không truyền `input_size`** → dựng model với 48 → train ở 48×48, **lệch checkpoint đã train**. (`src/training/__main__.py` đã có fix này từ 2026-12-04, nhưng tuner/baseline chưa.)
+- **Sửa**: Truyền `input_size=int(branch_cfg.get("input_size", 48))` trong `tuner.py`, `baseline.py`; bổ sung cho `src/evaluation/__main__.py::load_model` và `src/evaluation/fusion_eval.py`. `src/evaluation/data.py` đã xử lý đúng (đọc `cfg` trong checkpoint, fallback `model_config.yaml`).
+
+### Nguồn sửa: `scripts/build_tuning_notebooks.py` (generator)
+Cả 2 notebook **đều được sinh từ** `scripts/build_tuning_notebooks.py`. Sửa tay notebook mà không sửa generator → lần regenerate sau sẽ hỏng lại. Vì vậy **toàn bộ 6 lỗi đã sửa tại generator**, rồi regenerate lại 2 notebook (35 ô mỗi cái).
+
+### Kiểm chứng
+- `python -m compileall -q src scripts` → **exit 0**.
+- `scripts/check_tuning_notebooks.py` (mới) → **cú pháp + CLI hợp lệ** cho cả 2 notebook, 0 lỗi.
+- `scripts/verify_colab_fixes.py` (mới) → **19/19 PASS**: resolve path (3 chỗ khớp nhau), `input_size == 96` + forward `(2,7)`, `input_size` có trong 5 file, cả 2 manifest ≤ 6 nhãn, `--help` của 7 module khớp 100% tham số notebook dùng.
+- Số tham số **không đổi** (input_size không ảnh hưởng `state_dict`): face `11.173.831`, audio `1.206.439` — vẫn load được checkpoint cũ.
+
+### Hệ quả
+- Bộ dữ liệu dùng trên Colab: `face_hq_*` (mặt) + `audio_wav_hq_*` (tiếng) — cả hai 7 lớp, khớp `num_classes: 7`.
+- Thêm 3 script tiện ích: `scripts/check_tuning_notebooks.py`, `scripts/verify_colab_fixes.py`, `scripts/list_notebook_cells.py`.
+- **Chưa chạy train/tuning** — `results/tuning/` vẫn rỗng. Anh đẩy notebook lên Colab T4 để chạy.

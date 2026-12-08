@@ -76,7 +76,7 @@ def main() -> int:
 
     # --- 2. variant search (chi 1 variant de nhanh) ---
     print("\n=== [2/4] variant_search ===")
-    only = "resnet50_gray" if branch == "face" else "cnn_mel_4blocks"
+    only = "resnet18_gray" if branch == "face" else "cnn_mel_4blocks"
     r = subprocess.run(
         [sys.executable, "-m", "src.training.variant_search",
          "--branch", branch, "--best-config", str(best_cfg),

@@ -1,0 +1,16 @@
+batch_size: 8
+branch: face
+epochs: 2
+hyperparameters:
+  class_weight_power: 0.0
+  dropout: 0.3
+  label_smoothing: 0.0
+  learning_rate: 0.0003
+  spec_augment_prob: 0.5
+  weight_decay: 0.0001
+mode: baseline
+patience: 1
+seed: 42
+train_csv: E:/DAKHDL/results/_e2e_tuning/nb_subset/face_train.csv
+val_csv: E:/DAKHDL/results/_e2e_tuning/nb_subset/face_val.csv
+variant: resnet18_gray

@@ -94,6 +94,34 @@ def _compute_one(args) -> tuple[str, bool, str]:
         return wav_path, False, f"{type(exc).__name__}: {exc}"
 
 
+def _resolve_wav_path(raw: str) -> str:
+    """Chuẩn hóa đường dẫn WAV để chạy được trên mọi OS (Windows / Linux / Colab).
+
+    Manifest có thể chứa đường dẫn tuyệt đối sinh trên Windows
+    (``E:/DAKHDL/data/processed/...``) nhưng chạy trên Colab (Linux) sẽ
+    không tồn tại -> thử lại theo đường dẫn tương đối.
+
+    Logic giống hệt ``src/data/audio_dataset.py::AudioDataset._resolve_path``.
+    """
+    p = Path(str(raw))
+    if p.exists():
+        return str(p)
+    posix = str(raw).replace("\\", "/")
+    for marker in ("/data/", "data/"):
+        idx = posix.rfind(marker)
+        if idx >= 0:
+            cand = Path(posix[idx + 1:])
+            if cand.exists():
+                return str(cand)
+    try:
+        cand = Path.cwd() / p.name
+        if cand.exists():
+            return str(cand)
+    except Exception:
+        pass
+    return str(p)
+
+
 def build_cache(csv_paths: list[str], cache_root: str | Path,
                 workers: int = 8, limit: int | None = None) -> pd.DataFrame:
     """Tinh mel cho tat ca file trong cac manifest, tra ve DataFrame moi."""
@@ -109,7 +137,7 @@ def build_cache(csv_paths: list[str], cache_root: str | Path,
     jobs = []
     seen = set()
     for _, row in all_df.iterrows():
-        wav = str(row["filepath"])
+        wav = _resolve_wav_path(row["filepath"])
         if wav in seen:
             continue
         seen.add(wav)

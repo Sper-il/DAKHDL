@@ -69,7 +69,7 @@ x = x.contiguous(memory_format=torch.channels_last)
 
 Cả model **và** input đều phải chuyển, nếu không sẽ mất tác dụng.
 
-- Tác động: +10-30% ở CNN (ResNet-50, EfficientNet)
+- Tác động: +10-30% ở CNN (ResNet-18, VGG-style)
 - Hiệu lực rõ nhất khi kết hợp với AMP FP16
 
 ### 2.5. `torch.compile`
@@ -186,12 +186,10 @@ và in ra khuyến nghị cuối cùng.
 
 | Nhánh | Variant | Batch size | Ghi chú |
 |-------|---------|-----------|--------|
-| Mặt | `resnet50_gray` (224×224) | 64 | An toàn; thử 128 nếu VRAM còn |
-| Mặt | `efficientnet_b0_gray` | 128 | Nhẹ hơn nhiều |
-| Mặt | `vit_small_gray` | 32 | ViT nhạy cảm với batch size |
+| Mặt | `resnet18_gray` (96×96) | 64 | An toàn; thử 128 nếu VRAM còn |
 | Tiếng | `cnn_mel_4blocks` (128×128) | 256 | Mel rất nhẹ |
-| Tiếng | `bilstm_mel` | 128 | LSTM tuần tự, không scale tốt |
-| Tiếng | `wav2vec2_base` | 16 | Model lớn, waveform thô |
+
+> **2026-12-07**: đã xoá các model phụ → chỉ còn 2 variant trên.
 
 `--optimize-perf` tự đo và chọn — không cần hardcode.
 

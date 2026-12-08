@@ -1,4 +1,5 @@
 """Dataset nhánh tiếng: WAV 16kHz mono -> Mel-spectrogram 128x128 (hoặc waveform thô)."""
+import logging
 from pathlib import Path
 import numpy as np
 import torch
@@ -20,7 +21,8 @@ class AudioDataset(Dataset):
     """
 
     def __init__(self, csv_path: str | Path, transform=None, n_mels: int = 128, n_frames: int = 128,
-                 mode: str = "mel", waveform_sec: float = 1.0):
+                 mode: str = "mel", waveform_sec: float = 1.0,
+                 num_classes: int | None = None):
         import pandas as pd
         self.df = pd.read_csv(csv_path)
         self.transform = transform
@@ -30,6 +32,16 @@ class AudioDataset(Dataset):
             raise ValueError(f"mode phải là 'mel' hoặc 'waveform', nhận được: {mode}")
         self.mode = mode
         self.waveform_sec = waveform_sec
+        # Thang 7 lớp của project: bỏ mẫu thuộc lớp mở rộng
+        # (contempt/boredom/excited = 7/8/9) — model chỉ có 7 đầu ra.
+        if num_classes is not None and "label" in self.df.columns:
+            n_truoc = len(self.df)
+            self.df = self.df[self.df["label"] < num_classes].reset_index(drop=True)
+            n_sau = len(self.df)
+            if n_sau != n_truoc:
+                logging.getLogger(__name__).info(
+                    "[audio] lọc %d -> %d mẫu (bỏ lớp >= %d)",
+                    n_truoc, n_sau, num_classes)
 
     def __len__(self) -> int:
         return len(self.df)

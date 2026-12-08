@@ -161,17 +161,18 @@ TUNING_VARIANT = "{VARIANT}"    # variant dùng cho tuning
 BATCH_SIZE = {BATCH_DEFAULT}
 
 # --- Tuning ---
-N_TRIALS = {N_TRIALS}              # số trial random search
-TRIAL_EPOCHS = 20             # epoch mỗi trial (yêu cầu đề tài)
+SEARCH = "grid"            # grid = thu HET to hop (4^4 = 256, deterministic)
+N_TRIALS = 0               # 0 = khong gioi han (grid: thu het 256 to hop)
+TRIAL_EPOCHS = 15           # epoch moi trial (yeu cau deu tai)
 TRIAL_PATIENCE = 10
 
-# --- So sánh variant (chọn model tốt nhất) ---
+# --- So sanh variant (chon model tot nhat) ---
 COMPARE_VARIANTS = True
-VARIANT_EPOCHS = 5            # epoch ngắn cho mỗi variant
+VARIANT_EPOCHS = 5            # epoch ngan cho moi variant
 
-# --- Train cuối ---
-FINAL_EPOCHS = 40             # yêu cầu đề tài
-FINAL_PATIENCE = 10           # dừng nếu 10 epoch không cải thiện
+# --- Train cuoi ---
+FINAL_EPOCHS = 60             # yeu cau deu tai
+FINAL_PATIENCE = 15           # dung neu 15 epoch khong cai thien
 
 SEED = 42
 NUM_WORKERS = 2
@@ -181,7 +182,7 @@ DRIVE_OUT_DIR = "DAKHDL_runs"
 # ===================================================
 
 print("CẤU HÌNH:")
-for k in ["BRANCH", "TUNING_VARIANT", "N_TRIALS", "TRIAL_EPOCHS",
+for k in ["BRANCH", "TUNING_VARIANT", "SEARCH", "N_TRIALS", "TRIAL_EPOCHS",
           "FINAL_EPOCHS", "FINAL_PATIENCE", "BATCH_SIZE", "SEED"]:
     print(f"  {k} = {globals()[k]}")""",
 )
@@ -398,11 +399,14 @@ if _missing:
         + (", ".join(_have[:12]) if _have else "(th\u01b0 m\u1ee5c r\u1ed7ng)"),
     ]
     raise SystemExit(_nl.join(_lines))
-    cnt = Counter(dfs[name]["label"].astype(int).tolist())
-    vals = [cnt.get(i, 0) for i in range(10)]
-    print(f"\\n{{name}}: n={{len(dfs[name])}}  min/max={{min(vals)}}/{{max(vals)}}")
-    for i, lb in enumerate(LABELS):
-        print(f"   {{lb:<10}} {{cnt.get(i, 0):>6}}")
+
+# --- Thống kê phân bố lớp (nằm SAU khối kiểm tra thiếu file để luôn chạy) ---
+for _name, _df in dfs.items():
+    _cnt = Counter(_df["label"].astype(int).tolist())
+    _vals = [_cnt.get(i, 0) for i in range(10)]
+    print(f"\\n{{_name}}: n={{len(_df)}}  min/max={{min(_vals)}}/{{max(_vals)}}")
+    for _i, _lb in enumerate(LABELS):
+        print(f"   {{_lb:<10}} {{_cnt.get(_i, 0):>6}}")
 {LEAKAGE_BLOCK}
 print("\\n✅ Dữ liệu sẵn sàng")""",
 )
@@ -515,9 +519,13 @@ print(f"   Run dir: {{baseline_dir}}")""",
 )
 
 CELL_TUNING = code(
-    """# ============ TUNING: random search {{N_TRIALS}} trial × {{TRIAL_EPOCHS}} epoch ============
-# 5 siêu tham số × 5 giá trị = 5^5 = 3125 tổ hợp, chọn ngẫu nhiên {{N_TRIALS}} tổ hợp.
+    """# ============ TUNING: grid search 4 HP × 4 giá trị = 256 tổ hợp × {{TRIAL_EPOCHS}} epoch ============
+# 4 siêu tham số × 4 giá trị = 4^4 = 256 tổ hợp, thử HẾT (không random).
 # Chọn theo val_f1_macro (không dùng test).
+#
+# ⚠️ 256 trial × 15 epoch là khá lâu. Nếu Colab bị ngắt, **chạy lại ô này** —
+#    những trial đã hoàn thành sẽ được bỏ qua (`--resume-trials`).
+#    Muốn chạy thử nhanh: đổi SEARCH = "random" và N_TRIALS = 8.
 import subprocess
 
 tuning_dir = f"results/tuning/{BRANCH}"
@@ -527,6 +535,7 @@ cmd = [
     "--space", "configs/tuning_space.yaml",
     "--train-csv", TRAIN_CSV,
     "--val-csv", VAL_CSV,
+    "--search", SEARCH,
     "--trials", str(N_TRIALS),
     "--epochs", str(TRIAL_EPOCHS),
     "--patience", str(TRIAL_PATIENCE),
@@ -667,20 +676,31 @@ if mj.exists():
 
 CELL_EVAL = code(
     """# ============ Đánh giá val/test + report.html ============
+# CLI thật của `python -m src.evaluation`:
+#   --face-ckpt / --audio-ckpt  (checkpoint từng nhánh)
+#   --face-test-csv / --face-val-csv  (tương ứng nhánh mặt)
+#   --audio-test-csv / --audio-val-csv (tương ứng nhánh tiếng)
+#   --split {test,val}  --run-dir  --batch-size  --num-workers  --device
+# (KHÔNG có --branch / --variant / --ckpt / --out)
 import subprocess
 
 final_dir = f"results/runs/final_{BRANCH}"
 ckpt = f"{final_dir}/ckpt/best.pt"
 
+# Tên tham số checkpoint/CSV phụ thuộc nhánh (mặt / tiếng)
+_CKPT_ARG = "--face-ckpt" if BRANCH == "face" else "--audio-ckpt"
+_TEST_ARG = "--face-test-csv" if BRANCH == "face" else "--audio-test-csv"
+_VAL_ARG = "--face-val-csv" if BRANCH == "face" else "--audio-val-csv"
+
 eval_cmd = [
     sys.executable, "-m", "src.evaluation",
-    "--branch", BRANCH,
-    "--variant", best_variant,
-    "--ckpt", ckpt,
-    "--val-csv", VAL_CSV,
-    "--test-csv", TEST_CSV,
+    _CKPT_ARG, ckpt,
+    _VAL_ARG, VAL_CSV,
+    _TEST_ARG, TEST_CSV,
+    "--split", "test",
     "--run-dir", f"results/runs/eval_{BRANCH}",
-    "--out", f"results/metrics_{BRANCH}.json",
+    "--batch-size", str(BATCH_SIZE),
+    "--num-workers", str(NUM_WORKERS),
 ]
 print("$ " + " ".join(eval_cmd))
 r = subprocess.run(eval_cmd, cwd=REPO)
@@ -688,9 +708,8 @@ if r.returncode != 0:
     raise SystemExit(f"❌ Eval thất bại (code {r.returncode})")
 
 rp_cmd = [
-    sys.executable, "-m", "src.evaluation.visualize_html",
+    sys.executable, "-m", "src.evaluation.visualize",
     "--run-dir", f"results/runs/eval_{BRANCH}",
-    "--out", f"results/runs/eval_{BRANCH}/report.html",
 ]
 r = subprocess.run(rp_cmd, cwd=REPO, capture_output=True, text=True,
                    encoding="utf-8", errors="replace")
@@ -725,28 +744,37 @@ sys.path.insert(0, str(REPO))
 from src.evaluation.visualize import plot_per_class_f1, plot_loss_curve
 
 # --- đường cong train/val của baseline & final ---
+# `plot_loss_curve(run_dir, output_path, title)` đọc `epochs.csv` trong run_dir
+# (Trainer đã ghi sẵn mỗi epoch).
 for label, d in (("baseline", f"results/runs/baseline_{BRANCH}"),
                  ("final", f"results/runs/final_{BRANCH}")):
-    mp = REPO / d / "metrics.json"
-    if not mp.exists():
+    rd = REPO / d
+    if not (rd / "epochs.csv").exists():
         continue
-    hist = json.loads(mp.read_text(encoding="utf-8")).get("history", [])
-    if hist:
-        p = plot_loss_curve(hist, REPO / f"results/curve_{BRANCH}_{label}.png",
-                            title=f"Training curve — {{label}} ({{best_variant}})")
-        print("  →", p)
+    p = plot_loss_curve(rd, REPO / f"results/curve_{BRANCH}_{label}.png",
+                        title=f"Training curve — {{label}} ({{best_variant}})")
+    print("  →", p)
 
-# --- F1 từng lớp trên test ---
-mp = REPO / f"results/metrics_{BRANCH}.json"
+# --- F1 từng lớp ---
+# `src.evaluation` ghi `results/runs/eval_{BRANCH}/metrics.json` (schema branches/fusion)
+# LƯU Ý: `plot_per_class_f1(per_class, title=..., output_path=...)` — phải gọi
+# `output_path` bằng TỪ KHOÁ (tham số thứ 2 là `title`, không phải `output_path`).
+mp = REPO / f"results/runs/eval_{BRANCH}/metrics.json"
 if mp.exists():
     M = json.loads(mp.read_text(encoding="utf-8"))
-    for split, blk in M.get("splits", {{}}).items():
-        pc = blk.get("per_class", [])
+    for br in ("face", "audio"):
+        pc = ((M.get("branches") or {{}}).get(br) or {{}}).get("per_class") or []
         if pc:
             p = plot_per_class_f1(
-                pc, REPO / f"results/f1_{BRANCH}_{{split}}.png",
-                title=f"F1 / Precision / Recall theo lớp — {{split.upper()}}")
+                pc, output_path=REPO / f"results/f1_{BRANCH}_{{br}}.png",
+                title=f"F1 / Precision / Recall theo lớp — {{br.upper()}}")
             print("  →", p)
+    pc = (M.get("fusion") or {{}}).get("per_class") or []
+    if pc:
+        p = plot_per_class_f1(
+            pc, output_path=REPO / f"results/f1_{BRANCH}_fusion.png",
+            title="F1 / Precision / Recall theo lớp — FUSION")
+        print("  →", p)
 
 # --- so sánh tất cả trial tuning trên 1 biểu đồ ---
 tc = REPO / f"results/tuning/{BRANCH}/trials.csv"
@@ -845,7 +873,7 @@ out = REPO / f"results/export_{BRANCH}"
 out.mkdir(parents=True, exist_ok=True)
 
 for src, name in [
-    (REPO / f"results/metrics_{BRANCH}.json", "metrics.json"),
+    (REPO / f"results/runs/eval_{BRANCH}/metrics.json", "metrics.json"),
     (REPO / f"results/runs/eval_{BRANCH}/report.html", "report.html"),
     (REPO / f"results/tuning/{BRANCH}/tuning_report.html", "tuning_report.html"),
     (REPO / f"results/tuning/{BRANCH}/trials.csv", "trials.csv"),
@@ -877,9 +905,9 @@ for f in sorted(out.iterdir()):
 
 def build(branch: str, variant: str, batch: int, n_trials: int,
           train_csv: str, val_csv: str, test_csv: str,
-          leakage: bool, trial_epochs: int = 20, trial_patience: int = 10,
-          variant_epochs: int = 5, final_epochs: int = 40,
-          final_patience: int = 10) -> list[dict]:
+          leakage: bool, trial_epochs: int = 15, trial_patience: int = 10,
+          variant_epochs: int = 5, final_epochs: int = 60,
+          final_patience: int = 15, search: str = "grid") -> list[dict]:
     leak_block = ""
     if leakage:
         leak_block = """
@@ -902,7 +930,7 @@ if leak:
         md(f"# TUNING + BASELINE + TRAIN FINAL — nhánh {branch.upper()}",
            "",
            "Notebook chạy đầy đủ: baseline → tìm siêu tham số → chọn model tốt nhất "
-           "→ train 40 epoch.",
+           "→ train final 60 epoch.",
            "",
            "| Bước | Nội dung |",
            "|---|---|",
@@ -910,10 +938,10 @@ if leak:
            "| 2 | Kiểm tra split" + (" + leakage speaker" if leakage else "") + " |",
            "| 3 | [Tiếng] Cache mel `.npy` — tăng tốc data ~60 lần |",
            "| 4 | **Baseline** — cấu hình mặc định, 40 epoch, patience 10 |",
-           "| 5 | **Tuning** — 5 siêu tham số × 5 giá trị, 20 epoch/trial |",
+           "| 5 | **Tuning** — 4 siêu tham số × 4 giá trị = 256 tổ hợp, 15 epoch/trial |",
            "| 6 | Báo cáo tuning (biểu đồ + HTML) |",
            "| 7 | So sánh model variant → **model tốt nhất** |",
-           "| 8 | **Train final** — 40 epoch, patience 10 |",
+           "| 8 | **Train final** — 60 epoch, patience 15 |",
            "| 9 | Đánh giá val/test + report.html + biểu đồ |",
            "",
            "> ⚠️ Sửa ô **CẤU HÌNH** (ô 4) trước khi chạy, rồi "
@@ -949,7 +977,7 @@ if leak:
         CELL_MEL_CACHE,
         md("## Ô 9 — BASELINE (40 epoch, patience 10)"),
         CELL_BASELINE,
-        md("## Ô 10 — TUNING siêu tham số (20 epoch/trial)",
+        md("## Ô 10 — TUNING siêu tham số (4 HP × 4 giá trị = 256 tổ hợp, 15 epoch/trial)",
            "",
            "> ⏳ Ô này chạy lâu nhất. Nếu Colab bị ngắt, **chạy lại ô này** — "
            "những trial đã hoàn thành sẽ được bỏ qua (`--resume-trials`)."),
@@ -958,7 +986,7 @@ if leak:
         CELL_TUNING_REPORT,
         md("## Ô 12 — So sánh model variant → chọn model tốt nhất"),
         CELL_VARIANTS,
-        md("## Ô 13 — TRAIN FINAL (40 epoch, patience 10)"),
+        md("## Ô 13 — TRAIN FINAL (60 epoch, patience 15)"),
         CELL_FINAL,
         md("## Ô 14 — Đánh giá val/test + report.html"),
         CELL_EVAL,
@@ -980,6 +1008,7 @@ if leak:
         src = (src.replace("{BRANCH}", branch)
                   .replace("{VARIANT}", variant)
                   .replace("{BATCH_DEFAULT}", str(batch))
+                  .replace("{SEARCH}", search)
                   .replace("{N_TRIALS}", str(n_trials))
                   .replace("{TRIAL_EPOCHS}", str(trial_epochs))
                   .replace("{TRIAL_PATIENCE}", str(trial_patience))
@@ -1031,23 +1060,27 @@ def inject_pathfix(cells: list[dict]) -> list[dict]:
 
 def main():
     print("Sinh notebook tuning Colab:")
+    print("  Cấu hình: grid search (4 HP x 4 gia tri = 256 to hop), "
+          "15 epoch/trial, final 60 epoch patience 15")
 
     face = build(
-        branch="face", variant="resnet50_gray", batch=64, n_trials=30,
+        branch="face", variant="resnet18_gray", batch=64, n_trials=0,
         train_csv="data/splits/face_hq_train.csv",
         val_csv="data/splits/face_hq_val.csv",
         test_csv="data/splits/face_hq_test.csv",
-        leakage=False, trial_epochs=20, trial_patience=10,
-        variant_epochs=5, final_epochs=40, final_patience=10)
+        leakage=False, trial_epochs=15, trial_patience=10,
+        variant_epochs=5, final_epochs=60, final_patience=15,
+        search="grid")
     save("tune_face_colab.ipynb", face)
 
     audio = build(
-        branch="audio", variant="cnn_mel_4blocks", batch=32, n_trials=20,
+        branch="audio", variant="cnn_mel_4blocks", batch=32, n_trials=0,
         train_csv="data/splits/audio_wav_hq_train.csv",
         val_csv="data/splits/audio_wav_hq_val.csv",
         test_csv="data/splits/audio_wav_hq_test.csv",
-        leakage=True, trial_epochs=20, trial_patience=10,
-        variant_epochs=5, final_epochs=40, final_patience=10)
+        leakage=True, trial_epochs=15, trial_patience=10,
+        variant_epochs=5, final_epochs=60, final_patience=15,
+        search="grid")
     save("tune_audio_colab.ipynb", audio)
 
 

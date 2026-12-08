@@ -35,7 +35,8 @@ from ..data.labels import class_names, class_names_vi
 from ..models.fusion import FUSION_METHODS, fuse_probs
 from ..training.trainer_legacy import pick_device
 from .data import (build_branch_model, build_pair_loader, infer_num_classes,
-                   load_branch_data, load_ckpt, make_pairs, predict_probs)
+                   load_branch_data, load_ckpt, make_pairs, predict_probs,
+                   _split_csv)
 from .metrics import (collect_pair_probs, evaluate_branch, evaluate_by_source,
                        evaluate_fusion_weights, measure_latency, summarize_probs)
 
@@ -116,6 +117,7 @@ def load_model(branch: str, ckpt_path: str, device: str,
     model = build_model(branch, variant=variant, num_classes=num_classes,
                         pretrained=False,
                         dropout=cfg.get("dropout", 0.3),
+                        input_size=int(cfg.get("input_size", 48)),
                         wav2vec2_cfg=cfg.get("wav2vec2"))
     model.load_state_dict(state)
     log(f"load {branch}: variant={variant} num_classes={num_classes}")
@@ -130,11 +132,15 @@ def plot_confusion(cm, path, title: str = "Ma trận nhầm lẫn") -> Path:
                                  normalize=False)
 
 
-def _source_breakdown(branch, split, splits_dir, y_true, y_pred, num_classes):
+def _source_breakdown(branch, split, splits_dir, y_true, y_pred, num_classes,
+                      csv_path=None):
     """Breakdown theo nguồn dữ liệu — chỉ có ở nhánh tiếng (CSV có cột `source`)."""
     if branch != "audio":
         return None
-    csv = _resolve_csv(None, splits_dir, "audio", split)
+    try:
+        csv = Path(csv_path) if csv_path else _split_csv(splits_dir, "audio", split)
+    except FileNotFoundError:
+        return None
     try:
         import pandas as pd
         df = pd.read_csv(csv)
@@ -143,9 +149,10 @@ def _source_breakdown(branch, split, splits_dir, y_true, y_pred, num_classes):
         return None
     if "source" not in df.columns:
         return None
+    label_col = "label" if "label" in df.columns else "emotion"
     src = df["source"].astype(str).to_numpy()
-    labels_col = df["label"].to_numpy(dtype=np.int64)
-    src = src[labels_col < num_classes]  # lọc giống load_audio_split
+    labels_col = df[label_col].to_numpy(dtype=np.int64)
+    src = src[labels_col < num_classes]  # lọc theo thang lớp của model
     if len(src) != len(y_true):
         log(f"Warning: độ dài source ({len(src)}) != số mẫu ({len(y_true)}) — bỏ breakdown.")
         return None
@@ -251,13 +258,14 @@ def main(argv=None) -> int:
             continue
         model, n = build_branch_model(branch, ck)
         model.to(device)
-        loader, labels, meta, n2, mean, std = load_branch_data(
+        loader, labels, meta, n2 = load_branch_data(
             branch, ck, splits_dir, data_root, split=args.split,
-            batch_size=args.batch_size, num_workers=args.num_workers)
+            batch_size=args.batch_size, num_workers=args.num_workers,
+            csv_path=csv_path)
         branch_bl[branch] = {"model": model, "loader": loader, "labels": np.asarray(labels),
                              "meta": meta, "n": n2}
 
-        log(f"--- Nhánh {branch}: {len(labels)} mẫu, mean={mean:.5f} std={std:.5f}")
+        log(f"--- Nhánh {branch}: {len(labels)} mẫu, {n2} lớp")
         res = evaluate_branch(model, loader, device, num_classes=n2,
                               use_amp=use_amp, class_names=names)
 
@@ -265,7 +273,8 @@ def main(argv=None) -> int:
         probs, _ = predict_probs(model, loader, device, use_amp)
         y_pred = probs.argmax(axis=1)
         by_source = _source_breakdown(branch, args.split, splits_dir,
-                                      np.asarray(labels), y_pred, n2)
+                                      np.asarray(labels), y_pred, n2,
+                                      csv_path=csv_path)
         if by_source:
             res["by_source"] = by_source
             for g, v in by_source.items():
@@ -277,7 +286,6 @@ def main(argv=None) -> int:
             res["passed"] = bool(res["accuracy"] >= float(target))
         res["checkpoint"] = str(Path(args.face_ckpt if branch == "face" else args.audio_ckpt))
         res["num_classes"] = n2
-        res["mean"], res["std"] = mean, std
         out["branches"][branch] = res
         log(f"    acc={res['accuracy']:.4f} f1_macro={res['f1_macro']:.4f} "
             f"latency={res['inference_time_ms']:.2f} ms"
@@ -437,7 +445,7 @@ def _eval_fusion(branch_bl, device, use_amp, num_classes, names, args, targets,
 def _face_dataset(face_ck, splits_dir, data_root, args, num_classes):
     """Dataset mặt tương ứng với split đang đánh giá (để ghép cặp theo index)."""
     from .data import make_eval_loader
-    csv = args.face_test_csv or str(Path(splits_dir) / f"face_{args.split}.csv")
+    csv = args.face_test_csv or str(_split_csv(splits_dir, "face", args.split))
     _, _, _, ds = make_eval_loader(
         "face", Path(csv), data_root, num_classes,
         float(face_ck.get("mean", 0.5)), float(face_ck.get("std", 0.5)),
@@ -448,7 +456,7 @@ def _face_dataset(face_ck, splits_dir, data_root, args, num_classes):
 def _audio_dataset(audio_ck, splits_dir, data_root, args, num_classes):
     """Dataset tiếng tương ứng với split đang đánh giá (để ghép cặp theo index)."""
     from .data import make_eval_loader
-    csv = args.audio_test_csv or str(Path(splits_dir) / f"audio_{args.split}_proc.csv")
+    csv = args.audio_test_csv or str(_split_csv(splits_dir, "audio", args.split))
     _, _, _, ds = make_eval_loader(
         "audio", Path(csv), data_root, num_classes,
         float(audio_ck.get("mean", 0.0)), float(audio_ck.get("std", 1.0)),
@@ -461,8 +469,10 @@ def _select_w_on_val(face_ck, audio_ck, splits_dir, data_root, args, w_grid, met
     """Chọn w_face tối ưu trên tập VAL — tránh rò rỉ test set."""
     from .data import build_pair_loader, make_eval_loader
 
-    face_val_csv = Path(args.face_val_csv or Path(splits_dir) / "face_val.csv")
-    audio_val_csv = Path(args.audio_val_csv or Path(splits_dir) / "audio_val_proc.csv")
+    face_val_csv = Path(args.face_val_csv) if args.face_val_csv else \
+        _split_csv(splits_dir, "face", "val")
+    audio_val_csv = Path(args.audio_val_csv) if args.audio_val_csv else \
+        _split_csv(splits_dir, "audio", "val")
     if not face_val_csv.is_file() or not audio_val_csv.is_file():
         log(f"Không có CSV val (mặt={face_val_csv.exists()}, tiếng={audio_val_csv.exists()}) "
             "-> dùng w_face=0.5 mặc định.")

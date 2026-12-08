@@ -27,10 +27,9 @@ logger = logging.getLogger(__name__)
 
 # Siêu tham số được đọc từ best_config.json
 HP_KEYS = {
-    "face": ["learning_rate", "weight_decay", "dropout",
-             "label_smoothing", "class_weight_power"],
+    "face": ["learning_rate", "weight_decay", "dropout", "label_smoothing"],
     "audio": ["learning_rate", "weight_decay", "dropout",
-              "label_smoothing", "spec_augment_prob"],
+              "spec_augment_prob"],
 }
 
 
@@ -106,7 +105,11 @@ def run_training(branch: str, mode: str, train_csv: str, val_csv: str,
                         num_classes=branch_cfg.get("num_classes", 10),
                         pretrained=branch_cfg.get("pretrained", True),
                         dropout=float(hp.get("dropout", 0.3)),
+                        input_size=int(branch_cfg.get("input_size", 48)),
                         wav2vec2_cfg=branch_cfg.get("wav2vec2"))
+
+    # Thang lớp của model — dùng để lọc mẫu có nhãn ngoài thang (vd 10 -> 7 lớp)
+    so_lop = int(branch_cfg.get("num_classes", 10))
 
     if batch_size is None:
         batch_size = data_cfg[branch]["batch_size"]
@@ -115,11 +118,13 @@ def run_training(branch: str, mode: str, train_csv: str, val_csv: str,
         train_loader = build_face_loader(
             train_csv, batch_size=batch_size, shuffle=True,
             num_workers=num_workers,
-            transform=build_train_face_transform())
+            transform=build_train_face_transform(),
+            num_classes=so_lop)
         val_loader = build_face_loader(
             val_csv, batch_size=batch_size, shuffle=False,
             num_workers=num_workers,
-            transform=build_val_face_transform())
+            transform=build_val_face_transform(),
+            num_classes=so_lop)
     else:
         raw_wav = variant in RAW_WAVEFORM_VARIANTS
         mode_in = "waveform" if raw_wav else "mel"
@@ -129,10 +134,11 @@ def run_training(branch: str, mode: str, train_csv: str, val_csv: str,
         train_loader = build_audio_loader(
             train_csv, batch_size=batch_size, shuffle=True,
             num_workers=num_workers, transform=train_tf, mode=mode_in,
-            waveform_sec=wsec)
+            waveform_sec=wsec, num_classes=so_lop)
         val_loader = build_audio_loader(
             val_csv, batch_size=batch_size, shuffle=False,
-            num_workers=num_workers, mode=mode_in, waveform_sec=wsec)
+            num_workers=num_workers, mode=mode_in, waveform_sec=wsec,
+            num_classes=so_lop)
 
     class_counts = None
     if float(hp.get("class_weight_power", 0.0)) > 0:
@@ -171,7 +177,8 @@ def run_training(branch: str, mode: str, train_csv: str, val_csv: str,
         label_smoothing=float(hp.get("label_smoothing", 0.0)),
         class_weight_power=float(hp.get("class_weight_power", 0.0)),
         class_counts=class_counts,
-        channels_last=optimize)
+        channels_last=optimize,
+        hyperparameters=dict(hp))
 
     (out_dir / "config.yaml").write_text(
         yaml.safe_dump({

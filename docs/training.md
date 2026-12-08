@@ -110,19 +110,21 @@ python -m src.training.train_cli --config configs/face.yaml --run-dir results/ru
 python -m src.training.train_cli --config configs/face.yaml --init-ckpt <best.pt> --set train.lr=0.0005
 ```
 
-## 5. Tìm kiếm siêu tham số (5 model variants × 5 tham số × 5 giá trị) — CODE ĐÃ CÓ, CHƯA CHẠY TRAIN THẬT
+## 5. Tìm kiếm siêu tham số (5 tham số × 5 giá trị) — CODE ĐÃ CÓ, CHƯA CHẠY TRAIN THẬT
 
+> **Cập nhật 2026-12-07:** đã **xoá 5 file model phụ** → không gian tìm kiếm chỉ còn **1 model variant mỗi nhánh** (`resnet18_gray` mặt, `cnn_mel_4blocks` tiếng) — đúng 2 model của thiết kế cuối cùng. Tuning siêu tham số **không** đổi kiến trúc, chỉ tối ưu siêu tham số.
+>
 > **Cập nhật 2026-12-04 (sau khi gộp `origin/main` — `docs/decisions.md` D-21):** **code khối T đã có trong repo**:
-> - `configs/tuning_space.yaml` — không gian tìm kiếm: 5 variant mặt × **5 siêu tham số × 5 giá trị** (5⁵ = 3125 tổ hợp), chọn theo `val_f1_macro`.
+> - `configs/tuning_space.yaml` — không gian tìm kiếm: 1 variant mỗi nhánh × **5 siêu tham số × 5 giá trị** (5⁵ = 3125 tổ hợp), chọn theo `val_f1_macro`.
 > - `src/training/tuner.py` — random search N trial × 20 epoch, hỗ trợ `--resume-trials`.
 > - `src/training/variant_search.py` — so sánh các biến thể model.
 > - `src/training/baseline.py` — chế độ `baseline` / `final` (đọc `best_config.json`).
 > - `src/training/colab_perf.py` — tối ưu Colab T4 (`torch.compile`, AMP, tự chọn batch size / num_workers).
-> - `src/models/architecture.py` — tham số `variant` + `FACE_VARIANTS` / `AUDIO_VARIANTS` / `RAW_WAVEFORM_VARIANTS`.
+> - `src/models/architecture.py` — tham số `variant` + `FACE_VARIANTS` / `AUDIO_VARIANTS`.
 >
 > ⚠️ **Còn lại:** (1) `src/training/__main__.py` **chưa có** subcommand `tune` → dùng `python -m src.training.tuner`; (2) **chưa chạy train thật** — cần máy có GPU + dữ liệu đầy đủ (`data/` bị `.gitignore`, đang nằm ở máy khác).
 
-Kế hoạch: mỗi nhánh thử **5 model variants** × **5 siêu tham số** (mỗi tham số 5 giá trị) = random search **N trial/nhánh**, so sánh theo `val_f1_macro`, chọn cấu hình tốt nhất.
+Kế hoạch: mỗi nhánh thử **1 model variant** × **5 siêu tham số** (mỗi tham số 5 giá trị) = random search **N trial/nhánh**, so sánh theo `val_f1_macro`, chọn cấu hình tốt nhất.
 
 > Chi tiết đầy đủ (từng bước, lệnh chạy, output, DoD): **`docs/plan_remaining.md` — Bước 1.3 → 1.6**.
 
@@ -130,11 +132,7 @@ Kế hoạch: mỗi nhánh thử **5 model variants** × **5 siêu tham số** (
 ```yaml
 face:
   model_variants:
-    - {name: resnet50_gray, backbone: resnet50, pretrained: true}
-    - {name: resnet50_gray_nopretrain, backbone: resnet50, pretrained: false}
-    - {name: efficientnet_b0_gray, backbone: efficientnet_b0, pretrained: true}
-    - {name: efficientnet_b2_gray, backbone: efficientnet_b2, pretrained: true}
-    - {name: vit_small_gray, backbone: vit_small, pretrained: true}
+    - {name: resnet18_gray, backbone: resnet18, pretrained: true}
   hyperparameters:
     learning_rate: [0.0001, 0.0003, 0.001, 0.003, 0.01]
     weight_decay: [0.00001, 0.0001, 0.001, 0.00005, 0.0005]

@@ -53,20 +53,26 @@ def main():
                         dropout=branch_cfg.get("dropout", 0.3),
                         input_size=branch_cfg.get("input_size", 48))
 
+    so_lop = int(branch_cfg.get("num_classes", 7))
+
     if args.branch == "face":
         bs = data_cfg["face"]["batch_size"]
         train_loader = build_face_loader(args.train_csv, batch_size=bs if not args.sanity else 8,
                                          shuffle=True, num_workers=0,
-                                         transform=build_train_face_transform())
+                                         transform=build_train_face_transform(),
+                                         num_classes=so_lop)
         val_loader = build_face_loader(args.val_csv, batch_size=bs if not args.sanity else 8,
                                        shuffle=False, num_workers=0,
-                                       transform=build_val_face_transform())
+                                       transform=build_val_face_transform(),
+                                       num_classes=so_lop)
     else:
         bs = data_cfg["audio"]["batch_size"]
         train_loader = build_audio_loader(args.train_csv, batch_size=bs if not args.sanity else 8,
-                                          shuffle=True, num_workers=0)
+                                          shuffle=True, num_workers=0,
+                                          num_classes=so_lop)
         val_loader = build_audio_loader(args.val_csv, batch_size=bs if not args.sanity else 8,
-                                        shuffle=False, num_workers=0)
+                                        shuffle=False, num_workers=0,
+                                        num_classes=so_lop)
 
     if args.sanity:
         # Sanity: chi lay 32 mau train + 16 mau val de chay nhanh tren CPU

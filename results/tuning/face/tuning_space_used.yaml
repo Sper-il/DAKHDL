@@ -1,0 +1,49 @@
+branch: face
+epochs_per_trial: 1
+hyperparameters:
+  class_weight_power:
+  - 0.0
+  - 0.25
+  - 0.5
+  - 0.75
+  - 1.5
+  dropout:
+  - 0.0
+  - 0.1
+  - 0.2
+  - 0.3
+  - 0.5
+  label_smoothing:
+  - 0.0
+  - 0.05
+  - 0.1
+  - 0.15
+  - 0.3
+  learning_rate:
+  - 0.0001
+  - 0.0003
+  - 0.001
+  - 0.003
+  - 0.01
+  weight_decay:
+  - 1.0e-05
+  - 0.0001
+  - 0.001
+  - 0.01
+  - 0.0005
+patience: 1
+plan:
+- class_weight_power: 0.25
+  dropout: 0.2
+  label_smoothing: 0.05
+  learning_rate: 0.0001
+  trial_id: 1
+  weight_decay: 1.0e-05
+- class_weight_power: 1.5
+  dropout: 0.5
+  label_smoothing: 0.0
+  learning_rate: 0.0003
+  trial_id: 2
+  weight_decay: 1.0e-05
+trials: 2
+variant: resnet18_gray

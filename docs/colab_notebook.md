@@ -20,7 +20,7 @@ Tuning: 5 siêu tham số × 5 giá trị, 20 epoch/trial
    ↓  chọn theo val_f1_macro
 Báo cáo tuning (7 biểu đồ + tuning_report.html offline)
    ↓
-So sánh model variant (5 variant × 5 epoch) → chọn model tốt nhất
+So sánh model variant (hiện 1 variant/nhánh × 5 epoch) → xác nhận model thắng
    ↓
 Train final (40 epoch, patience 10) với cấu hình + model thắng
    ↓
@@ -39,6 +39,18 @@ Lưu Drive + tải về máy
 > 💡 Dữ liệu tải **tự động** từ Google Drive: file `data.7z`
 > (ID `1KjE-KHDtUyUiZhSKDv-ULnTWt72LVxCo`) qua `gdown`, tự giải nén 7z,
 > tự dò thư mục gốc và kiểm tra split.
+
+### 2.0 Bộ dữ liệu 2 notebook dùng (đều 7 lớp — khớp `num_classes: 7`)
+
+| Notebook | Train | Val | Test |
+|---|---|---|---|
+| `tune_face_colab.ipynb` | `data/splits/face_hq_train.csv` | `face_hq_val.csv` | `face_hq_test.csv` |
+| `tune_audio_colab.ipynb` | `data/splits/audio_wav_hq_train.csv` | `audio_wav_hq_val.csv` | `audio_wav_hq_test.csv` |
+
+> ⚠️ **Không dùng bộ `audio_wav_10k_*` / `face_10k_*`** — bộ đó có **10 lớp**
+> (label 0–9: thêm `contempt/boredom/excited`) trong khi model chỉ có 7 đầu ra.
+> Dùng bộ 10k sẽ bị lọc mất ~30% mẫu (lớp ≥ 7) hoặc gây `IndexError`.
+> Chi tiết: `docs/decisions.md` **D-23**.
 
 ### 2.1 Chuẩn bị `data.7z` (bắt buộc)
 
@@ -141,7 +153,7 @@ cd E:/DAKHDL
 
 ```python
 BRANCH = "face"           # face | audio
-TUNING_VARIANT = "resnet50_gray"
+TUNING_VARIANT = "resnet18_gray"   # mặt; nhánh tiếng dùng "cnn_mel_4blocks"
 N_TRIALS = 30             # 30 trial mặt / 20 trial tiếng
 TRIAL_EPOCHS = 20         # epoch mỗi trial (yêu cầu đề tài)
 TRIAL_PATIENCE = 10
@@ -157,27 +169,22 @@ SAVE_TO_DRIVE = True
 
 ## 5. Biến thể model
 
-**Mặt** (đổi `TUNING_VARIANT`):
+> **2026-12-07**: đã xoá 5 file model phụ — hệ thống chỉ còn **2 model duy nhất**.
+> Tuning chạy trên chính 2 model đã train (không đổi kiến trúc).
+
+**Mặt** (`TUNING_VARIANT`):
 
 | Variant | Ghi chú |
 |---|---|
-| `resnet50_gray` | ResNet-50 pretrained, mặc định |
-| `resnet50_gray_nopretrain` | Không pretrained — nhanh hơn, thường kém hơn |
-| `efficientnet_b0_gray` | Nhẹ, train nhanh |
-| `efficientnet_b2_gray` | Nặng hơn B0, accuracy cao hơn |
-| `vit_small_gray` | ViT — nên giảm `LR` còn `1e-4` |
+| `resnet18_gray` | ResNet-18 1 kênh pretrained — **variant duy nhất**, mặc định |
 
-**Tiếng** (đổi `TUNING_VARIANT`):
+**Tiếng** (`TUNING_VARIANT`):
 
 | Variant | Input | Ghi chú |
 |---|---|---|
-| `cnn_mel_4blocks` | Mel 128×128 | Mặc định, nhanh |
-| `bilstm_mel` | Mel 128×128 | Thêm lớp BiLSTM |
-| `wav2vec2_base` | Waveform thô | ~94M tham số — giảm `BATCH_SIZE` còn 8–16 |
-| `wav2vec2_base_finetune` | Waveform thô | Đóng băng feature extractor |
+| `cnn_mel_4blocks` | Mel 128×128 | VGG-style 4 khối — **variant duy nhất**, mặc định |
 
-> ⚠️ Wav2Vec2 dùng **waveform thô 1 giây**, không qua mel. Trainer tự chọn mode
-> theo variant (`RAW_WAVEFORM_VARIANTS`).
+> ⚠️ Không còn variant waveform thô (`wav2vec2_*`) — `RAW_WAVEFORM_VARIANTS` giờ rỗng.
 
 ## 6. Chống mất khi Colab ngắt session
 
@@ -226,16 +233,33 @@ dùng để kiểm tra ô tối ưu công suất và ô tải data trước khi 
 | `❌ Thiếu data/splits/audio_wav_hq_train.csv` | `data.7z` chưa giải nén, hoặc archive không chứa bộ HQ | Xem mục **2.1**: upload `data.7z` lên `/content/data_archive/data.7z` rồi chạy lại ô tải data. Kiểm tra cấu trúc: `7z l /content/data_archive/data.7z` |
 | `TypeError: report_perf() got an unexpected keyword argument 'num_workers'` | Bản `src/training/colab_perf.py` trên repo cũ (chưa có tham số này) | `git pull` trong `/content/DAKHDL` rồi chạy lại; hoặc xoá repo và clone lại từ đầu |
 | `torch.compile` lỗi | Một số phiên bản PyTorch/CUDA | Đã có fallback an toàn — train vẫn chạy, chỉ mất hiệu năng |
+| `FileNotFoundError: .../data/processed/...` khi train | Manifest chứa path Windows tuyệt đối (`E:/DAKHDL/...`) | **Đã sửa** (D-23): `face_dataset.py` / `audio_dataset.py` / `build_mel_cache.py` đều resolve về đường dẫn tương đối. Nếu vẫn lỗi → repo trên Colab cũ, chạy `git pull` trong `/content/DAKHDL` |
+| `IndexError: Target 7 is out of bounds` | Manifest 10 lớp + model 7 lớp | **Đã sửa** (D-23): notebook đã trỏ đúng bộ HQ 7 lớp. Nếu vẫn lỗi → repo cũ, `git pull` |
+| `unrecognized arguments: --branch / --out / --ckpt` | Ô eval dùng CLI cũ | **Đã sửa** (D-23): dùng `--face-ckpt`/`--audio-ckpt` + `--*-val-csv`/`--*-test-csv`. Nếu vẫn lỗi → repo cũ, `git pull` |
+| `report.html` không sinh ra | `visualize_html.py` là module thư viện, không có CLI | **Đã sửa** (D-23): dùng `python -m src.evaluation.visualize --run-dir ...` |
 
 ## 9. Sinh lại notebook sau khi sửa code
 
 ```bash
-python scripts/build_tuning_notebooks.py
+python scripts/build_tuning_notebooks.py     # sinh lại 2 notebook
+python scripts/check_tuning_notebooks.py     # rà cú pháp + CLI (nhanh, không train)
+python scripts/verify_colab_fixes.py         # kiểm chứng 19 điều kiện Colab (nhanh)
 python scripts/check_notebooks.py
 ```
 
 > ⚠️ **Không sửa tay file `.ipynb`** — mọi thay đổi phải nằm trong
 > `scripts/build_tuning_notebooks.py`, nếu không sẽ bị ghi đè khi sinh lại.
+
+### 9.1 Trạng thái kiểm chứng (2026-12-08)
+
+| Kiểm tra | Kết quả |
+|---|---|
+| `python -m compileall -q src scripts` | exit 0 |
+| `scripts/check_tuning_notebooks.py` | 2/2 notebook — cú pháp + CLI hợp lệ, 0 lỗi |
+| `scripts/verify_colab_fixes.py` | **19/19 PASS** |
+| Số tham số model | face `11.173.831`, audio `1.206.439` — **không đổi**, vẫn load được checkpoint cũ |
+
+> 📌 **Chưa chạy train/tuning** — `results/tuning/` còn rỗng. Chạy trên Colab T4.
 
 ## 10. Liên kết
 

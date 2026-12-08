@@ -61,7 +61,7 @@ def info_gpu() -> None:
 def build_model(branch: str, variant: str | None = None):
     from src.models.architecture import build_model as _bm
 
-    variant = variant or ("resnet50_gray" if branch == "face"
+    variant = variant or ("resnet18_gray" if branch == "face"
                           else "cnn_mel_4blocks")
     return _bm(branch, variant=variant, num_classes=10, pretrained=False)
 
