@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import argparse
 import csv
+import itertools
 import json
 import logging
 import random
@@ -38,12 +39,11 @@ TRIAL_FIELDS = [
     "train_time_s", "best_epoch", "status", "error",
 ]
 
-# Siêu tham số tùy theo nhánh (5 cái cho mỗi nhánh)
+# Siêu tham số tùy theo nhánh (4 cái cho mỗi nhánh — theo yêu cầu mới 2026-12-08)
 BRANCH_HP = {
-    "face": ["learning_rate", "weight_decay", "dropout",
-             "label_smoothing", "class_weight_power"],
+    "face": ["learning_rate", "weight_decay", "dropout", "label_smoothing"],
     "audio": ["learning_rate", "weight_decay", "dropout",
-              "label_smoothing", "spec_augment_prob"],
+              "spec_augment_prob"],
 }
 
 
@@ -69,9 +69,45 @@ def sample_hyperparameters(space: dict, hp_names: list[str],
     return out
 
 
+def build_grid_plan(space: dict, hp_names: list[str],
+                    max_trials: int | None = None) -> list[dict]:
+    """Sinh danh sach trial theo LUOI (grid) -- thu het to hop.
+
+    Voi 4 sieu tham so x 4 gia tri = 4^4 = 256 to hop. Khong random:
+    moi to hop co 1 gia tri, khong trung lap -> ket qua *deterministic*
+    (chay lai van ra cung tap hop, khac voi random search).
+
+    `max_trials` (None = khong gioi han) dung de chay *subset* khi
+    Colab gioi han thoi gian.
+    """
+    hp_space = space.get("hyperparameters", {})
+    lists = []
+    for name in hp_names:
+        values = list(hp_space.get(name) or [])
+        if not values:
+            raise KeyError(f"Thieu sieu tham so '{name}' trong tuning space")
+        lists.append(values)
+
+    trials = []
+    for combo in itertools.product(*lists):
+        hp = dict(zip(hp_names, combo))
+        hp["_trial_id"] = len(trials) + 1
+        trials.append(hp)
+        if max_trials and len(trials) >= max_trials:
+            break
+    return trials
+
+
 def build_trial_plan(space: dict, hp_names: list[str], n_trials: int,
-                     seed: int = 42) -> list[dict]:
-    """Sinh danh sach trial (deterministic nhờ seed) -> resume được."""
+                     seed: int = 42, search: str = "random") -> list[dict]:
+    """Sinh danh sach trial.
+
+    - ``search='grid'``   -> thu het to hop (deterministic).
+    - ``search='random'`` -> chon ngau nhien `n_trials` to hop (co seed ->
+      reproducible).
+    """
+    if search == "grid":
+        return build_grid_plan(space, hp_names, max_trials=n_trials or None)
     rng = random.Random(seed)
     trials = []
     for i in range(n_trials):
@@ -158,12 +194,18 @@ def run_trial(branch: str, hp: dict, space: dict, args, run_root: Path,
     # ---- model ----
     model_cfg = load_yaml(args.model_config)
     branch_cfg = model_cfg[branch]
+    # `input_size` / `dropout` PHẢI khớp checkpoint đã train -> đọc từ
+    # `model_config.yaml` (mặt = 96x96, checkpoint 20261202-055803).
     model = build_model(
         branch, variant=variant,
         num_classes=branch_cfg.get("num_classes", 10),
         pretrained=branch_cfg.get("pretrained", True),
         dropout=float(hp.get("dropout", 0.3)),
+        input_size=int(branch_cfg.get("input_size", 48)),
         wav2vec2_cfg=branch_cfg.get("wav2vec2"))
+
+    # Thang lớp của model — dùng để lọc mẫu có nhãn ngoài thang (vd 10 -> 7 lớp)
+    so_lop = int(branch_cfg.get("num_classes", 10))
 
     # ---- data ----
     bs = int(hp.get("batch_size", args.batch_size))
@@ -171,10 +213,10 @@ def run_trial(branch: str, hp: dict, space: dict, args, run_root: Path,
     if branch == "face":
         train_loader = build_face_loader(
             args.train_csv, batch_size=bs, shuffle=True, num_workers=nw,
-            transform=build_train_face_transform())
+            transform=build_train_face_transform(), num_classes=so_lop)
         val_loader = build_face_loader(
             args.val_csv, batch_size=bs, shuffle=False, num_workers=nw,
-            transform=build_val_face_transform())
+            transform=build_val_face_transform(), num_classes=so_lop)
     else:
         raw_wav = variant in RAW_WAVEFORM_VARIANTS
         mode = "waveform" if raw_wav else "mel"
@@ -183,10 +225,10 @@ def run_trial(branch: str, hp: dict, space: dict, args, run_root: Path,
                     SpecAugment(p=float(hp.get("spec_augment_prob", 0.5))))
         train_loader = build_audio_loader(
             args.train_csv, batch_size=bs, shuffle=True, num_workers=nw,
-            transform=train_tf, mode=mode, waveform_sec=wsec)
+            transform=train_tf, mode=mode, waveform_sec=wsec, num_classes=so_lop)
         val_loader = build_audio_loader(
             args.val_csv, batch_size=bs, shuffle=False, num_workers=nw,
-            mode=mode, waveform_sec=wsec)
+            mode=mode, waveform_sec=wsec, num_classes=so_lop)
 
     # ---- class counts (cho class_weight_power) ----
     class_counts = _count_classes(args.train_csv) \
@@ -212,7 +254,8 @@ def run_trial(branch: str, hp: dict, space: dict, args, run_root: Path,
         label_smoothing=float(hp.get("label_smoothing", 0.0)),
         class_weight_power=float(hp.get("class_weight_power", 0.0)),
         class_counts=class_counts,
-        channels_last=optimize)
+        channels_last=optimize,
+        hyperparameters={k: v for k, v in hp.items() if not k.startswith("_")})
 
     t0 = time.time()
     trainer.fit()
@@ -245,17 +288,27 @@ def run_trial(branch: str, hp: dict, space: dict, args, run_root: Path,
 # Hàm chính
 # --------------------------------------------------------------------------
 
-def main():
+# --------------------------------------------------------------------------
+# Hàm chính
+# --------------------------------------------------------------------------
+
+
+def build_parser() -> argparse.ArgumentParser:
+    """Tạo parser CLI (tách riêng để test được mà không chạy train)."""
     p = argparse.ArgumentParser(
-        description="Random search siêu tham số (5 HP x 5 giá trị, 20 epoch/trial)")
+        description="Tìm siêu tham số: grid search (4 HP x 4 giá trị = 256 tổ hợp) "
+                    "hoặc random search, 15 epoch/trial")
     p.add_argument("--branch", choices=["face", "audio"], required=True)
     p.add_argument("--space", default="configs/tuning_space.yaml")
     p.add_argument("--model-config", default="configs/model_config.yaml")
     p.add_argument("--train-csv", required=True)
     p.add_argument("--val-csv", required=True)
     p.add_argument("--trials", type=int, default=30)
-    p.add_argument("--epochs", type=int, default=20,
-                   help="Epoch mỗi trial (mặc định 20 theo yêu cầu)")
+    p.add_argument("--search", choices=["grid", "random"], default="grid",
+                   help="grid = thu het to hop (4^4 = 256, deterministic); "
+                        "random = chon ngau nhien --trials to hop")
+    p.add_argument("--epochs", type=int, default=15,
+                   help="Epoch mỗi trial (mặc định 15 theo yêu cầu)")
     p.add_argument("--patience", type=int, default=10)
     p.add_argument("--batch-size", type=int, default=None)
     p.add_argument("--variant", default=None,
@@ -271,7 +324,11 @@ def main():
                    help="Bật tối ưu công suất Colab T4 "
                         "(TF32, channels_last, torch.compile, "
                         "persistent_workers)")
-    args = p.parse_args()
+    return p
+
+
+def main():
+    args = build_parser().parse_args()
 
     space = load_yaml(args.space)
     branch_space = space.get(args.branch, {})
@@ -283,7 +340,7 @@ def main():
     else:
         raise SystemExit("Không tìm thấy model_variants trong tuning space")
     logger.info(f"branch={args.branch} variant={variant} trials={args.trials} "
-                f"epochs/trial={args.epochs}")
+                f"search={args.search} epochs/trial={args.epochs}")
 
     if args.batch_size is None:
         data_cfg = load_yaml("configs/data_config.yaml")
@@ -297,7 +354,11 @@ def main():
     logging.getLogger().addHandler(fh)
 
     hp_names = BRANCH_HP[args.branch]
-    plan = build_trial_plan(branch_space, hp_names, args.trials, seed=args.seed)
+    plan = build_trial_plan(branch_space, hp_names, args.trials,
+                            seed=args.seed, search=args.search)
+    logger.info(f"search={args.search} -> {len(plan)} trial "
+                f"({len(hp_names)} HP x "
+                f"{len(branch_space['hyperparameters'][hp_names[0]])} gia tri)")
 
     trial_log = TrialLogger(out_dir / "trials.csv")
     done = trial_log.done_trial_ids() if args.resume_trials else set()
@@ -306,7 +367,8 @@ def main():
         yaml.safe_dump({
             "branch": args.branch,
             "variant": variant,
-            "trials": args.trials,
+            "search": args.search,
+            "trials": len(plan),
             "epochs_per_trial": args.epochs,
             "patience": args.patience,
             "hyperparameters": {k: branch_space["hyperparameters"][k]
@@ -320,7 +382,7 @@ def main():
         if tid in done:
             logger.info(f"trial {tid}: đã chạy -> bỏ qua (resume)")
             continue
-        logger.info(f"=== trial {tid}/{args.trials} | "
+        logger.info(f"=== trial {tid}/{len(plan)} | "
                     + " ".join(f"{k}={hp[k]}" for k in hp_names) + " ===")
         try:
             row = run_trial(args.branch, hp, branch_space, args, out_dir, variant)

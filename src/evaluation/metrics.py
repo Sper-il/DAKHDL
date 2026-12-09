@@ -243,7 +243,15 @@ def evaluate_branch(model, loader, device, num_classes: int = None, use_amp: boo
     # ---- suy luận thu thập xác suất
     all_probs, all_labels = [], []
     with torch.no_grad():
-        for x, y, _ in loader:
+        for batch in loader:
+            # Hỗ trợ cả 2 kiểu batch: dict {"image"/"mel", "label"} hoặc tuple (x, y, ...)
+            if isinstance(batch, dict):
+                x = batch.get("image")
+                if x is None:
+                    x = batch.get("mel")
+                y = batch.get("label")
+            else:
+                x, y = batch[0], batch[1]
             x = x.to(device, non_blocking=True)
             if use_amp:
                 with torch.autocast(device_type="cuda", dtype=torch.float16):
@@ -251,7 +259,7 @@ def evaluate_branch(model, loader, device, num_classes: int = None, use_amp: boo
             else:
                 logits = model(x)
             all_probs.append(torch.softmax(logits.float(), dim=1).cpu().numpy())
-            all_labels.append(y.numpy())
+            all_labels.append(y.cpu().numpy())
     probs = np.concatenate(all_probs)
     y_true = np.concatenate(all_labels)
 
@@ -266,7 +274,10 @@ def evaluate_branch(model, loader, device, num_classes: int = None, use_amp: boo
     cm = confusion_matrix(y_true, y_pred, labels=list(range(num_classes)))
 
     # ---- latency suy luận (1 mẫu / lượt, batch đầu tiên của loader)
-    x0 = next(iter(loader))[0].to(device)
+    _first = next(iter(loader))
+    _x0 = _first.get("image") if isinstance(_first, dict) and _first.get("image") is not None \
+        else (_first.get("mel") if isinstance(_first, dict) else _first[0])
+    x0 = _x0.to(device)
     if x0.shape[0] > 1:
         x0 = x0[:1]
 

@@ -94,6 +94,34 @@ def _compute_one(args) -> tuple[str, bool, str]:
         return wav_path, False, f"{type(exc).__name__}: {exc}"
 
 
+def _resolve_wav_path(raw: str) -> str:
+    """Chuẩn hóa đường dẫn WAV để chạy được trên mọi OS (Windows / Linux / Colab).
+
+    Manifest có thể chứa đường dẫn tuyệt đối sinh trên Windows
+    (``E:/DAKHDL/data/processed/...``) nhưng chạy trên Colab (Linux) sẽ
+    không tồn tại -> thử lại theo đường dẫn tương đối.
+
+    Logic giống hệt ``src/data/audio_dataset.py::AudioDataset._resolve_path``.
+    """
+    p = Path(str(raw))
+    if p.exists():
+        return str(p)
+    posix = str(raw).replace("\\", "/")
+    for marker in ("/data/", "data/"):
+        idx = posix.rfind(marker)
+        if idx >= 0:
+            cand = Path(posix[idx + 1:])
+            if cand.exists():
+                return str(cand)
+    try:
+        cand = Path.cwd() / p.name
+        if cand.exists():
+            return str(cand)
+    except Exception:
+        pass
+    return str(p)
+
+
 def build_cache(csv_paths: list[str], cache_root: str | Path,
                 workers: int = 8, limit: int | None = None) -> pd.DataFrame:
     """Tinh mel cho tat ca file trong cac manifest, tra ve DataFrame moi."""
@@ -109,7 +137,7 @@ def build_cache(csv_paths: list[str], cache_root: str | Path,
     jobs = []
     seen = set()
     for _, row in all_df.iterrows():
-        wav = str(row["filepath"])
+        wav = _resolve_wav_path(row["filepath"])
         if wav in seen:
             continue
         seen.add(wav)
@@ -142,17 +170,35 @@ def build_cache(csv_paths: list[str], cache_root: str | Path,
                                 f"ETA {eta/60:.1f} phut")
         if errors:
             logger.warning(f"{len(errors)} file loi, vd: {errors[:3]}")
+            logger.warning(
+                "  → Các file này sẽ được AudioDataset trích lại từ WAV gốc "
+                "(train vẫn chạy được nhưng chậm hơn). Chạy lại lệnh này "
+                "sau khi hết lỗi để tạo lại cache.")
 
     # ghi manifest moi voi cot mel_path
+    # D-24: ghi kem cot `mel_ok` (True/False) cho biet file .npy co that su
+    # ton tai hay khong. Truoc day manifest duoc ghi du chua tinh xong cache ->
+    # `np.load` nem FileNotFoundError lam hong ca run train.
     out_frames = []
     for csv_path in csv_paths:
         df = pd.read_csv(csv_path)
         df["mel_path"] = df["filepath"].map(
             lambda p: mel_path_for(p, cache_root))
+        df["mel_ok"] = df["mel_path"].map(lambda p: Path(p).exists())
+        n_ok = int(df["mel_ok"].sum())
+        n_bad = len(df) - n_ok
         out = Path(csv_path).with_name(
             Path(csv_path).stem + "_mel" + Path(csv_path).suffix)
         df.to_csv(out, index=False)
         logger.info(f"manifest -> {out}")
+        if n_bad:
+            logger.warning(
+                "  ⚠️  %d/%d file .npy CHƯA có (thiếu %d) -> AudioDataset "
+                "sẽ tự trích lại từ WAV gốc (chậm hơn ~60 lần ở phần data). "
+                "Chạy lại lệnh này để tạo lại phần cache còn thiếu.",
+                n_bad, len(df), n_bad)
+        else:
+            logger.info(f"  ✅ cache mel đầy đủ ({n_ok}/{len(df)})")
         out_frames.append(out)
     return all_df
 

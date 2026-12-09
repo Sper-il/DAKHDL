@@ -54,6 +54,15 @@ results/runs/*/sources_*.npy
 results/demo/*
 !results/demo/.gitkeep
 
+# --- Artifact chạy thử / local (không track) ---
+# Kết quả tuning đầy đủ (trials.csv, tb/, plots/) sinh ra khi chạy local
+results/tuning/*/trial_*/
+results/tuning/*/tb/
+results/_e2e_tuning/
+results/*.png
+results/runs/_repro_*/
+results/runs/*/logs.txt
+
 # --- Legacy run dir (đã gộp sang results/runs/<timestamp>/ và đã xóa khỏi đĩa) ---
 /runs/
 /Run/

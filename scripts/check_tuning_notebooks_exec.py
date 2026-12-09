@@ -119,7 +119,7 @@ GLOBALS = {
     "LABELS": ["angry", "disgust", "fear", "happy", "sad", "surprise",
                "neutral", "contempt", "boredom", "excited"],
     "BRANCH": "face",
-    "TUNING_VARIANT": "resnet50_gray",
+    "TUNING_VARIANT": "resnet18_gray",
     "BATCH_SIZE": 8,
     "N_TRIALS": 2,
     "TRIAL_EPOCHS": 1,
@@ -154,7 +154,7 @@ def run_notebook(path: Path) -> bool:
     # Tu chon CSV theo nhanh + subset nho (neu SUBSET=1)
     branch = "face" if "face" in path.name else "audio"
     g["BRANCH"] = branch
-    g["TUNING_VARIANT"] = ("resnet50_gray" if branch == "face"
+    g["TUNING_VARIANT"] = ("resnet18_gray" if branch == "face"
                            else "cnn_mel_4blocks")
     if SUBSET:
         g["TRAIN_CSV"] = SUBSETS[(branch, "train")]
@@ -190,6 +190,10 @@ def run_notebook(path: Path) -> bool:
             src = src.replace(
                 'TEST_CSV = "data/splits/audio_wav_hq_test.csv"',
                 f'TEST_CSV = "{g["VAL_CSV"]}"')
+            # manifest có cache mel (audio) — dùng bản gốc
+            src = src.replace(
+                'MEL_MANIFESTS = {',
+                'MEL_MANIFESTS = {')
         # O cau hinh: giam epoch/trial de test nhanh tren CPU
         if SUBSET and "N_TRIALS = " in src:
             src = src.replace("N_TRIALS = 30", "N_TRIALS = 2")

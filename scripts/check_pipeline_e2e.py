@@ -51,7 +51,7 @@ def main():
     # 1) train sanity (2 epoch, 32 mau)
     ok = step("TRAIN sanity — face", [
         py, "-m", "src.training", "--branch", "face",
-        "--variant", "resnet50_gray_nopretrain",
+        "--variant", "resnet18_gray",
         "--train-csv", "data/splits/face_hq_train.csv",
         "--val-csv", "data/splits/face_hq_val.csv",
         "--epochs", "2", "--sanity",
@@ -86,7 +86,7 @@ def main():
         return 1
     ok = step("EVAL — face", [
         py, "-m", "src.evaluation", "--branch", "face",
-        "--variant", "resnet50_gray_nopretrain",
+        "--variant", "resnet18_gray",
         "--ckpt", str(ck),
         "--val-csv", "data/splits/face_hq_val.csv",
         "--test-csv", "data/splits/face_hq_test.csv",

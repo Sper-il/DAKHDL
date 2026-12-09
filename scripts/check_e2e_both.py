@@ -25,7 +25,7 @@ N_TEST = int(os.environ.get("N_TEST", "200"))
 BRANCHES = [
     {
         "name": "face",
-        "variant": "resnet50_gray_nopretrain",
+        "variant": "resnet18_gray",
         "train": "data/splits/face_hq_train.csv",
         "val": "data/splits/face_hq_val.csv",
         "test": "data/splits/face_hq_test.csv",

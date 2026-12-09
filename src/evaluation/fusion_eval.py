@@ -157,6 +157,7 @@ def load_branch_model(branch: str, ckpt_path: str, device: str,
     model = build_model(branch, variant=variant, num_classes=num_classes,
                         pretrained=False,
                         dropout=cfg.get("dropout", 0.3),
+                        input_size=int(cfg.get("input_size", 48)),
                         wav2vec2_cfg=cfg.get("wav2vec2"))
     model.load_state_dict(state)
     logger.info(f"load {branch}: variant={variant} num_classes={num_classes}")

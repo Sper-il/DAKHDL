@@ -1,0 +1,26 @@
+{
+  "branch": "face",
+  "variant": "resnet18_gray",
+  "n_trials_ok": 1,
+  "best_trial_id": 2,
+  "best_val_f1_macro": 0.031746,
+  "best_val_acc": 0.071429,
+  "best_hyperparameters": {
+    "learning_rate": "0.0003",
+    "weight_decay": "1e-05",
+    "dropout": "0.5",
+    "label_smoothing": "0.0",
+    "class_weight_power": "1.5"
+  },
+  "top5": [
+    {
+      "trial_id": "2",
+      "val_f1_macro": 0.031746,
+      "learning_rate": "0.0003",
+      "weight_decay": "1e-05",
+      "dropout": "0.5",
+      "label_smoothing": "0.0",
+      "class_weight_power": "1.5"
+    }
+  ]
+}

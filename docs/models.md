@@ -22,14 +22,16 @@ Mã nguồn: `src/models/architectures.py` (định nghĩa `FaceCNN` + `AudioCNN
 
 ## 1b. Các biến thể model (hyperparameter tuning) — CODE ĐÃ CÓ, CHƯA CHẠY TRAIN THẬT
 
+> **Cập nhật 2026-12-07:** đã **xoá 5 file model phụ** → chỉ còn **2 model duy nhất** (`resnet18_gray` mặt, `cnn_mel_4blocks` tiếng). Không gian tìm kiếm chỉ có 1 variant mỗi nhánh; tuning siêu tham số **không** đổi kiến trúc.
+>
 > **Cập nhật 2026-12-04 (sau khi gộp `origin/main` — `docs/decisions.md` D-21):** code khối T **đã có**:
-> - `src/models/architecture.py::build_model(kind, variant=..., ...)` — hỗ trợ tham số `variant` + `build_face_model` / `build_audio_model` / `count_parameters` + hằng `FACE_VARIANTS` / `AUDIO_VARIANTS` / `RAW_WAVEFORM_VARIANTS`.
-> - `configs/tuning_space.yaml` — 5 variant mặt × 5 siêu tham số × 5 giá trị.
+> - `src/models/architecture.py::build_model(kind, variant=..., ...)` — hỗ trợ tham số `variant` + `build_face_model` / `build_audio_model` / `count_parameters` + hằng `FACE_VARIANTS` / `AUDIO_VARIANTS`.
+> - `configs/tuning_space.yaml` — 1 variant mỗi nhánh × 5 siêu tham số × 5 giá trị.
 > - `src/training/tuner.py`, `src/training/variant_search.py`, `src/training/baseline.py`, `src/training/colab_perf.py`.
 >
 > ⚠️ **Còn lại:** `src/training/__main__.py` **chưa có** subcommand `tune` (dùng `python -m src.training.tuner`); và **chưa chạy train thật** — cần máy có GPU + dữ liệu đầy đủ (`data/` bị `.gitignore`, đang ở máy khác).
 >
-> Kế hoạch: mỗi nhánh thử **5 kiến trúc** × **5 siêu tham số** (mỗi siêu tham số 5 giá trị = 5⁵ = 3125 tổ hợp), random search N trial, chọn theo `val_f1_macro`. Chi tiết ở `docs/plan_remaining.md` khối T và `docs/training.md` mục 5.
+> Kế hoạch: mỗi nhánh thử **1 kiến trúc** × **5 siêu tham số** (mỗi siêu tham số 5 giá trị = 5⁵ = 3125 tổ hợp), random search N trial, chọn theo `val_f1_macro`. Chi tiết ở `docs/plan_remaining.md` khối T và `docs/training.md` mục 5.
 >
 > **Quy tắc:** chỉ chọn siêu tham số trên **val**. Test set giữ kín tới bước eval cuối.
 >
@@ -42,15 +44,14 @@ Mã nguồn: `src/models/architectures.py` (định nghĩa `FaceCNN` + `AudioCNN
 | Mặt | `resnet18_gray` | ResNet-18 1 kênh, pretrained, `input_size=96` | Baseline — run `20261202-055803` |
 | Tiếng | `cnn_mel_4blocks` | 4 khối conv + GAP + MLP, `dropout=0.45` | Baseline — run `20261117-063812` |
 
-**Các variant khác có thể dùng khi tuning** (xem `FACE_VARIANTS` / `AUDIO_VARIANTS` trong `src/models/architecture.py`):
+**Các variant có thể dùng khi tuning** (xem `FACE_VARIANTS` / `AUDIO_VARIANTS` trong `src/models/architecture.py`):
 
 | Nhánh | Variant | Kiến trúc |
 |-------|---------|-----------|
-| Mặt | `resnet50_gray` / `resnet50_gray_nopretrain` | ResNet-50 1 kênh |
-| Mặt | `efficientnet_b0_gray` / `efficientnet_b2_gray` | EfficientNet grayscale |
-| Mặt | `vit_small_gray` | ViT-small |
-| Tiếng | `bilstm_mel` | CNN + BiLSTM trên phổ Mel |
-| Tiếng | `wav2vec2_base` / `wav2vec2_base_finetune` | Wav2Vec2 (nhận **waveform thô**, `mode='waveform'`) |
+| Mặt | `resnet18_gray` | ResNet-18 1 kênh — variant duy nhất |
+| Tiếng | `cnn_mel_4blocks` | VGG-style 4 khối — variant duy nhất |
+
+> **2026-12-07**: đã **xoá 5 file model phụ** (`face_cnn.py` ResNet-50, `face_efficientnet.py`, `face_vit.py`, `audio_lstm.py`, `audio_wav2vec.py`) và gỡ tương ứng khỏi danh sách variant + `configs/tuning_space.yaml`. Hệ thống chỉ còn **2 model duy nhất** đúng thiết kế cuối cùng: `FaceCNN` (ResNet-18 1 kênh) + `AudioCNN` (VGG-style 4 khối) + late fusion. Tuning siêu tham số chạy trên chính 2 model này.
 
 **5 siêu tham số** dùng khi tuning: `learning_rate`, `weight_decay`, `batch_size`, `dropout`, `label_smoothing` (thêm `class_weight_power` cho mặt / `spec_augment_prob` cho tiếng).
 

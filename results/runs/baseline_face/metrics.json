@@ -1,0 +1,45 @@
+{
+  "best": {
+    "epoch": 1,
+    "train_loss": 2.279930772100176,
+    "val_loss": 2.088327850614275,
+    "val_acc": 0.14285714285714285,
+    "val_accuracy": 0.14285714285714285,
+    "val_f1_macro": 0.03809523809523809,
+    "lr": 0.00015,
+    "epoch_sec": 59.53
+  },
+  "history": [
+    {
+      "epoch": 1,
+      "train_loss": 2.279930772100176,
+      "val_loss": 2.088327850614275,
+      "val_acc": 0.14285714285714285,
+      "val_accuracy": 0.14285714285714285,
+      "val_f1_macro": 0.03809523809523809,
+      "lr": 0.00015,
+      "epoch_sec": 59.53
+    },
+    {
+      "epoch": 2,
+      "train_loss": 1.5863754953656877,
+      "val_loss": 2.048482997076852,
+      "val_acc": 0.07142857142857142,
+      "val_accuracy": 0.07142857142857142,
+      "val_f1_macro": 0.023809523809523808,
+      "lr": 0.0,
+      "epoch_sec": 2.9
+    }
+  ],
+  "hyperparameters": {
+    "learning_rate": 0.0003,
+    "weight_decay": 0.0001,
+    "dropout": 0.3,
+    "label_smoothing": 0.0,
+    "class_weight_power": 0.0,
+    "spec_augment_prob": 0.5
+  },
+  "seed": 42,
+  "device": "cpu",
+  "num_epochs_run": 2
+}
