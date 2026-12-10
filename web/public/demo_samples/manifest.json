@@ -9,14 +9,6 @@
       "runsConfidence": 0.1466
     },
     {
-      "id": "face-disgust",
-      "emotion": "disgust",
-      "labelVi": "Ghê tởm",
-      "url": "/demo_samples/faces/face_1_disgust.png",
-      "dataset": "Face-10K Test Split",
-      "runsConfidence": 0.1011
-    },
-    {
       "id": "face-fear",
       "emotion": "fear",
       "labelVi": "Sợ hãi",
@@ -65,14 +57,6 @@
       "url": "/demo_samples/audio/voice_0_angry.wav",
       "dataset": "Audio-10K Val Split",
       "runsConfidence": 0.1786
-    },
-    {
-      "id": "voice-disgust",
-      "emotion": "disgust",
-      "labelVi": "Ghê tởm",
-      "url": "/demo_samples/audio/voice_1_disgust.wav",
-      "dataset": "Audio-10K Val Split",
-      "runsConfidence": 0.106
     },
     {
       "id": "voice-fear",

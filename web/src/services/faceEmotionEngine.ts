@@ -209,7 +209,6 @@ function fuseCnnWithFacialActionUnits(
 
   const auBoost: Record<EmotionKey, number> = {
     angry: 0,
-    disgust: 0,
     fear: 0,
     happy: 0,
     sad: 0,
@@ -217,10 +216,9 @@ function fuseCnnWithFacialActionUnits(
     neutral: 0,
   };
 
-  // 1. Lông mày nhíu + mắt nheo -> Giận dữ / Ghê tởm
+  // 1. Lông mày nhíu + mắt nheo -> Giận dữ
   if (feat.browFurrow > 0.30) {
     auBoost.angry += feat.browFurrow * 0.9;
-    auBoost.disgust += feat.browFurrow * 0.55;
     auBoost.neutral -= 0.25;
   }
   // 2. Lông mày nhướn cao + mắt mở to + miệng há -> Ngạc nhiên / Sợ hãi / Vui vẻ
@@ -244,15 +242,7 @@ function fuseCnnWithFacialActionUnits(
     auBoost.sad -= 0.35;
     auBoost.angry -= 0.35;
   }
-  // 4. Nhếch lệch một bên mép -> Ghê tởm (AU12 Unilateral / AU14 Dimpler)
-  if (feat.lipAsymmetry > 0.26 && feat.jawOpen < 0.25) {
-    auBoost.disgust += feat.lipAsymmetry * 1.15;
-  }
-  // 5. Nheo mắt mạnh + nhăn mũi/môi trên -> Ghê tởm (Disgust)
-  if (feat.eyeSquint > 0.36 && feat.mouthFrown > 0.24 && feat.mouthSmile < 0.2) {
-    auBoost.disgust += 0.55 * (feat.eyeSquint + feat.mouthFrown);
-  }
-  // 6. Trễ khóe môi + nhướn đầu lông mày trong -> Buồn (Sad)
+  // 4. Trễ khóe môi + nhướn đầu lông mày trong -> Buồn (Sad)
   if (feat.mouthFrown > 0.26 && feat.mouthSmile < 0.18) {
     auBoost.sad += feat.mouthFrown * 0.85;
   }

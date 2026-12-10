@@ -1,6 +1,5 @@
 export type EmotionKey =
   | 'angry'
-  | 'disgust'
   | 'fear'
   | 'happy'
   | 'sad'
@@ -9,7 +8,6 @@ export type EmotionKey =
 
 export const EMOTION_KEYS: EmotionKey[] = [
   'angry',
-  'disgust',
   'fear',
   'happy',
   'sad',
@@ -36,15 +34,6 @@ export const EMOTION_INFO: Record<EmotionKey, EmotionInfo> = {
     hex: '#ef4444',
     barClass: 'bg-red-500',
     badgeClass: 'border-red-500/40 bg-red-500/15 text-red-300',
-  },
-  disgust: {
-    key: 'disgust',
-    labelVi: 'Ghê tởm',
-    labelEn: 'Disgust',
-    emoji: '🤢',
-    hex: '#84cc16',
-    barClass: 'bg-lime-500',
-    badgeClass: 'border-lime-500/40 bg-lime-500/15 text-lime-300',
   },
   fear: {
     key: 'fear',

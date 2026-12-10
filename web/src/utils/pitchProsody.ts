@@ -321,7 +321,6 @@ export function refineVoiceProbabilitiesWithPitch(
 
   const boost: Record<EmotionKey, number> = {
     angry: 0,
-    disgust: 0,
     fear: 0,
     happy: 0,
     sad: 0,
@@ -339,7 +338,6 @@ export function refineVoiceProbabilitiesWithPitch(
     // Nốt trầm -> Buồn, Trung tính (hoặc Giận dữ trầm gằn nếu năng lượng cao)
     if (pitch.highBandRatio > 0.24 || pitch.spectralCentroidHz > 1450) {
       boost.angry += 0.32;
-      boost.disgust += 0.18;
     } else {
       boost.sad += 0.28;
       boost.neutral += 0.30;
@@ -356,7 +354,6 @@ export function refineVoiceProbabilitiesWithPitch(
   } else if (pitch.intonation === 'falling') {
     boost.sad += 0.22;
     boost.neutral += 0.18;
-    boost.disgust += 0.12;
   } else if (pitch.intonation === 'steady' && pitch.pitchSpanSemitones < 2.6) {
     boost.neutral += 0.25;
     boost.happy -= 0.20;

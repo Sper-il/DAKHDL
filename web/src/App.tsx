@@ -184,7 +184,7 @@ export function App() {
             </div>
             <div className="min-w-0">
               <h1 className="truncate text-sm font-extrabold tracking-tight text-white sm:text-lg">
-                EmotionAI Đa Phương Thức 7 Lớp (`data/` + `results/runs/`)
+                EmotionAI Đa Phương Thức 6 Lớp (`data/` + `results/runs/`)
               </h1>
               <p className="truncate text-[11px] text-slate-400 sm:text-xs">
                 1 Mô hình Khuôn mặt (478 Nét Mày–Mắt–Miệng) & 1 Mô hình Giọng nói (Tần số Nốt Trầm–Cao)
