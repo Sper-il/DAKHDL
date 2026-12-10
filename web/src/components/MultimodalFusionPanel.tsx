@@ -257,10 +257,16 @@ export const MultimodalFusionPanel: React.FC<MultimodalFusionPanelProps> = ({
             min={0}
             max={1}
             step={0.05}
-            value={wFace}
-            onChange={(e) => setWFace(Number(e.target.value))}
+            value={Number((1 - wFace).toFixed(2))}
+            onChange={(e) =>
+              setWFace(Number((1 - Number(e.target.value)).toFixed(2)))
+            }
+            aria-label="Tỷ lệ trọng số giữa Khuôn mặt và Giọng nói"
             className="h-1.5 w-full cursor-pointer appearance-none rounded-lg bg-slate-800 accent-indigo-500"
           />
+          <p className="mt-1 text-[10px] text-slate-500">
+            Kéo sang trái để tăng trọng số Khuôn mặt · Kéo sang phải để tăng trọng số Giọng nói
+          </p>
         </div>
 
         {/* Phân bố 7 lớp cảm xúc */}

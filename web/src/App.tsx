@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { BrainCircuit, ShieldAlert, Smartphone, Tablet, Laptop } from 'lucide-react';
 import { FaceScannerCard } from './components/FaceScannerCard';
 import { MultimodalFusionPanel } from './components/MultimodalFusionPanel';
+import { VideoAnalyzerCard } from './components/VideoAnalyzerCard';
 import { VoiceScannerCard } from './components/VoiceScannerCard';
 import { useFaceEmotion } from './hooks/useFaceEmotion';
 import { useVoiceEmotion } from './hooks/useVoiceEmotion';
@@ -158,6 +159,21 @@ export function App() {
     [demoManifest.faces, demoManifest.voices, face, voice],
   );
 
+  const handleAnalyzeVideo = useCallback(
+    async (file: File, onProgress: (msg: string) => void) => {
+      const faceRes = await face.analyzeVideoFile(file, onProgress);
+      onProgress('Đang tách & phân tích âm thanh từ video...');
+      const audioOk = await voice.uploadAudioFile(file);
+      return { ...faceRes, audioOk };
+    },
+    [face, voice],
+  );
+
+  const handleClearVideo = useCallback(() => {
+    face.clearTestImage();
+    voice.removeUploadedFile();
+  }, [face, voice]);
+
   return (
     <div className="min-h-screen overflow-x-hidden bg-slate-950 text-slate-100">
       <header className="sticky top-0 z-30 border-b border-slate-800/80 bg-slate-950/90 backdrop-blur-md">
@@ -208,6 +224,12 @@ export function App() {
       )}
 
       <main className="mx-auto max-w-7xl px-3.5 py-4 sm:px-6 sm:py-6">
+        <div className="mb-5">
+          <VideoAnalyzerCard
+            onAnalyzeVideo={handleAnalyzeVideo}
+            onClearVideo={handleClearVideo}
+          />
+        </div>
         <div className="grid grid-cols-1 gap-5 xl:grid-cols-12">
           <div className="flex flex-col gap-5 xl:col-span-7">
             <FaceScannerCard

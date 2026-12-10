@@ -436,7 +436,7 @@ export function useVoiceEmotion() {
   }, [ensureAudioCtx, startSpectrumAnimation, vadThreshold]);
 
   const uploadAudioFile = useCallback(
-    async (file: File) => {
+    async (file: File): Promise<boolean> => {
       setError(null);
       if (isMicOn) stopMic(false);
       if (audioElRef.current) audioElRef.current.pause();
@@ -447,12 +447,14 @@ export function useVoiceEmotion() {
         const ab = await file.arrayBuffer();
         const url = URL.createObjectURL(file);
         await processArrayBufferAsAudio(ab, file.name, url, true, false);
+        return true;
       } catch (err) {
         setError(
           `Không thể đọc tệp "${file.name}": ${
             err instanceof Error ? err.message : String(err)
           }`,
         );
+        return false;
       }
     },
     [isMicOn, processArrayBufferAsAudio, stopMic],

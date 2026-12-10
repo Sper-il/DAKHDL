@@ -3,6 +3,7 @@ import { faceEmotionEngine } from '../services/faceEmotionEngine';
 import {
   BoundingBox,
   EMOTION_INFO,
+  EMOTION_KEYS,
   EmotionProbabilities,
   FacialContours,
   FacialFeatureMetrics,
@@ -13,9 +14,11 @@ import {
   computeBoxIoU,
   emaBoundingBox,
   emaProbabilities,
+  normalizeProbabilities,
   topEmotion,
 } from '../utils/fusionMath';
 import { thongDiepLoiThietBi } from '../utils/devicePermissions';
+import { extractVideoFrames } from '../utils/videoProcessor';
 
 export interface CameraDeviceOption {
   deviceId: string;
@@ -473,6 +476,115 @@ export function useFaceEmotion() {
     [isCameraOn, stopCamera],
   );
 
+  const analyzeVideoFile = useCallback(
+    async (
+      file: File,
+      onProgress?: (msg: string) => void,
+    ): Promise<{ framesTotal: number; framesWithFace: number; durationSec: number }> => {
+      setError(null);
+      if (isCameraOn) {
+        stopCamera();
+      }
+
+      try {
+        await faceEmotionEngine.init();
+        onProgress?.('Đang tách khung hình từ video...');
+        const extracted = await extractVideoFrames(file, 8, (done, total) => {
+          onProgress?.(`Đang tách khung hình (${done}/${total})...`);
+        });
+
+        const t0 = performance.now();
+        const detectedFrames: Array<{
+          canvas: HTMLCanvasElement;
+          det: Awaited<ReturnType<typeof faceEmotionEngine.analyzeStaticImage>>[number];
+        }> = [];
+
+        for (let i = 0; i < extracted.frames.length; i++) {
+          onProgress?.(`Đang nhận diện khuôn mặt (${i + 1}/${extracted.frames.length})...`);
+          const frame = extracted.frames[i];
+          const dets = await faceEmotionEngine.analyzeStaticImage(frame.canvas, false);
+          if (dets.length > 0) {
+            detectedFrames.push({ canvas: frame.canvas, det: dets[0] });
+          }
+        }
+
+        setAiLatencyMs(Math.max(1, Math.round(performance.now() - t0)));
+
+        if (detectedFrames.length === 0) {
+          setFaces([]);
+          setError('Không tìm thấy khuôn mặt rõ ràng trong video.');
+          return {
+            framesTotal: extracted.frames.length,
+            framesWithFace: 0,
+            durationSec: extracted.durationSec,
+          };
+        }
+
+        const withLandmarks = detectedFrames.filter((x) => Boolean(x.det.contours));
+        const pool = withLandmarks.length > 0 ? withLandmarks : detectedFrames;
+
+        const sumProbs = {} as Record<(typeof EMOTION_KEYS)[number], number>;
+        for (const k of EMOTION_KEYS) sumProbs[k] = 0;
+        for (const item of pool) {
+          for (const k of EMOTION_KEYS) {
+            sumProbs[k] += item.det.probabilities[k];
+          }
+        }
+        const avgProbs = normalizeProbabilities(sumProbs);
+        const avgTop = topEmotion(avgProbs);
+
+        const rep = [...pool].sort((a, b) => b.det.confidence - a.det.confidence)[0];
+        const dataUrl = rep.canvas.toDataURL('image/jpeg', 0.92);
+        const repImg = new Image();
+        await new Promise<void>((resolve, reject) => {
+          repImg.onload = () => resolve();
+          repImg.onerror = () => reject(new Error('Không thể tạo ảnh xem trước từ video.'));
+          repImg.src = dataUrl;
+        });
+
+        loadedImgElRef.current = repImg;
+        setTestImage((prev) => {
+          if (prev?.url && prev.url.startsWith('blob:')) {
+            URL.revokeObjectURL(prev.url);
+          }
+          return {
+            url: dataUrl,
+            title: `Video: ${file.name} (${pool.length}/${extracted.frames.length} frame)`,
+            isDatasetCrop: false,
+            naturalW: repImg.naturalWidth,
+            naturalH: repImg.naturalHeight,
+          };
+        });
+
+        setFaces([
+          {
+            id: 1,
+            bbox: rep.det.bbox,
+            detectorScore: rep.det.detectorScore,
+            probabilities: avgProbs,
+            className: avgTop.className,
+            confidence: avgTop.confidence,
+            cnnClassName: rep.det.cnnClassName,
+            cnnConfidence: rep.det.cnnConfidence,
+            contours: rep.det.contours,
+            features: rep.det.features,
+          },
+        ]);
+
+        return {
+          framesTotal: extracted.frames.length,
+          framesWithFace: pool.length,
+          durationSec: extracted.durationSec,
+        };
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        setError(`Lỗi phân tích video (Khuôn mặt): ${msg}`);
+        throw err;
+      }
+    },
+    [isCameraOn, stopCamera],
+  );
+
   useEffect(() => {
     if (!testImage || isCameraOn) return;
     const viewport = viewportRef.current;
@@ -771,6 +883,7 @@ export function useFaceEmotion() {
     startCamera,
     stopCamera,
     inspectImageSource,
+    analyzeVideoFile,
     clearTestImage,
     switchFacingMode,
     changeDevice,

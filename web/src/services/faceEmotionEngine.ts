@@ -606,12 +606,12 @@ class FaceEmotionEngine {
    * Phân tích ảnh tĩnh (từ tập `data/` hoặc ảnh tải lên): trích xuất cả lưới 478 điểm đường nét (nếu có) + FaceCNN.
    */
   analyzeStaticImage(
-    img: HTMLImageElement,
+    img: HTMLImageElement | HTMLCanvasElement,
     isDatasetCrop = false,
   ): Promise<RawDetectedFaceEmotion[]> {
     return this.enqueue(async () => {
-      const iw = img.naturalWidth || img.width;
-      const ih = img.naturalHeight || img.height;
+      const iw = 'naturalWidth' in img ? img.naturalWidth || img.width : img.width;
+      const ih = 'naturalHeight' in img ? img.naturalHeight || img.height : img.height;
       if (iw === 0 || ih === 0) return [];
 
       const tmpCanvas = document.createElement('canvas');
