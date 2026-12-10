@@ -12,13 +12,19 @@ interface VideoAnalyzerCardProps {
     audioOk: boolean;
   }>;
   onClearVideo: () => void;
+  onVideoFrameTick?: (videoEl: HTMLVideoElement) => void;
+  onRestoreVideoSummary?: () => void;
 }
 
 export const VideoAnalyzerCard: React.FC<VideoAnalyzerCardProps> = ({
   onAnalyzeVideo,
   onClearVideo,
+  onVideoFrameTick,
+  onRestoreVideoSummary,
 }) => {
   const inputRef = useRef<HTMLInputElement | null>(null);
+  const videoElRef = useRef<HTMLVideoElement | null>(null);
+  const playTimerRef = useRef<number | null>(null);
   const [videoUrl, setVideoUrl] = useState<string | null>(null);
   const [fileName, setFileName] = useState<string>('');
   const [busy, setBusy] = useState(false);
@@ -31,8 +37,31 @@ export const VideoAnalyzerCard: React.FC<VideoAnalyzerCardProps> = ({
   } | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
+  const stopTrackingLoop = () => {
+    if (playTimerRef.current !== null) {
+      window.clearInterval(playTimerRef.current);
+      playTimerRef.current = null;
+    }
+  };
+
+  const startTrackingLoop = () => {
+    stopTrackingLoop();
+    const el = videoElRef.current;
+    if (!el || !onVideoFrameTick) return;
+    onVideoFrameTick(el);
+    playTimerRef.current = window.setInterval(() => {
+      const vid = videoElRef.current;
+      if (!vid || vid.paused || vid.ended) {
+        stopTrackingLoop();
+        return;
+      }
+      onVideoFrameTick(vid);
+    }, 220);
+  };
+
   useEffect(() => {
     return () => {
+      stopTrackingLoop();
       if (videoUrl) URL.revokeObjectURL(videoUrl);
     };
   }, [videoUrl]);
@@ -66,6 +95,7 @@ export const VideoAnalyzerCard: React.FC<VideoAnalyzerCardProps> = ({
   };
 
   const handleClear = () => {
+    stopTrackingLoop();
     if (videoUrl) URL.revokeObjectURL(videoUrl);
     setVideoUrl(null);
     setFileName('');
@@ -114,6 +144,16 @@ export const VideoAnalyzerCard: React.FC<VideoAnalyzerCardProps> = ({
             {busy ? 'Đang xử lý...' : 'Nạp Video ngắn'}
           </button>
 
+          {videoUrl && !busy && summary && onRestoreVideoSummary && (
+            <button
+              type="button"
+              onClick={onRestoreVideoSummary}
+              className="inline-flex min-h-[36px] items-center gap-1 rounded-xl border border-indigo-500/40 bg-indigo-500/15 px-3 py-1.5 text-xs font-semibold text-indigo-200 transition hover:bg-indigo-500/25"
+            >
+              Tổng kết cả video
+            </button>
+          )}
+
           {videoUrl && !busy && (
             <button
               type="button"
@@ -144,9 +184,21 @@ export const VideoAnalyzerCard: React.FC<VideoAnalyzerCardProps> = ({
         <div className="mt-3 grid grid-cols-1 gap-3 rounded-xl border border-slate-800 bg-slate-950/70 p-3 sm:grid-cols-12 sm:items-center">
           <div className="sm:col-span-5">
             <video
+              ref={videoElRef}
               src={videoUrl}
               controls
               playsInline
+              onPlay={startTrackingLoop}
+              onPause={stopTrackingLoop}
+              onEnded={() => {
+                stopTrackingLoop();
+                onRestoreVideoSummary?.();
+              }}
+              onSeeked={() => {
+                if (videoElRef.current && onVideoFrameTick) {
+                  onVideoFrameTick(videoElRef.current);
+                }
+              }}
               className="max-h-40 w-full rounded-lg bg-black object-contain"
             />
           </div>
@@ -174,7 +226,7 @@ export const VideoAnalyzerCard: React.FC<VideoAnalyzerCardProps> = ({
               </div>
             )}
             <p className="text-[11px] text-slate-400">
-              Kết quả khuôn mặt (trung bình các khung hình) và giọng nói đã được tự động đồng bộ vào bảng Hợp nhất Đa phương thức bên phải.
+              Bấm <strong>Phát (Play)</strong> hoặc tua video — khung hình và cảm xúc khuôn mặt sẽ cập nhật trực tiếp theo từng cảnh quay.
             </p>
           </div>
         </div>

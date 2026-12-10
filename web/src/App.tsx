@@ -228,6 +228,8 @@ export function App() {
           <VideoAnalyzerCard
             onAnalyzeVideo={handleAnalyzeVideo}
             onClearVideo={handleClearVideo}
+            onVideoFrameTick={(el) => void face.analyzeLiveVideoElement(el)}
+            onRestoreVideoSummary={face.restoreVideoSummary}
           />
         </div>
         <div className="grid grid-cols-1 gap-5 xl:grid-cols-12">

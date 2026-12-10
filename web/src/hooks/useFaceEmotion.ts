@@ -233,6 +233,13 @@ export function useFaceEmotion() {
   const streamRef = useRef<MediaStream | null>(null);
   const renderRafRef = useRef<number | null>(null);
   const loadedImgElRef = useRef<HTMLImageElement | null>(null);
+  const liveVideoSnapCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const liveVideoBusyRef = useRef<boolean>(false);
+  const videoSummaryRef = useRef<{
+    testImage: LoadedTestImage;
+    face: TrackedFace;
+    repImg: HTMLImageElement;
+  } | null>(null);
 
   const tracksRef = useRef<InternalTrack[]>([]);
   const nextTrackIdRef = useRef<number>(1);
@@ -335,6 +342,7 @@ export function useFaceEmotion() {
       return null;
     });
     loadedImgElRef.current = null;
+    videoSummaryRef.current = null;
     if (!isCameraOn) {
       clearCanvas();
       setFaces([]);
@@ -542,34 +550,41 @@ export function useFaceEmotion() {
           repImg.src = dataUrl;
         });
 
+        const nextTestImage: LoadedTestImage = {
+          url: dataUrl,
+          title: `Tổng kết Video: ${file.name} (${pool.length}/${extracted.frames.length} frame)`,
+          isDatasetCrop: false,
+          naturalW: repImg.naturalWidth,
+          naturalH: repImg.naturalHeight,
+        };
+        const summaryFace: TrackedFace = {
+          id: 1,
+          bbox: rep.det.bbox,
+          detectorScore: rep.det.detectorScore,
+          probabilities: avgProbs,
+          className: avgTop.className,
+          confidence: avgTop.confidence,
+          cnnClassName: rep.det.cnnClassName,
+          cnnConfidence: rep.det.cnnConfidence,
+          contours: rep.det.contours,
+          features: rep.det.features,
+        };
+
+        videoSummaryRef.current = {
+          testImage: nextTestImage,
+          face: summaryFace,
+          repImg,
+        };
+
         loadedImgElRef.current = repImg;
         setTestImage((prev) => {
           if (prev?.url && prev.url.startsWith('blob:')) {
             URL.revokeObjectURL(prev.url);
           }
-          return {
-            url: dataUrl,
-            title: `Video: ${file.name} (${pool.length}/${extracted.frames.length} frame)`,
-            isDatasetCrop: false,
-            naturalW: repImg.naturalWidth,
-            naturalH: repImg.naturalHeight,
-          };
+          return nextTestImage;
         });
 
-        setFaces([
-          {
-            id: 1,
-            bbox: rep.det.bbox,
-            detectorScore: rep.det.detectorScore,
-            probabilities: avgProbs,
-            className: avgTop.className,
-            confidence: avgTop.confidence,
-            cnnClassName: rep.det.cnnClassName,
-            cnnConfidence: rep.det.cnnConfidence,
-            contours: rep.det.contours,
-            features: rep.det.features,
-          },
-        ]);
+        setFaces([summaryFace]);
 
         return {
           framesTotal: extracted.frames.length,
@@ -583,6 +598,71 @@ export function useFaceEmotion() {
       }
     },
     [isCameraOn, stopCamera],
+  );
+
+  const analyzeLiveVideoElement = useCallback(
+    async (videoEl: HTMLVideoElement) => {
+      if (liveVideoBusyRef.current) return;
+      const vw = videoEl.videoWidth;
+      const vh = videoEl.videoHeight;
+      if (vw === 0 || vh === 0) return;
+
+      liveVideoBusyRef.current = true;
+      try {
+        await faceEmotionEngine.init();
+        const maxDim = 640;
+        const scale = Math.min(1, maxDim / Math.max(vw, vh));
+        const cw = Math.max(96, Math.round(vw * scale));
+        const ch = Math.max(96, Math.round(vh * scale));
+
+        if (!liveVideoSnapCanvasRef.current) {
+          liveVideoSnapCanvasRef.current = document.createElement('canvas');
+        }
+        const canvas = liveVideoSnapCanvasRef.current;
+        canvas.width = cw;
+        canvas.height = ch;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) return;
+        ctx.drawImage(videoEl, 0, 0, cw, ch);
+
+        const t0 = performance.now();
+        const dets = await faceEmotionEngine.analyzeStaticImage(canvas, false);
+        setAiLatencyMs(Math.max(1, Math.round(performance.now() - t0)));
+
+        const dataUrl = canvas.toDataURL('image/jpeg', 0.85);
+        setTestImage((prev) => {
+          if (prev?.url && prev.url.startsWith('blob:')) {
+            URL.revokeObjectURL(prev.url);
+          }
+          return {
+            url: dataUrl,
+            title: `Video (${videoEl.currentTime.toFixed(1)}s)`,
+            isDatasetCrop: false,
+            naturalW: cw,
+            naturalH: ch,
+          };
+        });
+
+        const mapped: TrackedFace[] = dets.map((d, idx) => ({
+          id: idx + 1,
+          bbox: d.bbox,
+          detectorScore: d.detectorScore,
+          probabilities: d.probabilities,
+          className: d.className,
+          confidence: d.confidence,
+          cnnClassName: d.cnnClassName,
+          cnnConfidence: d.cnnConfidence,
+          contours: d.contours,
+          features: d.features,
+        }));
+        setFaces(mapped);
+      } catch {
+        // Bỏ qua lỗi frame đơn lẻ khi đang tua nhanh
+      } finally {
+        liveVideoBusyRef.current = false;
+      }
+    },
+    [],
   );
 
   useEffect(() => {
@@ -847,6 +927,14 @@ export function useFaceEmotion() {
     };
   }, [emaAlpha, inferIntervalMs, isCameraOn, mirror, modelStatus, showContours]);
 
+  const restoreVideoSummary = useCallback(() => {
+    const snap = videoSummaryRef.current;
+    if (!snap) return;
+    loadedImgElRef.current = snap.repImg;
+    setTestImage(snap.testImage);
+    setFaces([snap.face]);
+  }, []);
+
   useEffect(() => {
     return () => {
       if (streamRef.current) {
@@ -884,6 +972,8 @@ export function useFaceEmotion() {
     stopCamera,
     inspectImageSource,
     analyzeVideoFile,
+    analyzeLiveVideoElement,
+    restoreVideoSummary,
     clearTestImage,
     switchFacingMode,
     changeDevice,
