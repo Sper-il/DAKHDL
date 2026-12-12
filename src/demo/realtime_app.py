@@ -114,9 +114,11 @@ bo_bien_doi_mel = None
 bo_doi_sang_db = None
 
 TEN_FILE_HAAR = "haarcascade_frontalface_default.xml"
+# Đường dẫn được sắp theo thứ tự ưu tiên: bản lưu trong repo (`src/demo/assets/`)
+# trước, rồi các vị trí lịch sử để không phá máy đã cấu hình sẵn.
 _danh_sach_ung_vien_haar = [
+    THU_MUC_GOC_REPO / "src" / "demo" / "assets" / TEN_FILE_HAAR,
     THU_MUC_GOC_REPO / TEN_FILE_HAAR,
-    THU_MUC_GOC_REPO / "code lấy cam vs mic" / TEN_FILE_HAAR,
     THU_MUC_HIEN_TAI.parent / TEN_FILE_HAAR,
 ]
 _duong_dan_haar = None

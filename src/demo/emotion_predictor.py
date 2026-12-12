@@ -69,7 +69,9 @@ class BoDuDoanCamXuc:
             except Exception:  # noqa: BLE001 - thiếu model -> fallback Haar
                 self.face_detector_yunet = None
         if self.face_detector_yunet is None and hasattr(cv2, "CascadeClassifier"):
-            haar_path = THU_MUC_GOC / "haarcascade_frontalface_default.xml"
+            haar_path = THU_MUC_GOC / "src" / "demo" / "assets" / "haarcascade_frontalface_default.xml"
+            if not haar_path.exists():
+                haar_path = THU_MUC_GOC / "haarcascade_frontalface_default.xml"
             if not haar_path.exists() and hasattr(cv2, "data") and hasattr(cv2.data, "haarcascades"):
                 haar_path = Path(cv2.data.haarcascades) / "haarcascade_frontalface_default.xml"
             self.face_cascade = cv2.CascadeClassifier(str(haar_path))
