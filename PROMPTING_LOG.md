@@ -547,7 +547,7 @@ Quy tắc: mỗi mục ghi rõ mục tiêu nhỏ, prompt theo bước, kết qu�
 - **Mục tiêu:** Đối chiếu dự án với bản tiểu luận Word của nhóm và cập nhật trực tiếp 7 hạng mục lệch trong `MỤC LỤC TIỂU LUẬN.docx` theo đúng mã nguồn & artifact thực tế
 - **Prompt:**
   ```text
-  ở những hạng mục này hãy sửa file word theo dự án code (kèm 2 ảnh bảng 7 hạng mục: _gioi_han_dong, lượng tử hóa ONNX, ONNX Runtime Web, Ngoài phạm vi MVP, Hậu xử lý trên Web, Bảng F1 từng lớp nhánh mặt, _dinh_dang_so)
+  ở những hạng mục này hãy sửa file word theo dự án code
   ```
 - **Kết quả:** Cập nhật trực tiếp XML (`word/document.xml`) trong `MỤC LỤC TIỂU LUẬN.docx` (giữ nguyên toàn bộ hình ảnh, bảng biểu và style gốc) cho đủ 7 hạng mục: (1) phạm vi MVP ghi chú rõ Web hỗ trợ `numFaces: 3` & `VideoAnalyzerCard`; (2) đổi `ONNX Runtime Web (WASM / WebGPU)` → `onnxruntime-web/wasm (WASM SIMD)` kèm preload & Cache API `v2`; (3) bổ sung nén trọng số ONNX INT8/FP16 (`optimize_onnx_models.py`) vào Phần III mục 5.3 và chuyển Phần VI mục 3.5 sang PTQ/QAT INT8 cho thiết bị biên; (4) bổ sung giải thích hậu xử lý Blendshapes (`0,26`) & Pitch (`0,14`) trên web; (5) sửa đoạn `_gioi_han_dong` sang cơ chế nhúng base64 `_img_b64` đảm bảo 0 URL ngoài; (6) sửa mô tả `_dinh_dang_so` (format số) và `metrics_table()` (tô màu Pass/Fail); (7) cập nhật toàn bộ bảng F1 từng lớp nhánh mặt và 2 đoạn nhận xét ở Phần IV khớp 100% `web/public/models/runs_metadata.json` của run `20261202-055803` (`surprise 85,80%`, `happy 83,59%`, `disgust 77,31%`, `angry 65,26%`, `neutral 64,58%`, `fear 63,15%`, `sad 60,12%`).
 - **File thay đổi:** `MỤC LỤC TIỂU LUẬN.docx`
@@ -558,7 +558,7 @@ Quy tắc: mỗi mục ghi rõ mục tiêu nhỏ, prompt theo bước, kết qu�
 - **Mục tiêu:** Đồng bộ giao diện Web từ 6 lớp lên đầy đủ 7 lớp cảm xúc cơ bản (gồm `disgust` — Ghê tởm) và bổ sung đủ 14 mẫu demo để nút bấm hoạt động đủ 7/7 lớp
 - **Prompt:**
   ```text
-  ở hạng mục này mình cần sửa dự án giống với bản word (Số lớp trên giao diện Web: 7 lớp) + khi mình bấm vào nút ghê tởm thì không có điều gì xảy ra cả
+  ở hạng mục này mình cần sửa dự án giống với bản word; khi mình bấm vào nút ghê tởm thì không có điều gì xảy ra cả
   ```
 - **Kết quả:** (1) Bổ sung `'disgust'` (*Ghê tởm*, `🤢`, màu lime) vào `web/src/types/emotion.ts` theo đúng thứ tự chuẩn 7 lớp; đổi `MODEL_TO_UI_INDEX` trong `web/src/config/runtimeModel.ts` thành `[0, 1, 2, 3, 4, 5, 6]`; thêm khóa `disgust: 0` trong `faceEmotionEngine.ts` và `pitchProsody.ts`. (2) Khắc phục lỗi bấm nút *Ghê tởm* không phản hồi bằng cách bổ sung `web/public/demo_samples/faces/face_1_disgust.png`, `web/public/demo_samples/audio/voice_1_disgust.wav` và cập nhật `web/public/demo_samples/manifest.json` đủ 7 mẫu mặt + 7 mẫu tiếng.
 - **File thay đổi:** `web/src/types/emotion.ts`, `web/src/config/runtimeModel.ts`, `web/src/services/faceEmotionEngine.ts`, `web/src/utils/pitchProsody.ts`, `web/public/demo_samples/faces/face_1_disgust.png` (mới), `web/public/demo_samples/audio/voice_1_disgust.wav` (mới), `web/public/demo_samples/manifest.json`
@@ -580,7 +580,7 @@ Quy tắc: mỗi mục ghi rõ mục tiêu nhỏ, prompt theo bước, kết qu�
 - **Mục tiêu:** Đánh giá bộ slide thuyết trình cũ và tạo bộ slide hoàn chỉnh 12 trang tỷ lệ 16:9 khớp 100% với bản Word và mã nguồn hiện tại
 - **Prompt:**
   ```text
-  kiểm tra nội dung trong slide đã đủ nội dung để nói cho giảng viên hướng dẫn biết đủ về dự án chưa và đã đúng chuẩn 1 bài báo cáo khi thuyết trình chưa -> bạn có thể tạo ra một bản hoàn chỉnh cho mình được không
+  kiểm tra nội dung trong slide đã đủ nội dung để nói cho giảng viên hướng dẫn biết đủ về dự án chưa và đã đúng chuẩn 1 bài báo cáo khi thuyết trình chưa; bạn có thể tạo ra một bản hoàn chỉnh cho mình được không
   ```
 - **Kết quả:** Rà soát trực quan 13 trang slide cũ (phát hiện thiếu slide Demo Web & Hạn chế cốt lõi, lệch bảng F1 Face cũ ở Slide 12, mâu thuẫn chuẩn hóa Slide 6 vs 4, lỗi đường `70%` đè chữ ở Slide 13). Tạo bộ slide PDF hoàn chỉnh **12 trang tỷ lệ 16:9** (`Báo cáo Đồ án Nhận diện Cảm xúc (Face + Audio) — Bản Hoàn Chỉnh.pdf`, 293 KB) giữ tông màu navy–teal, khắc phục toàn bộ lỗi số liệu/đồ họa, bổ sung cột phân công nhóm (Slide 2), vẽ đường cong chọn `w_face=0,5` trên Validation (Slide 8), biểu đồ F1 chuẩn `runs_metadata.json` (Slide 9), biểu đồ Domain Shift sạch đẹp (Slide 10), thêm **Slide 11 (Web Client 7 lớp & Tối ưu nạp CNN INT8/FP16)** và **Slide 12 (Kết luận · Hạn chế · Hướng phát triển · Q&A)**.
 - **File thay đổi:** `Báo cáo Đồ án Nhận diện Cảm xúc (Face + Audio) — Bản Hoàn Chỉnh.pdf` (mới)
@@ -591,7 +591,7 @@ Quy tắc: mỗi mục ghi rõ mục tiêu nhỏ, prompt theo bước, kết qu�
 - **Mục tiêu:** Đẩy toàn bộ mã nguồn đã tối ưu, 2 file ONNX nén + MediaPipe models và hook `prebuild` copy WASM lên GitHub (`Sper-il/DAKHDL`) cả 2 nhánh `them-chuc-nang-va-fix-loi` và `main` để triển khai Vercel test trên điện thoại
 - **Prompt:**
   ```text
-  đẩy dự án này lên github vào đúng tài khoản và nhánh này (Sper-il/DAKHDL, them-chuc-nang-va-fix-loi) -> có đẩy hết lên nhánh đó, rồi đẩy hết lên cả nhánh main nữa -> đọc và cập nhập vào trong file workflow và file promting audit
+  đẩy dự án này lên github vào đúng tài khoản và nhánh này; có đẩy hết lên nhánh đó, rồi đẩy hết lên cả nhánh main nữa; đọc và cập nhập vào trong file workflow và file promting audit
   ```
 - **Kết quả:** (1) Gắn remote `https://github.com/Sper-il/DAKHDL.git`, căn `HEAD` theo `origin/them-chuc-nang-va-fix-loi` (`9fe690c`), commit sạch 35 file code/demo (`a65011c`, loại trừ thư mục lồng dư thừa). (2) Tạo `web/scripts/copy-wasm.mjs` và thêm `"prebuild": "node scripts/copy-wasm.mjs"` vào `web/package.json` để Vercel tự copy `ort-wasm-simd-threaded.wasm` + MediaPipe WASM từ `node_modules` khi build (`924121b`). (3) Mở ngoại lệ trong `.gitignore` và `web/.gitignore` cho `face_cnn_runs.onnx` (10,69 MB), `audio_cnn_runs.onnx` (2,31 MB), `blaze_face_short_range.tflite`, `face_landmarker.task`, `runs_metadata.json`; commit `c2f94d2` và đẩy fast-forward lên cả 2 nhánh `them-chuc-nang-va-fix-loi` và `main` (`369a9ea..c2f94d2`). (4) Cập nhật đồng bộ `MODEL_WORKFLOW.md`, `PROMPTING_LOG.md` (`P-045` → `P-051`) và `PROMPTING_LOG.csv`.
 - **File thay đổi:** `.gitignore`, `web/.gitignore`, `web/package.json`, `web/scripts/copy-wasm.mjs` (mới), `web/public/models/{face_cnn_runs.onnx,audio_cnn_runs.onnx,blaze_face_short_range.tflite}`, `MODEL_WORKFLOW.md`, `PROMPTING_LOG.md`, `PROMPTING_LOG.csv`

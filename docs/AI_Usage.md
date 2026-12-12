@@ -11,6 +11,7 @@
 | Research | Cursor + Agent | 2026-11 → 2026-12 | Đối chiếu FER2013 + RAVDESS/CREMA-D/ASVP-ESD + late fusion với yêu cầu đề tài |
 | Review | Cursor + Agent | 2026-11 → 2026-12 | Review skill define/design trước khi áp vào đề tài; review lại toàn bộ import sau khi tái cấu trúc |
 | Cross-check | Cursor + Agent | 2026-11-15 → 2026-12-04 | Đối chiếu code ↔ docs sau khi mở rộng nhánh mặt lên 10 lớp; sau khi tái cấu trúc repo; sau khi thu về thang 7 lớp; quét toàn bộ 19 file docs + README đối chiếu với code/checkpoint/config thật |
+| Optimization & Sync | Antigravity | 2026-12-11 → 2026-12-12 | Nén trọng số ONNX (INT8/FP16), tối ưu `onnxruntime-web/wasm` + preload/Cache API `v2`, dọn code thừa 14 file, đồng bộ Web 7 lớp + Word + Slide 12 trang & đóng gói deploy Vercel |
 
 ## 2. Plain Purposes
 - **Code generation** — scaffold khung project từ skill, viết file mẫu, viết module `data`/`models`/`training`/`evaluation`.
@@ -72,6 +73,7 @@
 - Quyết định giữ cả hai bộ trainer/metrics (chuẩn skill và bản giàu tính năng đã train thật) thay vì để AI xoá bản nào đi.
 - Quyết định bỏ nhánh `main`, dùng `test-demo` làm nhánh chính sau khi gộp nội dung.
 - **Quyết định bỏ 3 lớp mở rộng (contempt, boredom, excited) và thu về thang 7 lớp** (2026-12-04).
+- **Quyết định tối ưu nạp CNN bằng nén trọng số INT8/FP16 + `onnxruntime-web/wasm`, đồng bộ Web UI đủ 7 lớp (`disgust`) + 14 mẫu demo, và đẩy model nén kèm `prebuild` WASM lên cả 2 nhánh GitHub để deploy Vercel** (2026-12-12, D-25).
 
 ## 7. Validation Method
 - [ ] Chạy code end-to-end trên môi trường sạch.
@@ -83,3 +85,4 @@
 - [x] Sanity-check metric theo Definition of Done.
 - [x] Đối chiếu docs với dữ liệu thật trong `results/runs/*/results.json`, `data/splits/*.csv` và `configs/*.yaml`.
 - [x] **Đợt đồng bộ 2026-12-04 (lần 2)**: đọc trực tiếp `state_dict` của `best.pt` để xác minh **chỉ có 2 model** (không `part_head.*` / `tone_head.*`), đọc `ckpt["cfg"]["model"]` để đối chiếu `input_size`/`dropout`, đọc `data_summary.json` để xác minh số lượng mẫu thật, đọc source của từng hàm để đối chiếu tên hàm/key JSON/tham số CLI — rồi sửa 19 file docs + README theo kết quả đó.
+- [x] **Đợt tối ưu & đồng bộ 2026-12-11 – 2026-12-12 (D-25)**: benchmark trực tiếp `onnxruntime-web/wasm` (FaceCNN INT8 khớp 6/6 nhãn top-1 mẫu demo, AudioCNN FP16 diff `< 0,001`), kiểm tra `check_pending_modules.py` (36/36), `pytest` (51 passed / 3 skipped), `tsc --noEmit` (0 lỗi), `npm --prefix web run build` (`prebuild` + `vite build`, 2,77s), probe Vite dev server HTTP 200 đủ 5/5 endpoint ONNX/WASM, và kiểm tra toàn vẹn ZIP/XML của `MỤC LỤC TIỂU LUẬN.docx`.
