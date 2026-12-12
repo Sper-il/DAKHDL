@@ -3,6 +3,7 @@ import { faceEmotionEngine } from '../services/faceEmotionEngine';
 import {
   BoundingBox,
   EMOTION_INFO,
+  EMOTION_KEYS,
   EmotionProbabilities,
   FacialContours,
   FacialFeatureMetrics,
@@ -13,9 +14,11 @@ import {
   computeBoxIoU,
   emaBoundingBox,
   emaProbabilities,
+  normalizeProbabilities,
   topEmotion,
 } from '../utils/fusionMath';
 import { thongDiepLoiThietBi } from '../utils/devicePermissions';
+import { extractVideoFrames } from '../utils/videoProcessor';
 
 export interface CameraDeviceOption {
   deviceId: string;
@@ -229,7 +232,12 @@ export function useFaceEmotion() {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const renderRafRef = useRef<number | null>(null);
-  const loadedImgElRef = useRef<HTMLImageElement | null>(null);
+  const liveVideoSnapCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const liveVideoBusyRef = useRef<boolean>(false);
+  const videoSummaryRef = useRef<{
+    testImage: LoadedTestImage;
+    face: TrackedFace;
+  } | null>(null);
 
   const tracksRef = useRef<InternalTrack[]>([]);
   const nextTrackIdRef = useRef<number>(1);
@@ -331,7 +339,7 @@ export function useFaceEmotion() {
       }
       return null;
     });
-    loadedImgElRef.current = null;
+    videoSummaryRef.current = null;
     if (!isCameraOn) {
       clearCanvas();
       setFaces([]);
@@ -433,7 +441,6 @@ export function useFaceEmotion() {
           img.src = url;
         });
 
-        loadedImgElRef.current = img;
         setTestImage((prev) => {
           if (prev?.url && prev.url !== url && prev.url.startsWith('blob:')) {
             URL.revokeObjectURL(prev.url);
@@ -471,6 +478,185 @@ export function useFaceEmotion() {
       }
     },
     [isCameraOn, stopCamera],
+  );
+
+  const analyzeVideoFile = useCallback(
+    async (
+      file: File,
+      onProgress?: (msg: string) => void,
+    ): Promise<{ framesTotal: number; framesWithFace: number; durationSec: number }> => {
+      setError(null);
+      if (isCameraOn) {
+        stopCamera();
+      }
+
+      try {
+        await faceEmotionEngine.init();
+        onProgress?.('Đang tách khung hình từ video...');
+        const extracted = await extractVideoFrames(file, 8, (done, total) => {
+          onProgress?.(`Đang tách khung hình (${done}/${total})...`);
+        });
+
+        const t0 = performance.now();
+        const detectedFrames: Array<{
+          canvas: HTMLCanvasElement;
+          det: Awaited<ReturnType<typeof faceEmotionEngine.analyzeStaticImage>>[number];
+        }> = [];
+
+        for (let i = 0; i < extracted.frames.length; i++) {
+          onProgress?.(`Đang nhận diện khuôn mặt (${i + 1}/${extracted.frames.length})...`);
+          const frame = extracted.frames[i];
+          const dets = await faceEmotionEngine.analyzeStaticImage(frame.canvas, false);
+          if (dets.length > 0) {
+            detectedFrames.push({ canvas: frame.canvas, det: dets[0] });
+          }
+        }
+
+        setAiLatencyMs(Math.max(1, Math.round(performance.now() - t0)));
+
+        if (detectedFrames.length === 0) {
+          setFaces([]);
+          setError('Không tìm thấy khuôn mặt rõ ràng trong video.');
+          return {
+            framesTotal: extracted.frames.length,
+            framesWithFace: 0,
+            durationSec: extracted.durationSec,
+          };
+        }
+
+        const withLandmarks = detectedFrames.filter((x) => Boolean(x.det.contours));
+        const pool = withLandmarks.length > 0 ? withLandmarks : detectedFrames;
+
+        const sumProbs = {} as Record<(typeof EMOTION_KEYS)[number], number>;
+        for (const k of EMOTION_KEYS) sumProbs[k] = 0;
+        for (const item of pool) {
+          for (const k of EMOTION_KEYS) {
+            sumProbs[k] += item.det.probabilities[k];
+          }
+        }
+        const avgProbs = normalizeProbabilities(sumProbs);
+        const avgTop = topEmotion(avgProbs);
+
+        const rep = [...pool].sort((a, b) => b.det.confidence - a.det.confidence)[0];
+        const dataUrl = rep.canvas.toDataURL('image/jpeg', 0.92);
+        const repImg = new Image();
+        await new Promise<void>((resolve, reject) => {
+          repImg.onload = () => resolve();
+          repImg.onerror = () => reject(new Error('Không thể tạo ảnh xem trước từ video.'));
+          repImg.src = dataUrl;
+        });
+
+        const nextTestImage: LoadedTestImage = {
+          url: dataUrl,
+          title: `Tổng kết Video: ${file.name} (${pool.length}/${extracted.frames.length} frame)`,
+          isDatasetCrop: false,
+          naturalW: repImg.naturalWidth,
+          naturalH: repImg.naturalHeight,
+        };
+        const summaryFace: TrackedFace = {
+          id: 1,
+          bbox: rep.det.bbox,
+          detectorScore: rep.det.detectorScore,
+          probabilities: avgProbs,
+          className: avgTop.className,
+          confidence: avgTop.confidence,
+          cnnClassName: rep.det.cnnClassName,
+          cnnConfidence: rep.det.cnnConfidence,
+          contours: rep.det.contours,
+          features: rep.det.features,
+        };
+
+        videoSummaryRef.current = {
+          testImage: nextTestImage,
+          face: summaryFace,
+        };
+
+        setTestImage((prev) => {
+          if (prev?.url && prev.url.startsWith('blob:')) {
+            URL.revokeObjectURL(prev.url);
+          }
+          return nextTestImage;
+        });
+
+        setFaces([summaryFace]);
+
+        return {
+          framesTotal: extracted.frames.length,
+          framesWithFace: pool.length,
+          durationSec: extracted.durationSec,
+        };
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        setError(`Lỗi phân tích video (Khuôn mặt): ${msg}`);
+        throw err;
+      }
+    },
+    [isCameraOn, stopCamera],
+  );
+
+  const analyzeLiveVideoElement = useCallback(
+    async (videoEl: HTMLVideoElement) => {
+      if (liveVideoBusyRef.current) return;
+      const vw = videoEl.videoWidth;
+      const vh = videoEl.videoHeight;
+      if (vw === 0 || vh === 0) return;
+
+      liveVideoBusyRef.current = true;
+      try {
+        await faceEmotionEngine.init();
+        const maxDim = 640;
+        const scale = Math.min(1, maxDim / Math.max(vw, vh));
+        const cw = Math.max(96, Math.round(vw * scale));
+        const ch = Math.max(96, Math.round(vh * scale));
+
+        if (!liveVideoSnapCanvasRef.current) {
+          liveVideoSnapCanvasRef.current = document.createElement('canvas');
+        }
+        const canvas = liveVideoSnapCanvasRef.current;
+        canvas.width = cw;
+        canvas.height = ch;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) return;
+        ctx.drawImage(videoEl, 0, 0, cw, ch);
+
+        const t0 = performance.now();
+        const dets = await faceEmotionEngine.analyzeStaticImage(canvas, false);
+        setAiLatencyMs(Math.max(1, Math.round(performance.now() - t0)));
+
+        const dataUrl = canvas.toDataURL('image/jpeg', 0.72);
+        setTestImage((prev) => {
+          if (prev?.url && prev.url.startsWith('blob:')) {
+            URL.revokeObjectURL(prev.url);
+          }
+          return {
+            url: dataUrl,
+            title: `Video (${videoEl.currentTime.toFixed(1)}s)`,
+            isDatasetCrop: false,
+            naturalW: cw,
+            naturalH: ch,
+          };
+        });
+
+        const mapped: TrackedFace[] = dets.map((d, idx) => ({
+          id: idx + 1,
+          bbox: d.bbox,
+          detectorScore: d.detectorScore,
+          probabilities: d.probabilities,
+          className: d.className,
+          confidence: d.confidence,
+          cnnClassName: d.cnnClassName,
+          cnnConfidence: d.cnnConfidence,
+          contours: d.contours,
+          features: d.features,
+        }));
+        setFaces(mapped);
+      } catch {
+        // Bỏ qua lỗi frame đơn lẻ khi đang tua nhanh
+      } finally {
+        liveVideoBusyRef.current = false;
+      }
+    },
+    [],
   );
 
   useEffect(() => {
@@ -735,6 +921,13 @@ export function useFaceEmotion() {
     };
   }, [emaAlpha, inferIntervalMs, isCameraOn, mirror, modelStatus, showContours]);
 
+  const restoreVideoSummary = useCallback(() => {
+    const snap = videoSummaryRef.current;
+    if (!snap) return;
+    setTestImage(snap.testImage);
+    setFaces([snap.face]);
+  }, []);
+
   useEffect(() => {
     return () => {
       if (streamRef.current) {
@@ -771,6 +964,9 @@ export function useFaceEmotion() {
     startCamera,
     stopCamera,
     inspectImageSource,
+    analyzeVideoFile,
+    analyzeLiveVideoElement,
+    restoreVideoSummary,
     clearTestImage,
     switchFacingMode,
     changeDevice,

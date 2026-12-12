@@ -14,7 +14,6 @@ from pathlib import Path
 import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
-import pandas as pd
 
 from viz_common import (LABELS, LABELS_VI, counts_by_label, load_split)
 

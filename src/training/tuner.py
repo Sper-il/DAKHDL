@@ -182,7 +182,6 @@ def run_trial(branch: str, hp: dict, space: dict, args, run_root: Path,
     from src.models.architecture import build_model, RAW_WAVEFORM_VARIANTS
     from src.training.trainer import Trainer
 
-    hp_names = BRANCH_HP[branch]
     trial_id = hp["_trial_id"]
 
     # ---- tối ưu công suất (TF32, cudnn.benchmark) ----

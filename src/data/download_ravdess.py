@@ -7,7 +7,7 @@ Cache chuyen sang E de do day o C.
 Chay: python -m src.data.download_ravdess
 """
 from __future__ import annotations
-import os, shutil, zipfile
+import os, shutil
 from pathlib import Path
 
 OUT = Path("data/raw/audio")

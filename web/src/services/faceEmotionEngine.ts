@@ -5,7 +5,7 @@ import {
   FilesetResolver,
   NormalizedLandmark,
 } from '@mediapipe/tasks-vision';
-import * as ort from 'onnxruntime-web';
+import * as ort from 'onnxruntime-web/wasm';
 import {
   BoundingBox,
   EMOTION_KEYS,
@@ -16,6 +16,7 @@ import {
   Point2D,
 } from '../types/emotion';
 import { normalizeProbabilities, softmax, topEmotion } from '../utils/fusionMath';
+import { createFastOnnxSession } from '../utils/onnxLoader';
 import {
   FACE_INPUT_SIZE,
   FACE_MEAN,
@@ -24,10 +25,9 @@ import {
   MODEL_TO_UI_INDEX,
 } from '../config/runtimeModel';
 
-const RUNS_FACE_SIZE = FACE_INPUT_SIZE;
-const RUNS_FACE_PIXELS = RUNS_FACE_SIZE * RUNS_FACE_SIZE;
-const RUNS_FACE_MEAN = FACE_MEAN;
-const RUNS_FACE_STD = FACE_STD;
+const FACE_PIXELS = FACE_INPUT_SIZE * FACE_INPUT_SIZE;
+const INV_255 = 1.0 / 255.0;
+const INV_FACE_STD = 1.0 / FACE_STD;
 
 // Chỉ số giải phẫu chuẩn trên lưới 478 điểm MediaPipe FaceMesh
 const IDX_LEFT_EYEBROW = [70, 63, 105, 66, 107, 55, 65, 52, 53, 46];
@@ -197,15 +197,24 @@ function computeFacialFeatureMetrics(
 }
 
 /**
- * Tinh chỉnh nhẹ hậu nghiệm của `FaceCNN` bằng tín hiệu cơ mặt giải phẫu (FACS Action Units:
- * lông mày nhíu/nhướn, mắt nheo/mở to/lờ đờ, miệng cười/trễ/há/nhếch lệch) khi quét khuôn mặt thực tế.
+ * Tinh chỉnh hậu nghiệm của `FaceCNN` bằng tín hiệu cơ mặt giải phẫu (52 FACS Blendshapes)
+ * khi quét khuôn mặt thực tế — hỗ trợ nhận rõ các biểu cảm khó trên webcam (Giận dữ, Buồn, Sợ hãi)
+ * và không ép các biểu cảm nhẹ về Trung tính.
  */
 function fuseCnnWithFacialActionUnits(
   cnnProbs: EmotionProbabilities,
   feat: FacialFeatureMetrics,
-  strength = 0.18,
+  blendshapes?: Classifications,
+  strength = 0.26,
 ): EmotionProbabilities {
   if (!feat.hasMesh || strength <= 0) return cnnProbs;
+
+  const bs = extractBlendshapeMap(blendshapes);
+  const browInnerUp = bs.browInnerUp ?? 0;
+  const mouthStretch = 0.5 * ((bs.mouthStretchLeft ?? 0) + (bs.mouthStretchRight ?? 0));
+  const mouthPress = 0.5 * ((bs.mouthPressLeft ?? 0) + (bs.mouthPressRight ?? 0));
+  const noseSneer = 0.5 * ((bs.noseSneerLeft ?? 0) + (bs.noseSneerRight ?? 0));
+  const mouthShrugLower = bs.mouthShrugLower ?? 0;
 
   const auBoost: Record<EmotionKey, number> = {
     angry: 0,
@@ -217,53 +226,56 @@ function fuseCnnWithFacialActionUnits(
     neutral: 0,
   };
 
-  // 1. Lông mày nhíu + mắt nheo -> Giận dữ / Ghê tởm
-  if (feat.browFurrow > 0.30) {
-    auBoost.angry += feat.browFurrow * 0.9;
-    auBoost.disgust += feat.browFurrow * 0.55;
-    auBoost.neutral -= 0.25;
+  // 1. Giận dữ (Angry): chau mày (AU4) + nhăn mũi (AU9) + mím môi (AU24) + nheo mắt (AU7)
+  const angrySignal =
+    feat.browFurrow * 1.15 +
+    noseSneer * 0.85 +
+    mouthPress * 0.55 +
+    (feat.browFurrow > 0.14 ? feat.eyeSquint * 0.45 : 0);
+  if (angrySignal > 0.22 && feat.mouthSmile < 0.22) {
+    auBoost.angry += Math.min(1.8, angrySignal * 1.15);
+    auBoost.happy -= 0.45;
+    auBoost.neutral -= 0.4;
   }
-  // 2. Lông mày nhướn cao + mắt mở to + miệng há -> Ngạc nhiên / Sợ hãi / Vui vẻ
-  if (feat.browRaise > 0.28 || feat.eyeWide > 0.30) {
-    const openFactor = 0.5 * (feat.browRaise + feat.eyeWide);
-    if (feat.jawOpen > 0.30) {
-      auBoost.surprise += openFactor * 1.0 + feat.jawOpen * 0.5;
-    } else {
-      auBoost.fear += openFactor * 0.75;
-      auBoost.surprise += openFactor * 0.45;
-    }
+
+  // 2. Buồn (Sad): trễ khóe môi (AU15) + nhướn đầu lông mày trong (AU1) + cằm đẩy lên (AU17)
+  const sadSignal =
+    feat.mouthFrown * 1.1 +
+    (browInnerUp > 0.15 && feat.eyeWide < 0.28 ? browInnerUp * 0.9 : 0) +
+    mouthShrugLower * 0.5;
+  if (sadSignal > 0.18 && feat.mouthSmile < 0.18) {
+    auBoost.sad += Math.min(1.6, sadSignal * 1.15);
+    auBoost.happy -= 0.45;
+    auBoost.neutral -= 0.35;
   }
-  // 3. Cười + Mở miệng + Mắt nheo cười -> Vui vẻ (mạnh) vs Ngạc nhiên (miệng há)
-  if (feat.mouthSmile > 0.32) {
-    if (feat.jawOpen > 0.28) {
-      auBoost.happy += feat.mouthSmile * 0.95 + feat.jawOpen * 0.45;
-      auBoost.surprise += feat.jawOpen * 0.35;
-    } else {
-      auBoost.happy += feat.mouthSmile * 0.95;
-    }
-    auBoost.sad -= 0.35;
-    auBoost.angry -= 0.35;
-  }
-  // 4. Nhếch lệch một bên mép -> Ghê tởm (AU12 Unilateral / AU14 Dimpler)
-  if (feat.lipAsymmetry > 0.26 && feat.jawOpen < 0.25) {
-    auBoost.disgust += feat.lipAsymmetry * 1.15;
-  }
-  // 5. Nheo mắt mạnh + nhăn mũi/môi trên -> Ghê tởm (Disgust)
-  if (feat.eyeSquint > 0.36 && feat.mouthFrown > 0.24 && feat.mouthSmile < 0.2) {
-    auBoost.disgust += 0.55 * (feat.eyeSquint + feat.mouthFrown);
-  }
-  // 6. Trễ khóe môi + nhướn đầu lông mày trong -> Buồn (Sad)
-  if (feat.mouthFrown > 0.26 && feat.mouthSmile < 0.18) {
-    auBoost.sad += feat.mouthFrown * 0.85;
-  }
-  // 7. Mí mắt trĩu thấp + cơ mặt ít biến động -> Trung tính (boredom từ chán nản -> neutral)
+
+  // 3. Sợ hãi (Fear) vs Ngạc nhiên (Surprise):
+  // - Sợ hãi: mắt mở to (AU5) + đầu mày nhướn (AU1) + kéo căng khóe miệng ngang (AU20)
+  // - Ngạc nhiên: nhướn mày + mắt mở to + miệng há dọc rộng (AU26/27)
+  const fearSignal =
+    feat.eyeWide * 0.95 +
+    browInnerUp * 0.75 +
+    mouthStretch * 1.15 +
+    (feat.jawOpen > 0.12 && feat.jawOpen < 0.42 ? feat.jawOpen * 0.4 : 0);
   if (
-    feat.eyeAperture < 0.34 &&
-    feat.mouthSmile < 0.15 &&
-    feat.browRaise < 0.18 &&
-    feat.jawOpen < 0.20
+    (feat.eyeWide > 0.18 || mouthStretch > 0.18 || browInnerUp > 0.22) &&
+    feat.mouthSmile < 0.25
   ) {
-    auBoost.neutral += 0.65;
+    if (feat.jawOpen > 0.34 && mouthStretch < 0.24) {
+      auBoost.surprise += Math.min(1.6, (feat.browRaise + feat.eyeWide) * 0.65 + feat.jawOpen * 0.75);
+      auBoost.neutral -= 0.35;
+    } else if (fearSignal > 0.28) {
+      auBoost.fear += Math.min(1.6, fearSignal * 1.05);
+      auBoost.neutral -= 0.35;
+    }
+  }
+
+  // 4. Vui vẻ (Happy): kéo khóe miệng cười rõ (AU12)
+  if (feat.mouthSmile > 0.28) {
+    auBoost.happy += Math.min(1.6, feat.mouthSmile * 1.25 + (feat.jawOpen > 0.25 ? feat.jawOpen * 0.25 : 0));
+    auBoost.sad -= 0.5;
+    auBoost.angry -= 0.45;
+    auBoost.neutral -= 0.35;
   }
 
   const out: Partial<Record<EmotionKey, number>> = {};
@@ -275,28 +287,66 @@ function fuseCnnWithFacialActionUnits(
 
 class FaceEmotionEngine {
   private landmarker: FaceLandmarker | null = null;
+  private visionFileset: Awaited<ReturnType<typeof FilesetResolver.forVisionTasks>> | null = null;
   private fallbackDetector: FaceDetector | null = null;
+  private fallbackDetectorPromise: Promise<FaceDetector | null> | null = null;
   private faceCnnSession: ort.InferenceSession | null = null;
   private initPromise: Promise<void> | null = null;
 
   private crop96Canvas: HTMLCanvasElement | null = null;
   private crop96Ctx: CanvasRenderingContext2D | null = null;
-  private buf96 = new Float32Array(RUNS_FACE_PIXELS);
+  private staticCanvas: HTMLCanvasElement | null = null;
+  private staticCtx: CanvasRenderingContext2D | null = null;
+  private buf96 = new Float32Array(FACE_PIXELS);
 
   private lastTimestampMs = 0;
   private mutex: Promise<unknown> = Promise.resolve();
+
+  /**
+   * Nạp lười bộ phát hiện dự phòng BlazeFace — chỉ tải khi FaceLandmarker không thấy mặt,
+   * giúp không làm chậm thời gian khởi tạo CNN lúc mở trang.
+   */
+  private async ensureFallbackDetector(): Promise<FaceDetector | null> {
+    if (this.fallbackDetector) return this.fallbackDetector;
+    if (this.fallbackDetectorPromise) return this.fallbackDetectorPromise;
+    if (!this.visionFileset) return null;
+
+    this.fallbackDetectorPromise = FaceDetector.createFromOptions(this.visionFileset, {
+      baseOptions: {
+        modelAssetPath: '/models/blaze_face_short_range.tflite',
+        delegate: 'CPU',
+      },
+      runningMode: 'VIDEO',
+      minDetectionConfidence: 0.45,
+    })
+      .then((det) => {
+        this.fallbackDetector = det;
+        return det;
+      })
+      .catch(() => null);
+
+    return this.fallbackDetectorPromise;
+  }
 
   async init(): Promise<void> {
     if (this.landmarker && this.faceCnnSession) return;
     if (this.initPromise) return this.initPromise;
 
     this.initPromise = (async () => {
-      ort.env.wasm.numThreads = 1;
-      ort.env.wasm.simd = true;
-
-      const vision = await FilesetResolver.forVisionTasks('/wasm/mediapipe');
+      // Khởi tạo song song FaceCNN (Cache API + graphOptimizationLevel='basic' + local WASM)
+      // và MediaPipe FaceLandmarker (bỏ qua BlazeFace fallback lúc khởi động để giảm thời gian nạp)
+      const cnnTask = createFastOnnxSession('/models/face_cnn_runs.onnx')
+        .then((res) => res.session)
+        .catch((err) => {
+          throw new Error(
+            `Không đọc được file ONNX của FaceCNN (/models/face_cnn_runs.onnx). ` +
+              `Hãy chạy: python scripts/export_runs_to_onnx.py  — ${err?.message ?? err}`,
+          );
+        });
 
       const landmarkerTask = (async () => {
+        const vision = await FilesetResolver.forVisionTasks('/wasm/mediapipe');
+        this.visionFileset = vision;
         try {
           return await FaceLandmarker.createFromOptions(vision, {
             baseOptions: {
@@ -326,46 +376,17 @@ class FaceEmotionEngine {
         }
       })();
 
-      const detectorTask = (async () => {
-        try {
-          return await FaceDetector.createFromOptions(vision, {
-            baseOptions: {
-              modelAssetPath: '/models/blaze_face_short_range.tflite',
-              delegate: 'CPU',
-            },
-            runningMode: 'VIDEO',
-            minDetectionConfidence: 0.45,
-          });
-        } catch {
-          return null;
-        }
-      })();
-
-      const cnnTask = ort.InferenceSession
-        .create('/models/face_cnn_runs.onnx', {
-          executionProviders: ['wasm'],
-          graphOptimizationLevel: 'all',
-        })
-        .catch((err) => {
-          throw new Error(
-            `Không đọc được file ONNX của FaceCNN (/models/face_cnn_runs.onnx). ` +
-              `Hãy chạy: python scripts/export_runs_to_onnx.py  — ${err?.message ?? err}`,
-          );
-        });
-
-      const [landmarker, detector, cnnSession] = await Promise.all([
+      const [landmarker, cnnSession] = await Promise.all([
         landmarkerTask,
-        detectorTask,
         cnnTask,
       ]);
 
       this.landmarker = landmarker;
-      this.fallbackDetector = detector;
       this.faceCnnSession = cnnSession;
 
       const c96 = document.createElement('canvas');
-      c96.width = RUNS_FACE_SIZE;
-      c96.height = RUNS_FACE_SIZE;
+      c96.width = FACE_INPUT_SIZE;
+      c96.height = FACE_INPUT_SIZE;
       this.crop96Canvas = c96;
       this.crop96Ctx = c96.getContext('2d', { willReadFrequently: true });
     })();
@@ -394,7 +415,8 @@ class FaceEmotionEngine {
   }
 
   /**
-   * Căn chỉnh góc nghiêng đầu (Eye-Aligned De-skewing) và đưa vào mô hình `FaceCNN` duy nhất (`[1, 1, 96, 96]`).
+   * Căn chỉnh góc nghiêng đầu (Eye-Aligned De-skewing) và đưa vào mô hình `FaceCNN` (`[1, 1, 96, 96]`).
+   * Tái sử dụng trực tiếp `buf96` không cấp phát rác; bật cân bằng sáng nhẹ (`equalizeLight`) cho webcam thiếu sáng.
    */
   private async runSingleFaceCnn(
     source: CanvasImageSource,
@@ -411,50 +433,58 @@ class FaceEmotionEngine {
 
     const ctx = this.crop96Ctx;
     ctx.save();
-    ctx.clearRect(0, 0, RUNS_FACE_SIZE, RUNS_FACE_SIZE);
+    ctx.clearRect(0, 0, FACE_INPUT_SIZE, FACE_INPUT_SIZE);
 
     if (Math.abs(rollDeg) > 1.5 && Math.abs(rollDeg) < 42) {
       const rad = (-rollDeg * Math.PI) / 180;
       const cx = sx + sw / 2;
       const cy = sy + sh / 2;
-      const scale = RUNS_FACE_SIZE / Math.max(sw, sh);
-      ctx.translate(RUNS_FACE_SIZE / 2, RUNS_FACE_SIZE / 2);
+      const scale = FACE_INPUT_SIZE / Math.max(sw, sh);
+      ctx.translate(FACE_INPUT_SIZE / 2, FACE_INPUT_SIZE / 2);
       ctx.rotate(rad);
       ctx.scale(scale, scale);
       ctx.drawImage(source, -cx, -cy);
     } else {
-      ctx.drawImage(source, sx, sy, sw, sh, 0, 0, RUNS_FACE_SIZE, RUNS_FACE_SIZE);
+      ctx.drawImage(source, sx, sy, sw, sh, 0, 0, FACE_INPUT_SIZE, FACE_INPUT_SIZE);
     }
     ctx.restore();
 
-    const rgba = ctx.getImageData(0, 0, RUNS_FACE_SIZE, RUNS_FACE_SIZE).data;
-    const gray = new Float32Array(RUNS_FACE_PIXELS);
-    let gMin = 255;
-    let gMax = 0;
+    const rgba = ctx.getImageData(0, 0, FACE_INPUT_SIZE, FACE_INPUT_SIZE).data;
+    const buf = this.buf96;
 
-    for (let i = 0; i < RUNS_FACE_PIXELS; i++) {
-      const p = i * 4;
-      const lum = 0.299 * rgba[p] + 0.587 * rgba[p + 1] + 0.114 * rgba[p + 2];
-      gray[i] = lum;
-      if (lum < gMin) gMin = lum;
-      if (lum > gMax) gMax = lum;
-    }
-
-    const span = gMax - gMin;
-    for (let i = 0; i < RUNS_FACE_PIXELS; i++) {
-      let v = gray[i];
-      if (equalizeLight && span > 25 && span < 170) {
-        const stretched = ((v - gMin) / span) * 230 + 12;
-        v = 0.65 * v + 0.35 * stretched;
+    if (equalizeLight) {
+      let gMin = 255;
+      let gMax = 0;
+      for (let i = 0, p = 0; i < FACE_PIXELS; i++, p += 4) {
+        const lum = 0.299 * rgba[p] + 0.587 * rgba[p + 1] + 0.114 * rgba[p + 2];
+        buf[i] = lum;
+        if (lum < gMin) gMin = lum;
+        if (lum > gMax) gMax = lum;
       }
-      this.buf96[i] = (v / 255.0 - RUNS_FACE_MEAN) / RUNS_FACE_STD;
+      const span = gMax - gMin;
+      if (span > 25 && span < 175) {
+        const invSpan = 230 / span;
+        for (let i = 0; i < FACE_PIXELS; i++) {
+          const v = 0.65 * buf[i] + 0.35 * ((buf[i] - gMin) * invSpan + 12);
+          buf[i] = (v * INV_255 - FACE_MEAN) * INV_FACE_STD;
+        }
+      } else {
+        for (let i = 0; i < FACE_PIXELS; i++) {
+          buf[i] = (buf[i] * INV_255 - FACE_MEAN) * INV_FACE_STD;
+        }
+      }
+    } else {
+      for (let i = 0, p = 0; i < FACE_PIXELS; i++, p += 4) {
+        const lum = 0.299 * rgba[p] + 0.587 * rgba[p + 1] + 0.114 * rgba[p + 2];
+        buf[i] = (lum * INV_255 - FACE_MEAN) * INV_FACE_STD;
+      }
     }
 
-    const inTensor = new ort.Tensor('float32', this.buf96, [
+    const inTensor = new ort.Tensor('float32', buf, [
       1,
       1,
-      RUNS_FACE_SIZE,
-      RUNS_FACE_SIZE,
+      FACE_INPUT_SIZE,
+      FACE_INPUT_SIZE,
     ]);
     const outMap = await this.faceCnnSession.run({
       [this.faceCnnSession.inputNames[0]]: inTensor,
@@ -463,8 +493,6 @@ class FaceEmotionEngine {
     const pRuns = softmax(outTensor.data as Float32Array);
     outTensor.dispose?.();
 
-    // Model có thể khác số lớp của UI -> ánh xạ index qua MODEL_TO_UI_INDEX;
-    // các lớp không có model sẽ giữ xác suất 0.
     const raw: Partial<Record<EmotionKey, number>> = {};
     for (const k of EMOTION_KEYS) raw[k] = 0;
     const nModel = Math.min(pRuns.length, MODEL_NUM_CLASSES, MODEL_TO_UI_INDEX.length);
@@ -477,6 +505,9 @@ class FaceEmotionEngine {
     return normalizeProbabilities(raw);
   }
 
+  /**
+   * Khung cắt sát khuôn mặt khớp phân bố FER2013/face_10k (giữ rõ mày, mắt, miệng ở trung tâm).
+   */
   private landmarksToBbox(lms: NormalizedLandmark[], vw: number, vh: number): BoundingBox {
     let minX = vw;
     let minY = vh;
@@ -545,7 +576,7 @@ class FaceEmotionEngine {
             true,
           );
           const cnnTop = topEmotion(cnnProbs);
-          const finalProbs = fuseCnnWithFacialActionUnits(cnnProbs, features, 0.16);
+          const finalProbs = fuseCnnWithFacialActionUnits(cnnProbs, features, item.bs, 0.26);
           const finalTop = topEmotion(finalProbs);
 
           out.push({
@@ -563,10 +594,11 @@ class FaceEmotionEngine {
         return out;
       }
 
-      // Fallback nếu mặt quá xa hoặc che khuất nửa mặt
-      if (this.fallbackDetector) {
+      // Fallback nếu mặt quá xa hoặc che khuất nửa mặt (nạp lười để không làm chậm lúc mở trang)
+      const fallback = await this.ensureFallbackDetector();
+      if (fallback) {
         const dets = (
-          this.fallbackDetector.detectForVideo(video, this.nextMonotonicTs()).detections ?? []
+          fallback.detectForVideo(video, this.nextMonotonicTs()).detections ?? []
         )
           .filter((d) => d.boundingBox)
           .slice(0, maxFaces);
@@ -606,19 +638,24 @@ class FaceEmotionEngine {
    * Phân tích ảnh tĩnh (từ tập `data/` hoặc ảnh tải lên): trích xuất cả lưới 478 điểm đường nét (nếu có) + FaceCNN.
    */
   analyzeStaticImage(
-    img: HTMLImageElement,
+    img: HTMLImageElement | HTMLCanvasElement,
     isDatasetCrop = false,
   ): Promise<RawDetectedFaceEmotion[]> {
     return this.enqueue(async () => {
-      const iw = img.naturalWidth || img.width;
-      const ih = img.naturalHeight || img.height;
+      const iw = 'naturalWidth' in img ? img.naturalWidth || img.width : img.width;
+      const ih = 'naturalHeight' in img ? img.naturalHeight || img.height : img.height;
       if (iw === 0 || ih === 0) return [];
 
-      const tmpCanvas = document.createElement('canvas');
-      tmpCanvas.width = iw;
-      tmpCanvas.height = ih;
-      const tCtx = tmpCanvas.getContext('2d');
-      tCtx?.drawImage(img, 0, 0, iw, ih);
+      if (!this.staticCanvas) {
+        this.staticCanvas = document.createElement('canvas');
+        this.staticCtx = this.staticCanvas.getContext('2d');
+      }
+      const tmpCanvas = this.staticCanvas;
+      if (tmpCanvas.width !== iw || tmpCanvas.height !== ih) {
+        tmpCanvas.width = iw;
+        tmpCanvas.height = ih;
+      }
+      this.staticCtx?.drawImage(img, 0, 0, iw, ih);
 
       const meshRes = this.landmarker
         ? this.landmarker.detectForVideo(tmpCanvas, this.nextMonotonicTs())
@@ -671,7 +708,7 @@ class FaceEmotionEngine {
             true,
           );
           const cnnTop = topEmotion(cnnProbs);
-          const finalProbs = fuseCnnWithFacialActionUnits(cnnProbs, features, 0.16);
+          const finalProbs = fuseCnnWithFacialActionUnits(cnnProbs, features, bsList[i], 0.26);
           const finalTop = topEmotion(finalProbs);
           out.push({
             bbox,

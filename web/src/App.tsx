@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { BrainCircuit, ShieldAlert, Smartphone, Tablet, Laptop } from 'lucide-react';
 import { FaceScannerCard } from './components/FaceScannerCard';
 import { MultimodalFusionPanel } from './components/MultimodalFusionPanel';
+import { VideoAnalyzerCard } from './components/VideoAnalyzerCard';
 import { VoiceScannerCard } from './components/VoiceScannerCard';
 import { useFaceEmotion } from './hooks/useFaceEmotion';
 import { useVoiceEmotion } from './hooks/useVoiceEmotion';
@@ -34,6 +35,7 @@ export function App() {
   const smoothFusedRef = useRef<
     ReturnType<typeof fuseMultimodalEmotions>['probabilities'] | null
   >(null);
+  const lastWeightConfigRef = useRef<string>(`${wFace}|${fusionMethod}`);
   const lastRecordRef = useRef<{ emotion: EmotionKey; ts: number }>({
     emotion: 'neutral',
     ts: 0,
@@ -93,11 +95,17 @@ export function App() {
   );
 
   const fused = useMemo(() => {
+    const weightKey = `${wFace}|${fusionMethod}`;
+    const weightChanged = lastWeightConfigRef.current !== weightKey;
+    lastWeightConfigRef.current = weightKey;
+
     if (rawFusion.mode === 'idle') {
       smoothFusedRef.current = null;
       return rawFusion;
     }
-    if (!face.isCameraOn && !voice.isMicOn) {
+    // Khi người dùng kéo thanh trọng số hoặc đổi thuật toán hợp nhất,
+    // cập nhật tức thời (không bị EMA làm trễ) để thấy rõ tác dụng điều chỉnh ngay lập tức.
+    if (weightChanged || (!face.isCameraOn && !voice.isMicOn)) {
       smoothFusedRef.current = rawFusion.probabilities;
       return rawFusion;
     }
@@ -112,7 +120,7 @@ export function App() {
       ...topEmotion(smoothed),
       mode: rawFusion.mode,
     };
-  }, [face.isCameraOn, rawFusion, voice.isMicOn]);
+  }, [face.isCameraOn, fusionMethod, rawFusion, voice.isMicOn, wFace]);
 
   useEffect(() => {
     if (fused.mode === 'idle') return;
@@ -158,6 +166,38 @@ export function App() {
     [demoManifest.faces, demoManifest.voices, face, voice],
   );
 
+  const handleAnalyzeVideo = useCallback(
+    async (file: File, onProgress: (msg: string) => void) => {
+      // Chạy song song phân tích khuôn mặt (video frames) và giọng nói (audio track) để rút ngắn thời gian xử lý
+      const [faceRes, audioOk] = await Promise.all([
+        face.analyzeVideoFile(file, onProgress),
+        voice.uploadAudioFile(file),
+      ]);
+      return { ...faceRes, audioOk };
+    },
+    [face, voice],
+  );
+
+  const handleVideoFrameTick = useCallback(
+    (el: HTMLVideoElement) => {
+      void face.analyzeLiveVideoElement(el);
+      // Đồng bộ mốc thời gian của nhánh giọng nói theo đúng cảnh quay đang phát/tua của video
+      voice.setFileCurrentTime(el.currentTime);
+      voice.setIsPlayingFile(!el.paused && !el.ended);
+    },
+    [face, voice],
+  );
+
+  const handleRestoreVideoSummary = useCallback(() => {
+    face.restoreVideoSummary();
+    voice.setIsPlayingFile(false);
+  }, [face, voice]);
+
+  const handleClearVideo = useCallback(() => {
+    face.clearTestImage();
+    voice.removeUploadedFile();
+  }, [face, voice]);
+
   return (
     <div className="min-h-screen overflow-x-hidden bg-slate-950 text-slate-100">
       <header className="sticky top-0 z-30 border-b border-slate-800/80 bg-slate-950/90 backdrop-blur-md">
@@ -168,7 +208,7 @@ export function App() {
             </div>
             <div className="min-w-0">
               <h1 className="truncate text-sm font-extrabold tracking-tight text-white sm:text-lg">
-                EmotionAI Đa Phương Thức 7 Lớp (`data/` + `results/runs/`)
+                EmotionAI Đa Phương Thức 6 Lớp (`data/` + `results/runs/`)
               </h1>
               <p className="truncate text-[11px] text-slate-400 sm:text-xs">
                 1 Mô hình Khuôn mặt (478 Nét Mày–Mắt–Miệng) & 1 Mô hình Giọng nói (Tần số Nốt Trầm–Cao)
@@ -208,6 +248,25 @@ export function App() {
       )}
 
       <main className="mx-auto max-w-7xl px-3.5 py-4 sm:px-6 sm:py-6">
+        <div className="mb-5">
+          <VideoAnalyzerCard
+            onAnalyzeVideo={handleAnalyzeVideo}
+            onClearVideo={handleClearVideo}
+            onVideoFrameTick={handleVideoFrameTick}
+            onRestoreVideoSummary={handleRestoreVideoSummary}
+            fusedEmotion={fused.className}
+            fusedConfidence={fused.confidence}
+            mode={fused.mode}
+            faceProbs={face.primaryFace?.probabilities ?? null}
+            faceActive={face.faceActive}
+            voiceProbs={voice.activeVoiceResult.probabilities}
+            voiceActive={voice.activeVoiceResult.active}
+            wFace={wFace}
+            setWFace={setWFace}
+            fusionMethod={fusionMethod}
+            setFusionMethod={setFusionMethod}
+          />
+        </div>
         <div className="grid grid-cols-1 gap-5 xl:grid-cols-12">
           <div className="flex flex-col gap-5 xl:col-span-7">
             <FaceScannerCard
@@ -290,6 +349,7 @@ export function App() {
               faceActive={face.faceActive}
               voiceProbs={voice.activeVoiceResult.probabilities}
               voiceActive={voice.activeVoiceResult.active}
+              voiceHoldingLast={Boolean(voice.activeVoiceResult.isHoldingLastVoice)}
               wFace={wFace}
               setWFace={setWFace}
               fusionMethod={fusionMethod}

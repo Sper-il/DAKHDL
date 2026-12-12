@@ -58,6 +58,8 @@ export function useVoiceEmotion() {
   const activeFileReqRef = useRef<number>(0);
   const liveSmoothRef = useRef<EmotionProbabilities | null>(null);
   const spectrumRafRef = useRef<number | null>(null);
+  const lastSpectrumPaintRef = useRef<number>(0);
+  const lastRmsPaintRef = useRef<number>(0);
 
   const [modelState, setModelState] = useState<
     'idle' | 'loading' | 'ready' | 'error'
@@ -200,15 +202,19 @@ export function useVoiceEmotion() {
     if (!analyser) return;
 
     const freqData = new Uint8Array(analyser.frequencyBinCount);
-    const stepLoop = () => {
-      analyser.getByteFrequencyData(freqData);
-      const count = 40;
-      const binStep = Math.max(1, Math.floor((freqData.length * 0.65) / count));
-      const next: number[] = [];
-      for (let i = 0; i < count; i++) {
-        next.push(Math.max(0.06, freqData[i * binStep] / 255));
+    const stepLoop = (now: number) => {
+      // Giới hạn cập nhật state React ~15 FPS (66ms) thay vì 60 FPS để tránh re-render toàn bộ App
+      if (now - lastSpectrumPaintRef.current >= 66) {
+        lastSpectrumPaintRef.current = now;
+        analyser.getByteFrequencyData(freqData);
+        const count = 40;
+        const binStep = Math.max(1, Math.floor((freqData.length * 0.65) / count));
+        const next: number[] = [];
+        for (let i = 0; i < count; i++) {
+          next.push(Math.max(0.06, freqData[i * binStep] / 255));
+        }
+        setSpectrumBars(next);
       }
-      setSpectrumBars(next);
       spectrumRafRef.current = requestAnimationFrame(stepLoop);
     };
     spectrumRafRef.current = requestAnimationFrame(stepLoop);
@@ -316,6 +322,10 @@ export function useVoiceEmotion() {
       setIsMicOn(false);
       setIsSpeaking(false);
       setMicRms(0);
+      liveSmoothRef.current = null;
+      setLiveProbabilities(null);
+      setLiveCnnTop(null);
+      setLivePitch(null);
     },
     [processArrayBufferAsAudio, stopSpectrumAnimation],
   );
@@ -338,7 +348,8 @@ export function useVoiceEmotion() {
         audio: {
           echoCancellation: true,
           noiseSuppression: true,
-          autoGainControl: true,
+          // Tắt AGC để giữ nguyên dải động âm lượng (rất quan trọng để phân biệt Giận dữ vs Buồn/Trung tính)
+          autoGainControl: false,
         },
         video: false,
       });
@@ -381,7 +392,11 @@ export function useVoiceEmotion() {
       processor.onaudioprocess = (e) => {
         const input = e.inputBuffer.getChannelData(0);
         const rms = computeRms(input);
-        setMicRms(rms);
+        const now = performance.now();
+        if (now - lastRmsPaintRef.current >= 80) {
+          lastRmsPaintRef.current = now;
+          setMicRms(rms);
+        }
 
         const chunk16k = downsampleBufferTo16k(input, ctx.sampleRate);
         const ring = ringBufferRef.current;
@@ -397,7 +412,6 @@ export function useVoiceEmotion() {
           );
         }
 
-        const now = performance.now();
         if (rms >= vadThreshold) {
           lastSpeechMsRef.current = now;
         }
@@ -436,7 +450,7 @@ export function useVoiceEmotion() {
   }, [ensureAudioCtx, startSpectrumAnimation, vadThreshold]);
 
   const uploadAudioFile = useCallback(
-    async (file: File) => {
+    async (file: File): Promise<boolean> => {
       setError(null);
       if (isMicOn) stopMic(false);
       if (audioElRef.current) audioElRef.current.pause();
@@ -447,12 +461,14 @@ export function useVoiceEmotion() {
         const ab = await file.arrayBuffer();
         const url = URL.createObjectURL(file);
         await processArrayBufferAsAudio(ab, file.name, url, true, false);
+        return true;
       } catch (err) {
         setError(
           `Không thể đọc tệp "${file.name}": ${
             err instanceof Error ? err.message : String(err)
           }`,
         );
+        return false;
       }
     },
     [isMicOn, processArrayBufferAsAudio, stopMic],
@@ -575,16 +591,21 @@ export function useVoiceEmotion() {
   const activeVoiceResult = useMemo<{
     active: boolean;
     source: 'mic' | 'file' | 'none';
+    isHoldingLastVoice?: boolean;
     probabilities: EmotionProbabilities;
     className: EmotionKey;
     confidence: number;
     cnnClassName?: EmotionKey;
     cnnConfidence?: number;
   }>(() => {
-    if (isMicOn && isSpeaking && liveProbabilities) {
+    // Khi Micro đang bật và đã có mẫu giọng nói gần nhất, giữ `active: true`
+    // để người dùng kéo thanh trọng số Mặt/Giọng giữa các câu nói vẫn thấy
+    // kết quả Hợp nhất (Fusion) phản hồi ngay lập tức thay vì rớt về "Chỉ Mặt".
+    if (isMicOn && liveProbabilities) {
       return {
         active: true,
         source: 'mic',
+        isHoldingLastVoice: !isSpeaking,
         probabilities: liveProbabilities,
         ...topEmotion(liveProbabilities),
         cnnClassName: liveCnnTop?.className,
@@ -614,17 +635,6 @@ export function useVoiceEmotion() {
           isPlayingFile && currentFileSegment
             ? currentFileSegment.cnnConfidence
             : uploadedFile.cnnConfidence,
-      };
-    }
-
-    if (isMicOn && liveProbabilities) {
-      return {
-        active: false,
-        source: 'mic',
-        probabilities: liveProbabilities,
-        ...topEmotion(liveProbabilities),
-        cnnClassName: liveCnnTop?.className,
-        cnnConfidence: liveCnnTop?.confidence,
       };
     }
 

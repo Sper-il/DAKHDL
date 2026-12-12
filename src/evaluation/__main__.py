@@ -256,7 +256,7 @@ def main(argv=None) -> int:
     for branch, ck, csv_path in (("face", face_ck, face_csv), ("audio", audio_ck, audio_csv)):
         if ck is None:
             continue
-        model, n = build_branch_model(branch, ck)
+        model, _ = build_branch_model(branch, ck)
         model.to(device)
         loader, labels, meta, n2 = load_branch_data(
             branch, ck, splits_dir, data_root, split=args.split,

@@ -76,10 +76,8 @@ def plot_confusion_matrix(cm, labels=None, title="Ma trận nhầm lẫn",
     if normalize:
         tong_hang = cm.sum(axis=1, keepdims=True)
         ma_tran = np.divide(cm, tong_hang, out=np.zeros_like(cm), where=tong_hang > 0)
-        dinh_dang = "0%"
     else:
         ma_tran = cm
-        dinh_dang = ".0f"
 
     n = len(labels)
     fig, ax = plt.subplots(figsize=(max(6.0, n * 0.85), max(5.0, n * 0.75)))

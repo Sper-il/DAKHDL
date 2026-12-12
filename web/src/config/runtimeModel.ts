@@ -10,16 +10,13 @@
  * Model và giao diện dùng chung một thứ tự lớp nên index ánh xạ là đồng nhất.
  */
 
-/** Số lớp thật của model đang load (khớp output của file ONNX). */
+/** Số lớp thật của model đang load (khớp output của file ONNX: 7 lớp). */
 export const MODEL_NUM_CLASSES = 7;
-
-/** Số lớp hiển thị trên giao diện (7 cảm xúc cơ bản). */
-export const UI_NUM_CLASSES = 7;
 
 /**
  * Ánh xạ index của model (0..MODEL_NUM_CLASSES-1) -> index trong EMOTION_KEYS.
- * Model 7 lớp theo thứ tự: angry, disgust, fear, happy, sad, surprise, neutral
- * -> khớp 1-1 với 7 phần tử của EMOTION_KEYS.
+ * Model và giao diện dùng chung 7 lớp cơ bản theo đúng thứ tự:
+ * angry(0), disgust(1), fear(2), happy(3), sad(4), surprise(5), neutral(6).
  */
 export const MODEL_TO_UI_INDEX: number[] = [0, 1, 2, 3, 4, 5, 6];
 

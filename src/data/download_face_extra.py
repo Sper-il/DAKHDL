@@ -68,9 +68,6 @@ def try_hf_affectnet_contempt() -> int:
 
 def build_proxy_from_local() -> dict:
     """Fallback: dung FER/MEAD san co lam proxy de pipeline khong dung."""
-    from PIL import Image
-    import random
-    rng = random.Random(42)
     stats = {}
     # contempt <- FER disgust (gan giong nhat trong 7 lop goc)
     fer_cache = Path("E:/DAKHDL/data/.cache/kagglehub/datasets/msambare/fer2013/versions/1")
@@ -107,7 +104,7 @@ def main():
     n = try_hf_affectnet_contempt()
     if n == 0:
         print("[face-extra] khong lay duoc contempt HF -> dung proxy local")
-    stats = build_proxy_from_local()
+    build_proxy_from_local()
     print("[face-extra] ton kho cuoi:", {k: count(v) for k,v in OUT.items()})
     print("[face-extra] xong. Ghi chu: anh proxy ghi ro source de truy vet khi viet bao cao.")
 

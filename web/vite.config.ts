@@ -9,7 +9,7 @@ export default defineConfig({
     port: 5173,
   },
   optimizeDeps: {
-    exclude: ['onnxruntime-web', '@huggingface/transformers'],
+    exclude: ['onnxruntime-web', 'onnxruntime-web/wasm', '@huggingface/transformers'],
   },
   worker: {
     format: 'es',

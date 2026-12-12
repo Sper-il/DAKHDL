@@ -25,7 +25,6 @@ Chay: python -m src.data.rebalance_eval_splits [--dry-run]
 from __future__ import annotations
 import argparse
 import random
-from pathlib import Path
 from collections import Counter
 
 import numpy as np
@@ -242,7 +241,7 @@ def main():
     fva, fte, fseed = rebalance_face()
     report("Mat HQ (val/test)", fva, fte, f"seed={fseed}")
 
-    ava, ate, aseed = rebalance_audio()
+    ava, ate, _ = rebalance_audio()
     sa = set(ava["speaker"].astype(str))
     sb = set(ate["speaker"].astype(str))
     report("Tieng WAV HQ (val/test)", ava, ate,

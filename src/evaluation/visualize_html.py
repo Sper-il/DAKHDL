@@ -312,11 +312,6 @@ def _weight_curve_img(thu_muc_plots: Path, max_side: int = 800) -> str:
             f"{_anh_html(duong_dan, max_side=max_side, alt='weight curve')}</figure>")
 
 
-def _gioi_han_dong(noi_dung: str) -> str:
-    """Giữ nguyên nội dung nhiều dòng, chỉ thay ký tự `$` trong placeholder."""
-    return noi_dung
-
-
 # ----------------------------------------------------------------- build report
 def build_report(run_dir, template_path=None, out_path=None, project: str = None,
                  metrics: dict = None) -> Path:
@@ -344,7 +339,6 @@ def build_report(run_dir, template_path=None, out_path=None, project: str = None
     ckpt = _chuoi_checkpoint(metrics)
     so_lop = metrics.get("num_classes")
     nhan_en = metrics.get("class_names") or []
-    nhan_vi = metrics.get("class_names_vi") or []
 
     thay = {
         "PROJECT": ten_du_an,

@@ -9,19 +9,6 @@
  * "Permission denied" dù người dùng đã cấp quyền trong cài đặt hệ thống.
  */
 
-/** `true` khi trang chạy trong secure context (https hoặc localhost). */
-export function laSecureContext(): boolean {
-  if (typeof window === 'undefined') return false;
-  if (typeof window.isSecureContext === 'boolean') return window.isSecureContext;
-  // Fallback cho trình duyệt cũ không hỗ trợ `isSecureContext`
-  return (
-    window.location.protocol === 'https:' ||
-    window.location.hostname === 'localhost' ||
-    window.location.hostname === '127.0.0.1' ||
-    window.location.hostname === '::1'
-  );
-}
-
 /** `true` khi đang truy cập qua IP LAN (không phải localhost). */
 export function laIpLan(): boolean {
   if (typeof window === 'undefined') return false;

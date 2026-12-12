@@ -30,12 +30,6 @@ import torch  # noqa: E402
 from torch.utils.data import DataLoader  # noqa: E402
 
 
-def _vram_mb() -> float:
-    if not torch.cuda.is_available():
-        return 0.0
-    return torch.cuda.memory_allocated() / 1e6
-
-
 def _sync() -> None:
     if torch.cuda.is_available():
         torch.cuda.synchronize()

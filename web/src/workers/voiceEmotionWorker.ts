@@ -1,5 +1,5 @@
 /// <reference lib="webworker" />
-import * as ort from 'onnxruntime-web';
+import * as ort from 'onnxruntime-web/wasm';
 import {
   EMOTION_KEYS,
   EmotionKey,
@@ -7,16 +7,18 @@ import {
   VoicePitchMetrics,
   VoiceSegmentPrediction,
 } from '../types/emotion';
+import { computeRms } from '../utils/audioProcessing';
 import { normalizeProbabilities, softmax, topEmotion } from '../utils/fusionMath';
-import { computeMel128ForAudioCnn } from '../utils/melSpectrogram128';
+import { createFastOnnxSession } from '../utils/onnxLoader';
+import {
+  computeMel128ForAudioCnn,
+  trimLeadingSilenceForLive,
+} from '../utils/melSpectrogram128';
 import {
   analyzeVoicePitchAndTone,
   refineVoiceProbabilitiesWithPitch,
 } from '../utils/pitchProsody';
 import { MODEL_NUM_CLASSES, MODEL_TO_UI_INDEX } from '../config/runtimeModel';
-
-ort.env.wasm.numThreads = 1;
-ort.env.wasm.simd = true;
 
 let audioCnnSession: ort.InferenceSession | null = null;
 let sessionPromise: Promise<ort.InferenceSession> | null = null;
@@ -25,18 +27,15 @@ async function ensureAudioCnn(): Promise<ort.InferenceSession> {
   if (audioCnnSession) return audioCnnSession;
   if (sessionPromise) return sessionPromise;
 
-    sessionPromise = (async () => {
-    const sess = await ort.InferenceSession
-      .create('/models/audio_cnn_runs.onnx', {
-        executionProviders: ['wasm'],
-        graphOptimizationLevel: 'all',
-      })
-      .catch((err) => {
-        throw new Error(
-          `Không đọc được file ONNX của AudioCNN (/models/audio_cnn_runs.onnx). ` +
-            `Hãy chạy: python scripts/export_runs_to_onnx.py  — ${err?.message ?? err}`,
-        );
-      });
+  sessionPromise = (async () => {
+    const { session: sess } = await createFastOnnxSession(
+      '/models/audio_cnn_runs.onnx',
+    ).catch((err) => {
+      throw new Error(
+        `Không đọc được file ONNX của AudioCNN (/models/audio_cnn_runs.onnx). ` +
+          `Hãy chạy: python scripts/export_runs_to_onnx.py  — ${err?.message ?? err}`,
+      );
+    });
     audioCnnSession = sess;
     self.postMessage({
       type: 'MODEL_READY',
@@ -68,13 +67,6 @@ function logitsToProbabilities(logits: Float32Array): EmotionProbabilities {
   return normalizeProbabilities(raw);
 }
 
-function rmsOfSlice(arr: Float32Array): number {
-  if (arr.length === 0) return 0;
-  let s = 0;
-  for (let i = 0; i < arr.length; i++) s += arr[i] * arr[i];
-  return Math.sqrt(s / arr.length);
-}
-
 export type WorkerRequest =
   | { type: 'INIT_MODEL' }
   | { type: 'CLASSIFY_LIVE_CHUNK'; requestId: number; samples16k: Float32Array }
@@ -98,10 +90,11 @@ self.onmessage = async (event: MessageEvent<WorkerRequest>) => {
     if (msg.type === 'CLASSIFY_LIVE_CHUNK') {
       const sess = await ensureAudioCnn();
       const t0 = performance.now();
+      const activeSlice = trimLeadingSilenceForLive(msg.samples16k);
       const { normalizedTensor, melDbPreview } = computeMel128ForAudioCnn(
-        msg.samples16k,
+        activeSlice,
       );
-      const pitch = analyzeVoicePitchAndTone(msg.samples16k, melDbPreview);
+      const pitch = analyzeVoicePitchAndTone(activeSlice, melDbPreview);
 
       const inputTensor = new ort.Tensor(
         'float32',
@@ -166,7 +159,7 @@ self.onmessage = async (event: MessageEvent<WorkerRequest>) => {
       for (let i = 0; i < windows.length; i++) {
         const { start, end } = windows[i];
         const slice = msg.samples16k.subarray(start, end);
-        const rms = rmsOfSlice(slice);
+        const rms = computeRms(slice);
 
         let segProbs: EmotionProbabilities;
         let segCnnProbs: EmotionProbabilities;
