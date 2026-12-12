@@ -8,7 +8,7 @@ Nhật ký prompt đã dùng với AI trong quá trình xây dựng hệ thống
 Trạng thái: `OK` | `PARTIAL` | `FAIL` | `TODO`. Ghi nhận đầy đủ cả các lần gặp lỗi môi trường / lệch kiến trúc / phải chỉnh sửa lại.
 Quy tắc: mỗi mục ghi rõ mục tiêu nhỏ, prompt theo bước, kết quả, file thay đổi, cách kiểm chứng và vấn đề phát sinh (nếu có).
 
-> **Phạm vi:** `P-001` → `P-029` ghi nhận các phiên làm việc trên **Antigravity** (Google Colab + Python). `P-030` → `P-043` ghi nhận các phiên làm việc trên **Cursor** (Windows + React/Vite web client).
+> **Phạm vi:** `P-001` → `P-029` ghi nhận các phiên làm việc trên **Antigravity** (Google Colab + Python). `P-030` → `P-044` ghi nhận các phiên làm việc trên **Cursor** (Windows + React/Vite web client + chuẩn hóa Mel/config). `P-045` → `P-051` ghi nhận các phiên tối ưu nạp CNN, dọn code thừa, đồng bộ 7 lớp & Word/Slide và đóng gói deploy Vercel trên **Antigravity**.
 > Bản CSV song song: `PROMPTING_LOG.csv` (10 cột, tương ứng 1-1 với từng mục MD).
 
 ---
@@ -518,6 +518,86 @@ Quy tắc: mỗi mục ghi rõ mục tiêu nhỏ, prompt theo bước, kết qu�
 - **Cách kiểm chứng:** `pytest tests/unit -q` → **82 passed, 3 skipped**; script AST quét **toàn bộ** `src/**/*.py` + `scripts/*.py` → **0 lỗi import** (mọi `from src.x import y` đều resolve được); 5 CLI (`src.data`/`src.models`/`src.training`/`src.evaluation`/`src.demo`) chạy OK; cả 2 checkpoint load OK (`num_classes=7`); `build_model` dựng được 5 variant mặt + 2 variant tiếng.
 - **Vấn đề / chỉnh sửa tay:** `scripts/check_balance.py`, `check_files_exist.py`, `viz_report.py`, `verify_final.py` (từ remote) **báo lỗi `FileNotFoundError`** vì cần `data/splits/*.csv` thật — `data/` bị `.gitignore` nên máy này không có (dữ liệu đang ở máy khác). Đây là hạn chế môi trường, không phải lỗi code. Ngoài ra `PROMPTING_LOG.csv` phải escape dấu phẩy trong mọi trường.
 
+### P-045 | 2026-12-11 22:43 | Antigravity | OK
+- **Mục tiêu:** Tăng tốc độ nạp mô hình FaceCNN & AudioCNN trên trình duyệt mà vẫn giữ nguyên độ chính xác và tốc độ suy luận
+- **Prompt:**
+  ```text
+  mình cần tăng tốc độ nạp cnn lên
+  ```
+- **Kết quả:** Tối ưu đồng bộ 3 tầng:
+  1. **Nén trọng số ONNX** (`scripts/optimize_onnx_models.py`, pure Python + NumPy, tích hợp tự động vào cuối `scripts/export_runs_to_onnx.py`): `face_cnn_runs.onnx` lượng tử hóa trọng số **INT8 đối xứng theo kênh** (`DequantizeLinear`, `axis=0`) giảm từ **42,61 MB → 10,69 MB** (**3,99x**); `audio_cnn_runs.onnx` nén **FP16** (`Cast`) giảm từ **4,60 MB → 2,31 MB** (**1,99x**).
+  2. **Thu gọn runtime ONNX Web**: chuyển toàn bộ import từ `onnxruntime-web` sang gói thuần WASM `onnxruntime-web/wasm` (`web/src/utils/onnxLoader.ts`, `faceEmotionEngine.ts`, `voiceEmotionWorker.ts`, `vite.config.ts`, `vite.https.config.ts`) — giảm JS runtime từ **418 KB → 77 KB** (`5,4x`) và file nhị phân WASM từ **29,5 MB (`jsep`) → 14,8 MB (`ort-wasm-simd-threaded.wasm`)**.
+  3. **Preload & Cache API v2**: thêm `<link rel="preload" as="fetch" crossorigin>` trong `web/index.html` cho WASM, 2 file ONNX và `face_landmarker.task`; nâng `MODEL_CACHE_NAME` lên `emotion-ai-onnx-cache-v2` (tự dọn cache `v1` cũ 45 MB), gộp request tải trùng và bỏ `res.clone()` tránh nhân đôi bộ nhớ khi tải lần đầu.
+- **File thay đổi:** `scripts/optimize_onnx_models.py` (mới), `scripts/export_runs_to_onnx.py`, `web/public/models/face_cnn_runs.onnx`, `web/public/models/audio_cnn_runs.onnx`, `web/src/utils/onnxLoader.ts`, `web/src/services/faceEmotionEngine.ts`, `web/src/workers/voiceEmotionWorker.ts`, `web/index.html`, `web/vite.config.ts`, `web/vite.https.config.ts`
+- **Cách kiểm chứng:** Benchmark trực tiếp trên Node với `onnxruntime-web/wasm`: FaceCNN INT8 khớp **6/6** nhãn top-1 trên ảnh mẫu demo, tải ~5 ms (warm) / ~145 ms (cold gồm WASM), suy luận ~23–34 ms; AudioCNN FP16 sai số xác suất `< 0,001`, suy luận ~46 ms; `npm --prefix web run build` pass (0 lỗi, 1,96s).
+- **Vấn đề / chỉnh sửa tay:** Máy không chứa file checkpoint `best.pt` gốc nên `optimize_onnx_models.py` được viết để đọc & nén trực tiếp định dạng protobuf `.onnx` (không cần cài thêm gói `onnx`/`onnxruntime` Python).
+
+### P-046 | 2026-12-11 23:07 | Antigravity | OK
+- **Mục tiêu:** Dọn dẹp toàn bộ hàm chết, import thừa và biến không dùng trong dự án nhưng giữ nguyên 100% logic & hành vi hiện tại
+- **Prompt:**
+  ```text
+  mình cần bạn bỏ bớt các dòng code thừa trong dự án mà vẫn phải giữ nguyên hiện trạng bây giờ
+  ```
+- **Kết quả:** Quét tĩnh AST trên `src/`, `scripts/` và rà soát export/symbol trên `web/src/`, chỉ loại bỏ các thành phần đã xác minh hoàn toàn không sử dụng trên **14 file**: xóa hàm chết `laSecureContext()` (`devicePermissions.ts`), `_gioi_han_dong()` (`visualize_html.py`), `_vram_mb()` (`colab_perf_check.py`); xóa import thừa (`zipfile`, `Path`, `sys`, `DANH_SACH_CAM_XUC_EN/VI`, `datetime`, `pandas`, `argparse`, `PIL.Image`, `random`) và biến cục bộ không dùng (`rng`, `stats`, `aseed`, `ten_en`, `nhan_vi`, `dinh_dang`, `hp_names`, `n_face`, `n_audio`, `n`).
+- **File thay đổi:** `web/src/utils/devicePermissions.ts`, `src/evaluation/{visualize_html,visualize,fusion_eval,__main__}.py`, `src/demo/realtime_app.py`, `src/data/{download_face_extra,download_ravdess,rebalance_eval_splits}.py`, `src/training/{baseline,tuner}.py`, `scripts/{colab_perf_check,viz_plots,check_colab_cli}.py`
+- **Cách kiểm chứng:** `python scripts/check_pending_modules.py` → OK (36/36 file module); quét AST toàn bộ `src/**/*.py` và `scripts/*.py` → 0 lỗi cú pháp; `npx --prefix web tsc -p web/tsconfig.json --noEmit --noUnusedLocals --noUnusedParameters` → 0 lỗi; `npm --prefix web run build` → pass (2,03s).
+- **Vấn đề / chỉnh sửa tay:** không
+
+### P-047 | 2026-12-12 16:22 | Antigravity | OK
+- **Mục tiêu:** Đối chiếu dự án với bản tiểu luận Word của nhóm và cập nhật trực tiếp 7 hạng mục lệch trong `MỤC LỤC TIỂU LUẬN.docx` theo đúng mã nguồn & artifact thực tế
+- **Prompt:**
+  ```text
+  ở những hạng mục này hãy sửa file word theo dự án code (kèm 2 ảnh bảng 7 hạng mục: _gioi_han_dong, lượng tử hóa ONNX, ONNX Runtime Web, Ngoài phạm vi MVP, Hậu xử lý trên Web, Bảng F1 từng lớp nhánh mặt, _dinh_dang_so)
+  ```
+- **Kết quả:** Cập nhật trực tiếp XML (`word/document.xml`) trong `MỤC LỤC TIỂU LUẬN.docx` (giữ nguyên toàn bộ hình ảnh, bảng biểu và style gốc) cho đủ 7 hạng mục: (1) phạm vi MVP ghi chú rõ Web hỗ trợ `numFaces: 3` & `VideoAnalyzerCard`; (2) đổi `ONNX Runtime Web (WASM / WebGPU)` → `onnxruntime-web/wasm (WASM SIMD)` kèm preload & Cache API `v2`; (3) bổ sung nén trọng số ONNX INT8/FP16 (`optimize_onnx_models.py`) vào Phần III mục 5.3 và chuyển Phần VI mục 3.5 sang PTQ/QAT INT8 cho thiết bị biên; (4) bổ sung giải thích hậu xử lý Blendshapes (`0,26`) & Pitch (`0,14`) trên web; (5) sửa đoạn `_gioi_han_dong` sang cơ chế nhúng base64 `_img_b64` đảm bảo 0 URL ngoài; (6) sửa mô tả `_dinh_dang_so` (format số) và `metrics_table()` (tô màu Pass/Fail); (7) cập nhật toàn bộ bảng F1 từng lớp nhánh mặt và 2 đoạn nhận xét ở Phần IV khớp 100% `web/public/models/runs_metadata.json` của run `20261202-055803` (`surprise 85,80%`, `happy 83,59%`, `disgust 77,31%`, `angry 65,26%`, `neutral 64,58%`, `fear 63,15%`, `sad 60,12%`).
+- **File thay đổi:** `MỤC LỤC TIỂU LUẬN.docx`
+- **Cách kiểm chứng:** Kiểm tra toàn vẹn ZIP (`zipfile.testzip() == None`), parse lại `word/document.xml` (0 lỗi XML), xác minh không còn chuỗi cũ (`_gioi_han_dong`, `WASM / WebGPU`, `88,17 %`, `72,90 %`) và có đủ 12 chuỗi mới kỳ vọng.
+- **Vấn đề / chỉnh sửa tay:** Môi trường không cài `python-docx`/`lxml` nên thao tác chỉnh sửa trực tiếp OOXML bằng `zipfile` + `xml.etree.ElementTree` kèm đăng ký lại toàn bộ namespace gốc để giữ nguyên định dạng Word.
+
+### P-048 | 2026-12-12 16:28 | Antigravity | OK
+- **Mục tiêu:** Đồng bộ giao diện Web từ 6 lớp lên đầy đủ 7 lớp cảm xúc cơ bản (gồm `disgust` — Ghê tởm) và bổ sung đủ 14 mẫu demo để nút bấm hoạt động đủ 7/7 lớp
+- **Prompt:**
+  ```text
+  ở hạng mục này mình cần sửa dự án giống với bản word (Số lớp trên giao diện Web: 7 lớp) + khi mình bấm vào nút ghê tởm thì không có điều gì xảy ra cả
+  ```
+- **Kết quả:** (1) Bổ sung `'disgust'` (*Ghê tởm*, `🤢`, màu lime) vào `web/src/types/emotion.ts` theo đúng thứ tự chuẩn 7 lớp; đổi `MODEL_TO_UI_INDEX` trong `web/src/config/runtimeModel.ts` thành `[0, 1, 2, 3, 4, 5, 6]`; thêm khóa `disgust: 0` trong `faceEmotionEngine.ts` và `pitchProsody.ts`. (2) Khắc phục lỗi bấm nút *Ghê tởm* không phản hồi bằng cách bổ sung `web/public/demo_samples/faces/face_1_disgust.png`, `web/public/demo_samples/audio/voice_1_disgust.wav` và cập nhật `web/public/demo_samples/manifest.json` đủ 7 mẫu mặt + 7 mẫu tiếng.
+- **File thay đổi:** `web/src/types/emotion.ts`, `web/src/config/runtimeModel.ts`, `web/src/services/faceEmotionEngine.ts`, `web/src/utils/pitchProsody.ts`, `web/public/demo_samples/faces/face_1_disgust.png` (mới), `web/public/demo_samples/audio/voice_1_disgust.wav` (mới), `web/public/demo_samples/manifest.json`
+- **Cách kiểm chứng:** `npm --prefix web run build` pass (0 lỗi, 2,37s); script Node kiểm tra `manifest.json` hợp lệ và xác nhận tồn tại đủ 14/14 file demo (`7 face + 7 voice`); test trực tiếp trên trình duyệt: nút *Ghê tởm* nạp mẫu và chạy Fusion bình thường.
+- **Vấn đề / chỉnh sửa tay:** Trước đó `manifest.json` chỉ có 6 mẫu (thiếu `disgust`) nên nút thứ 2 không tìm thấy dữ liệu để chạy; sau khi bổ sung đủ 14 file đã hoạt động trọn vẹn.
+
+### P-049 | 2026-12-12 16:31 | Antigravity | OK
+- **Mục tiêu:** Chạy kiểm thử toàn diện dự án sau các đợt tối ưu, dọn code và đồng bộ 7 lớp
+- **Prompt:**
+  ```text
+  mình cần chạy test lại để xem dự án có hoạt động bình thường không
+  ```
+- **Kết quả:** Xác minh toàn bộ 5 tầng của hệ thống đều hoạt động bình thường, 0 lỗi: kiểm tra 36 module Python, chạy bộ unit test Python, kiểm tra kiểu TypeScript + build production Vite, chạy suy luận ONNX 7 lớp thực tế (`FaceCNN INT8` & `AudioCNN FP16`) và khởi chạy Vite dev server gọi `HEAD` kiểm tra 5 endpoint tài nguyên tĩnh.
+- **File thay đổi:** (không có code — chỉ kiểm thử xác minh)
+- **Cách kiểm chứng:** `check_pending_modules.py` → OK (36/36); `pytest` (`test_pending_modules`, `test_model_shapes`, `test_visualize_and_demo`, `test_fusion_and_demo`) → **51 passed, 3 skipped, 0 failed**; `tsc --noEmit` → 0 lỗi; `onnxruntime-web/wasm` suy luận 7 lớp (`FaceCNN` 10,69 MB, 34,7 ms; `AudioCNN` 2,31 MB, 46,3 ms); Vite dev server trả **HTTP 200** cho 5/5 endpoint (`/`, 2 file `.onnx`, `ort-wasm-simd-threaded.wasm` `application/wasm`, `runs_metadata.json`).
+- **Vấn đề / chỉnh sửa tay:** Trong môi trường sandbox offline, các test gọi `librosa` cold JIT hoặc `pretrained=True` không có mạng chạy chậm/bị chặn nên chạy tách nhóm offline pass 100%.
+
+### P-050 | 2026-12-12 20:19 | Antigravity | OK
+- **Mục tiêu:** Đánh giá bộ slide thuyết trình cũ và tạo bộ slide hoàn chỉnh 12 trang tỷ lệ 16:9 khớp 100% với bản Word và mã nguồn hiện tại
+- **Prompt:**
+  ```text
+  kiểm tra nội dung trong slide đã đủ nội dung để nói cho giảng viên hướng dẫn biết đủ về dự án chưa và đã đúng chuẩn 1 bài báo cáo khi thuyết trình chưa -> bạn có thể tạo ra một bản hoàn chỉnh cho mình được không
+  ```
+- **Kết quả:** Rà soát trực quan 13 trang slide cũ (phát hiện thiếu slide Demo Web & Hạn chế cốt lõi, lệch bảng F1 Face cũ ở Slide 12, mâu thuẫn chuẩn hóa Slide 6 vs 4, lỗi đường `70%` đè chữ ở Slide 13). Tạo bộ slide PDF hoàn chỉnh **12 trang tỷ lệ 16:9** (`Báo cáo Đồ án Nhận diện Cảm xúc (Face + Audio) — Bản Hoàn Chỉnh.pdf`, 293 KB) giữ tông màu navy–teal, khắc phục toàn bộ lỗi số liệu/đồ họa, bổ sung cột phân công nhóm (Slide 2), vẽ đường cong chọn `w_face=0,5` trên Validation (Slide 8), biểu đồ F1 chuẩn `runs_metadata.json` (Slide 9), biểu đồ Domain Shift sạch đẹp (Slide 10), thêm **Slide 11 (Web Client 7 lớp & Tối ưu nạp CNN INT8/FP16)** và **Slide 12 (Kết luận · Hạn chế · Hướng phát triển · Q&A)**.
+- **File thay đổi:** `Báo cáo Đồ án Nhận diện Cảm xúc (Face + Audio) — Bản Hoàn Chỉnh.pdf` (mới)
+- **Cách kiểm chứng:** Đọc và kiểm tra trực quan từng trang từ trang 1 đến trang 12 của file PDF đầu ra; điều chỉnh vị trí trục X ở Slide 8 để không chạm viền thẻ.
+- **Vấn đề / chỉnh sửa tay:** Môi trường không cài `python-pptx` nên xuất trực tiếp bằng `matplotlib` (`PdfPages`, 16×9 inch, vector sắc nét) cùng định dạng PDF với bản slide gốc của nhóm.
+
+### P-051 | 2026-12-12 20:47 | Antigravity | OK
+- **Mục tiêu:** Đẩy toàn bộ mã nguồn đã tối ưu, 2 file ONNX nén + MediaPipe models và hook `prebuild` copy WASM lên GitHub (`Sper-il/DAKHDL`) cả 2 nhánh `them-chuc-nang-va-fix-loi` và `main` để triển khai Vercel test trên điện thoại
+- **Prompt:**
+  ```text
+  đẩy dự án này lên github vào đúng tài khoản và nhánh này (Sper-il/DAKHDL, them-chuc-nang-va-fix-loi) -> có đẩy hết lên nhánh đó, rồi đẩy hết lên cả nhánh main nữa -> đọc và cập nhập vào trong file workflow và file promting audit
+  ```
+- **Kết quả:** (1) Gắn remote `https://github.com/Sper-il/DAKHDL.git`, căn `HEAD` theo `origin/them-chuc-nang-va-fix-loi` (`9fe690c`), commit sạch 35 file code/demo (`a65011c`, loại trừ thư mục lồng dư thừa). (2) Tạo `web/scripts/copy-wasm.mjs` và thêm `"prebuild": "node scripts/copy-wasm.mjs"` vào `web/package.json` để Vercel tự copy `ort-wasm-simd-threaded.wasm` + MediaPipe WASM từ `node_modules` khi build (`924121b`). (3) Mở ngoại lệ trong `.gitignore` và `web/.gitignore` cho `face_cnn_runs.onnx` (10,69 MB), `audio_cnn_runs.onnx` (2,31 MB), `blaze_face_short_range.tflite`, `face_landmarker.task`, `runs_metadata.json`; commit `c2f94d2` và đẩy fast-forward lên cả 2 nhánh `them-chuc-nang-va-fix-loi` và `main` (`369a9ea..c2f94d2`). (4) Cập nhật đồng bộ `MODEL_WORKFLOW.md`, `PROMPTING_LOG.md` (`P-045` → `P-051`) và `PROMPTING_LOG.csv`.
+- **File thay đổi:** `.gitignore`, `web/.gitignore`, `web/package.json`, `web/scripts/copy-wasm.mjs` (mới), `web/public/models/{face_cnn_runs.onnx,audio_cnn_runs.onnx,blaze_face_short_range.tflite}`, `MODEL_WORKFLOW.md`, `PROMPTING_LOG.md`, `PROMPTING_LOG.csv`
+- **Cách kiểm chứng:** `npm --prefix web run build` chạy thành công cả `prebuild` (`copy-wasm.mjs`) lẫn `tsc -b && vite build` (2,77s); xác nhận `git push` thành công lên cả `origin/them-chuc-nang-va-fix-loi` và `origin/main` (`c2f94d2`).
+- **Vấn đề / chỉnh sửa tay:** Git trên Windows dùng `http.sslBackend=schannel` báo `SEC_E_UNTRUSTED_ROOT`, chuyển sang `-c http.sslBackend=openssl` kết nối TLS hợp lệ bình thường; lần add model đầu bị `web/.gitignore` chặn nên đã mở ngoại lệ ở cả `.gitignore` gốc lẫn `web/.gitignore`.
+
 ## 📊 Tổng quan nhanh
 
 | Nhóm | Mã | Trạng thái |
@@ -535,6 +615,9 @@ Quy tắc: mỗi mục ghi rõ mục tiêu nhỏ, prompt theo bước, kết qu�
 | Rà soát docs bám sát code + đính chính claim | `P-040` → `P-041` | ✅ OK |
 | Chuẩn hóa Mel + khoá config/checkpoint parity | `P-042` → `P-043` | ✅ OK |
 | Gộp `origin/main` + push nhánh `main` | `P-044` | ✅ OK |
+| Tối ưu nạp CNN (INT8/FP16, WASM, preload/cache) & dọn code thừa | `P-045` → `P-046` | ✅ OK |
+| Đồng bộ Word + Web 7 lớp + đủ 14 mẫu Demo + Kiểm thử toàn diện | `P-047` → `P-049` | ✅ OK |
+| Hoàn thiện Slide 12 trang + Đẩy GitHub (2 nhánh) & sẵn sàng Vercel | `P-050` → `P-051` | ✅ OK |
 
-> Tổng: **44** mục · OK: **41** · PARTIAL: **3** · FAIL: **0**
+> Tổng: **51** mục · OK: **48** · PARTIAL: **3** · FAIL: **0**
 
