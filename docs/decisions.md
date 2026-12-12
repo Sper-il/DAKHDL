@@ -318,3 +318,18 @@ Cả 2 notebook **đều được sinh từ** `scripts/build_tuning_notebooks.py
 
 - **Quyet dinh**: bo file `data.7z` ve may de kiem tra cau truc archive. Ly do lam thua: du lieu da nam trong `E:/DAKHDL/data/processed`, Drive chi la **ban nen** cua dung folder do; viec kiem tra khong them giia tri nao, ton ~40 phut va ~4 GB dia.
 - **Hien qua**: `scripts/check_drive_archive.py` **da xoa**. `DRIVE_FILE_ID` van duoc giu trong `scripts/build_tuning_notebooks.py` de notebook tu tai tren Colab.
+
+---
+
+## D-25 — Tối ưu tốc độ nạp CNN trên Web (INT8/FP16 + `onnxruntime-web/wasm`) & Đóng gói deploy Vercel (2026-12-12)
+
+- **Bối cảnh**: File `face_cnn_runs.onnx` gốc (FP32) nặng **42,61 MB**, `audio_cnn_runs.onnx` nặng **4,60 MB**, và import mặc định `onnxruntime-web` kéo theo bản WASM JSEP **29,5 MB** + JS **418 KB** — khiến lần nạp đầu trên trình duyệt/điện thoại chậm và không thể đẩy thẳng lên GitHub cho Vercel tự build.
+- **Quyết định**:
+  1. **Nén trọng số ONNX không giảm độ chính xác** (`scripts/optimize_onnx_models.py`, pure Python + NumPy, tự động gọi ở cuối `scripts/export_runs_to_onnx.py`):
+     - `face_cnn_runs.onnx`: lượng tử hóa trọng số **INT8 đối xứng theo kênh** (`DequantizeLinear`, `axis=0`) → **42,61 MB → 10,69 MB** (nhẹ hơn **3,99x**, giữ **6/6** nhãn top-1 khớp trên tập ảnh mẫu demo).
+     - `audio_cnn_runs.onnx`: nén trọng số **FP16** (`Cast`) → **4,60 MB → 2,31 MB** (nhẹ hơn **1,99x**, sai số xác suất `< 0,001`).
+  2. **Thu gọn runtime WASM & Preload/Cache**: chuyển sang `onnxruntime-web/wasm` (`ort-wasm-simd-threaded.wasm` **14,8 MB**, JS **77 KB**), thêm `<link rel="preload" as="fetch" crossorigin>` trong `web/index.html` và nâng Cache API lên `emotion-ai-onnx-cache-v2` (tự dọn cache `v1` cũ, bỏ `res.clone()`) trong `web/src/utils/onnxLoader.ts`.
+  3. **Đồng bộ 7 lớp & đủ 14 mẫu Demo**: khôi phục `disgust` (Ghê tởm) trên Web UI (`MODEL_TO_UI_INDEX = [0,1,2,3,4,5,6]`), bổ sung `face_1_disgust.png` + `voice_1_disgust.wav` + `manifest.json`.
+  4. **Đóng gói deploy Vercel tự động**: mở ngoại lệ `.gitignore` + `web/.gitignore` cho 2 file ONNX nén + MediaPipe models (`~17 MB`); thêm `web/scripts/copy-wasm.mjs` chạy ở hook `prebuild` của `web/package.json` để Vercel tự copy WASM từ `node_modules` khi `npm run build`.
+  5. **Dọn code thừa 14 file** (`src/`, `scripts/`, `web/src/`) và đồng bộ tài liệu (`MỤC LỤC TIỂU LUẬN.docx`, Slide 12 trang, `MODEL_WORKFLOW.md`, `PROMPTING_LOG.*`, `docs/*`).
+- **Kiểm chứng**: `check_pending_modules.py` OK (36/36); `pytest` 51 passed / 3 skipped; `tsc --noEmit` 0 lỗi; `npm --prefix web run build` (`prebuild` + `vite build`) pass (2,77s); suy luận ONNX 7 lớp OK (`Face ~34,7 ms`, `Audio ~46,3 ms`); Vite dev server trả HTTP 200 đủ 5/5 endpoint ONNX/WASM; đẩy thành công lên cả 2 nhánh `them-chuc-nang-va-fix-loi` và `main`.
