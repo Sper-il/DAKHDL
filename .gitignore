@@ -8,6 +8,11 @@ web/public/models/*.onnx
 web/public/models/*.tflite
 web/public/models/*.task
 web/public/models/runs_metadata.json
+!web/public/models/face_cnn_runs.onnx
+!web/public/models/audio_cnn_runs.onnx
+!web/public/models/face_landmarker.task
+!web/public/models/blaze_face_short_range.tflite
+!web/public/models/runs_metadata.json
 
 # --- Python ---
 __pycache__/
@@ -38,6 +43,8 @@ models/trained/*
 *.pt
 *.pth
 *.onnx
+!web/public/models/face_cnn_runs.onnx
+!web/public/models/audio_cnn_runs.onnx
 *.h5
 
 # --- Results ---
