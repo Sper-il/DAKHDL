@@ -55,13 +55,6 @@ class BoDuDoanCamXuc:
         self.nhan_en = lay_ten_lop(self.num_classes)
         self.nhan_vi = lay_ten_lop_vi(self.num_classes)
 
-        # Sửa 2026-12-04 (D-19): chuẩn Mel-spectrogram canonical của project —
-        # librosa, `n_fft=2048`, `hop=512`, `power_to_db(ref=max, top_db=80)` → giá trị
-        # trong [-80, 0] dB, khớp **tuyệt đối** checkpoint audio + web client.
-        # Trước đây dùng torchaudio (`n_fft=1024`, `AmplitudeToDB` mặc định `ref=1.0`)
-        # → lệch trung bình 18,7 dB, cực đại 66 dB so với checkpoint → accuracy realtime suy giảm.
-        self.mel_tf = None  # giữ tương thích thuộc tính cũ, không dùng nữa
-
         # `opencv-python >= 5.0` đã bỏ `cv2.CascadeClassifier` — dùng FaceDetectorYN (YuNet) nếu có.
         self.face_cascade = None
         self.face_detector_yunet = None
@@ -123,7 +116,7 @@ class BoDuDoanCamXuc:
             cat = anh_xam[max(0, y - le):min(H, y + h + le), max(0, x - le):min(W, x + w + le)]
             khung = (x, y, w, h)
             anh_xam = cat if cat.size > 0 else anh_xam
-        anh_48 = cv2.equalizeHist(cv2.resize(anh_xam, (48, 48), interpolation=cv2.INTER_AREA))
+        anh_48 = cv2.resize(anh_xam, (48, 48), interpolation=cv2.INTER_AREA)
         arr = (anh_48.astype(np.float32) / 255.0 - self.face_mean) / (self.face_std + 1e-6)
         return torch.from_numpy(arr).unsqueeze(0).unsqueeze(0).to(self.device), khung
 

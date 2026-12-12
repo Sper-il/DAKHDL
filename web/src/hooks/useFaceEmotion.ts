@@ -232,13 +232,11 @@ export function useFaceEmotion() {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const renderRafRef = useRef<number | null>(null);
-  const loadedImgElRef = useRef<HTMLImageElement | null>(null);
   const liveVideoSnapCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const liveVideoBusyRef = useRef<boolean>(false);
   const videoSummaryRef = useRef<{
     testImage: LoadedTestImage;
     face: TrackedFace;
-    repImg: HTMLImageElement;
   } | null>(null);
 
   const tracksRef = useRef<InternalTrack[]>([]);
@@ -341,7 +339,6 @@ export function useFaceEmotion() {
       }
       return null;
     });
-    loadedImgElRef.current = null;
     videoSummaryRef.current = null;
     if (!isCameraOn) {
       clearCanvas();
@@ -444,7 +441,6 @@ export function useFaceEmotion() {
           img.src = url;
         });
 
-        loadedImgElRef.current = img;
         setTestImage((prev) => {
           if (prev?.url && prev.url !== url && prev.url.startsWith('blob:')) {
             URL.revokeObjectURL(prev.url);
@@ -573,10 +569,8 @@ export function useFaceEmotion() {
         videoSummaryRef.current = {
           testImage: nextTestImage,
           face: summaryFace,
-          repImg,
         };
 
-        loadedImgElRef.current = repImg;
         setTestImage((prev) => {
           if (prev?.url && prev.url.startsWith('blob:')) {
             URL.revokeObjectURL(prev.url);
@@ -629,7 +623,7 @@ export function useFaceEmotion() {
         const dets = await faceEmotionEngine.analyzeStaticImage(canvas, false);
         setAiLatencyMs(Math.max(1, Math.round(performance.now() - t0)));
 
-        const dataUrl = canvas.toDataURL('image/jpeg', 0.85);
+        const dataUrl = canvas.toDataURL('image/jpeg', 0.72);
         setTestImage((prev) => {
           if (prev?.url && prev.url.startsWith('blob:')) {
             URL.revokeObjectURL(prev.url);
@@ -930,7 +924,6 @@ export function useFaceEmotion() {
   const restoreVideoSummary = useCallback(() => {
     const snap = videoSummaryRef.current;
     if (!snap) return;
-    loadedImgElRef.current = snap.repImg;
     setTestImage(snap.testImage);
     setFaces([snap.face]);
   }, []);

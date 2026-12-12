@@ -17,7 +17,6 @@ for mod in ("src.training", "src.evaluation"):
         print(r.stderr[-800:])
 
 # 2) Kiem tra cac tham so ma notebook truyen co that su ton tai
-import argparse
 from src.training.__main__ import main as train_main  # noqa: F401
 
 print("\n✓ Module import được")

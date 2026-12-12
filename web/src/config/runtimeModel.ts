@@ -13,15 +13,12 @@
 /** Số lớp thật của model đang load (khớp output của file ONNX: 7 lớp). */
 export const MODEL_NUM_CLASSES = 7;
 
-/** Số lớp hiển thị trên giao diện (6 cảm xúc cơ bản — đã bỏ disgust). */
-export const UI_NUM_CLASSES = 6;
-
 /**
  * Ánh xạ index của model (0..MODEL_NUM_CLASSES-1) -> index trong EMOTION_KEYS.
- * Model 7 lớp theo thứ tự: angry(0), disgust(1), fear(2), happy(3), sad(4), surprise(5), neutral(6)
- * -> bỏ disgust (-1), giữ 6 lớp: angry(0), fear(1), happy(2), sad(3), surprise(4), neutral(5).
+ * Model và giao diện dùng chung 7 lớp cơ bản theo đúng thứ tự:
+ * angry(0), disgust(1), fear(2), happy(3), sad(4), surprise(5), neutral(6).
  */
-export const MODEL_TO_UI_INDEX: number[] = [0, -1, 1, 2, 3, 4, 5];
+export const MODEL_TO_UI_INDEX: number[] = [0, 1, 2, 3, 4, 5, 6];
 
 /** Mean/std chuẩn hóa của nhánh MẶT (đọc từ checkpoint). */
 export const FACE_MEAN = 0.45973809339708105;

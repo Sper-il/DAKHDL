@@ -578,3 +578,15 @@ if __name__ == "__main__":
     fm, nc, f_sz, fp = export_face_cnn()
     am, _, ap = export_audio_cnn()
     export_runs_metadata(fm, nc, f_sz, fp, am, ap)
+
+    # Nén trọng số tự động (FaceCNN INT8 ~4x, AudioCNN FP16 ~2x) để tăng tốc nạp trên web
+    from optimize_onnx_models import compress_onnx_weights  # noqa: PLC0415
+
+    for fname, mode in (("face_cnn_runs.onnx", "int8"), ("audio_cnn_runs.onnx", "fp16")):
+        fpath = OUT_DIR / fname
+        old_b, new_b, count = compress_onnx_weights(fpath, fpath, mode=mode)
+        if count > 0:
+            print(
+                f"[OPTIMIZED] {fname} ({mode.upper()}, {count} tensors): "
+                f"{old_b / 1048576:.2f} MB -> {new_b / 1048576:.2f} MB"
+            )

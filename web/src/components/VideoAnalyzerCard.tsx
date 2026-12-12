@@ -1,5 +1,12 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Film, Loader2, Trash2, Upload } from 'lucide-react';
+import { AudioLines, Film, Loader2, ScanFace, SlidersHorizontal, Trash2, Upload } from 'lucide-react';
+import {
+  EMOTION_INFO,
+  EmotionKey,
+  EmotionProbabilities,
+  FusionMethod,
+} from '../types/emotion';
+import { topEmotion } from '../utils/fusionMath';
 
 interface VideoAnalyzerCardProps {
   onAnalyzeVideo: (
@@ -14,13 +21,43 @@ interface VideoAnalyzerCardProps {
   onClearVideo: () => void;
   onVideoFrameTick?: (videoEl: HTMLVideoElement) => void;
   onRestoreVideoSummary?: () => void;
+  fusedEmotion?: EmotionKey;
+  fusedConfidence?: number;
+  mode?: 'fusion' | 'face' | 'voice' | 'idle';
+  faceProbs?: EmotionProbabilities | null;
+  faceActive?: boolean;
+  voiceProbs?: EmotionProbabilities | null;
+  voiceActive?: boolean;
+  wFace?: number;
+  setWFace?: (w: number) => void;
+  fusionMethod?: FusionMethod;
+  setFusionMethod?: (m: FusionMethod) => void;
 }
+
+const VIDEO_WEIGHT_PRESETS: Array<{ label: string; wFace: number }> = [
+  { label: '100% Mặt', wFace: 1.0 },
+  { label: '75/25', wFace: 0.75 },
+  { label: '50/50', wFace: 0.5 },
+  { label: '25/75', wFace: 0.25 },
+  { label: '100% Giọng', wFace: 0.0 },
+];
 
 export const VideoAnalyzerCard: React.FC<VideoAnalyzerCardProps> = ({
   onAnalyzeVideo,
   onClearVideo,
   onVideoFrameTick,
   onRestoreVideoSummary,
+  fusedEmotion = 'neutral',
+  fusedConfidence = 0,
+  mode = 'idle',
+  faceProbs = null,
+  faceActive = false,
+  voiceProbs = null,
+  voiceActive = false,
+  wFace = 0.5,
+  setWFace,
+  fusionMethod = 'geometric',
+  setFusionMethod,
 }) => {
   const inputRef = useRef<HTMLInputElement | null>(null);
   const videoElRef = useRef<HTMLVideoElement | null>(null);
@@ -226,8 +263,116 @@ export const VideoAnalyzerCard: React.FC<VideoAnalyzerCardProps> = ({
               </div>
             )}
             <p className="text-[11px] text-slate-400">
-              Bấm <strong>Phát (Play)</strong> hoặc tua video — khung hình và cảm xúc khuôn mặt sẽ cập nhật trực tiếp theo từng cảnh quay.
+              Bấm <strong>Phát (Play)</strong> hoặc tua video — cả khuôn mặt, đoạn giọng nói tương ứng và kết quả hợp nhất sẽ cập nhật trực tiếp.
             </p>
+
+            {/* Thanh điều chỉnh Mặt vs Giọng ngay trong thẻ Video để thấy tác dụng tức thời */}
+            {!busy && summary && setWFace && (
+              <div className="mt-2.5 rounded-xl border border-indigo-500/25 bg-slate-900/90 p-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <SlidersHorizontal className="h-3.5 w-3.5 text-indigo-400" />
+                    <span className="text-[11px] font-semibold text-slate-200">
+                      Kết quả Video:
+                    </span>
+                    <span className="inline-flex items-center gap-1 rounded-md border border-indigo-500/40 bg-indigo-500/15 px-2 py-0.5 text-xs font-bold text-white">
+                      {mode === 'idle'
+                        ? 'Chưa có'
+                        : `${EMOTION_INFO[fusedEmotion].emoji} ${EMOTION_INFO[fusedEmotion].labelVi} (${(fusedConfidence * 100).toFixed(1)}%)`}
+                    </span>
+                  </div>
+
+                  {setFusionMethod && (
+                    <div className="flex rounded-md border border-slate-800 bg-slate-950 p-0.5 text-[10px]">
+                      <button
+                        type="button"
+                        onClick={() => setFusionMethod('geometric')}
+                        className={`rounded px-2 py-0.5 font-semibold transition ${
+                          fusionMethod === 'geometric'
+                            ? 'bg-indigo-600 text-white'
+                            : 'text-slate-400 hover:text-slate-200'
+                        }`}
+                      >
+                        Geometric
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setFusionMethod('arithmetic')}
+                        className={`rounded px-2 py-0.5 font-semibold transition ${
+                          fusionMethod === 'arithmetic'
+                            ? 'bg-indigo-600 text-white'
+                            : 'text-slate-400 hover:text-slate-200'
+                        }`}
+                      >
+                        Arithmetic
+                      </button>
+                    </div>
+                  )}
+                </div>
+
+                {/* Đối chiếu nhanh 2 nhánh Mặt vs Giọng của Video */}
+                {(() => {
+                  const fTop = faceActive && faceProbs ? topEmotion(faceProbs) : null;
+                  const vTop = voiceActive && voiceProbs ? topEmotion(voiceProbs) : null;
+                  return (
+                    <div className="mt-2 flex flex-wrap items-center gap-2 text-[11px]">
+                      <span className="inline-flex items-center gap-1 rounded-md border border-indigo-500/30 bg-indigo-500/10 px-2 py-0.5 text-indigo-200">
+                        <ScanFace className="h-3 w-3" />
+                        Mặt ({Math.round(wFace * 100)}%):{' '}
+                        <strong>
+                          {fTop
+                            ? `${EMOTION_INFO[fTop.className].emoji} ${EMOTION_INFO[fTop.className].labelVi} ${(fTop.confidence * 100).toFixed(0)}%`
+                            : 'Trống'}
+                        </strong>
+                      </span>
+                      <span className="inline-flex items-center gap-1 rounded-md border border-cyan-500/30 bg-cyan-500/10 px-2 py-0.5 text-cyan-200">
+                        <AudioLines className="h-3 w-3" />
+                        Giọng ({Math.round((1 - wFace) * 100)}%):{' '}
+                        <strong>
+                          {vTop
+                            ? `${EMOTION_INFO[vTop.className].emoji} ${EMOTION_INFO[vTop.className].labelVi} ${(vTop.confidence * 100).toFixed(0)}%`
+                            : 'Trống'}
+                        </strong>
+                      </span>
+                    </div>
+                  );
+                })()}
+
+                <div className="mt-2 flex flex-wrap items-center gap-2">
+                  <input
+                    type="range"
+                    min={0}
+                    max={1}
+                    step={0.05}
+                    value={Number((1 - wFace).toFixed(2))}
+                    onChange={(e) =>
+                      setWFace(Number((1 - Number(e.target.value)).toFixed(2)))
+                    }
+                    aria-label="Điều chỉnh tỷ lệ Mặt và Giọng cho Video"
+                    className="h-1.5 min-w-[140px] flex-1 cursor-pointer appearance-none rounded-lg bg-slate-800 accent-indigo-500"
+                  />
+                  <div className="flex flex-wrap gap-1">
+                    {VIDEO_WEIGHT_PRESETS.map((p) => {
+                      const isActive = Math.abs(wFace - p.wFace) < 0.01;
+                      return (
+                        <button
+                          key={p.label}
+                          type="button"
+                          onClick={() => setWFace(p.wFace)}
+                          className={`rounded border px-1.5 py-0.5 text-[10px] font-semibold transition ${
+                            isActive
+                              ? 'border-indigo-400 bg-indigo-500/25 text-white'
+                              : 'border-slate-700 bg-slate-950 text-slate-400 hover:text-slate-200'
+                          }`}
+                        >
+                          {p.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              </div>
+            )}
           </div>
         </div>
       )}

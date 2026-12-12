@@ -11,7 +11,6 @@ import argparse
 import glob
 import os
 import queue
-import sys
 import threading
 import time
 from collections import deque
@@ -81,8 +80,7 @@ def ve_danh_sach_chu_tieng_viet(
 
 
 # Import tương đối (module nằm trong src/demo/)
-from ..data.labels import (CHI_SO_MAT_7_SANG_4, DANH_SACH_CAM_XUC_EN,
-                           DANH_SACH_CAM_XUC_VI, lay_ten_lop, lay_ten_lop_vi)
+from ..data.labels import CHI_SO_MAT_7_SANG_4, lay_ten_lop, lay_ten_lop_vi
 from ..models.architectures import AudioCNN, FaceCNN
 
 # Gốc repo (để tìm file cascade Haar ở gốc và checkpoint trong results/runs/)
@@ -516,7 +514,7 @@ def chay_ung_dung_thoi_gian_thuc():
                 khung_hinh, (bang_x - 10, bang_y - 10),
                 (bang_x + 370, bang_y + so_lop * 26 + 10), (30, 30, 30), -1
             )
-            for chi_so, (ten_en, ten_vi, xs_lop) in enumerate(zip(nhan_tieng_anh, nhan_tieng_viet, xac_suat_muot)):
+            for chi_so, (_, ten_vi, xs_lop) in enumerate(zip(nhan_tieng_anh, nhan_tieng_viet, xac_suat_muot)):
                 dong_y = bang_y + chi_so * 26
                 chuoi_nhan = f"{ten_vi[:12]:<12}"
                 danh_sach_chu_ve.append((chuoi_nhan, (bang_x, dong_y + 17), 15, (220, 220, 220)))

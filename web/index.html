@@ -8,6 +8,10 @@
       content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no"
     />
     <title>EmotionAI Studio — Nhận diện Cảm xúc Đa phương thức (FaceCNN + AudioCNN ONNX)</title>
+    <link rel="preload" href="/wasm/ort/ort-wasm-simd-threaded.wasm" as="fetch" crossorigin />
+    <link rel="preload" href="/models/face_cnn_runs.onnx" as="fetch" crossorigin />
+    <link rel="preload" href="/models/audio_cnn_runs.onnx" as="fetch" crossorigin />
+    <link rel="preload" href="/models/face_landmarker.task" as="fetch" crossorigin />
   </head>
   <body class="bg-slate-950 text-slate-100 antialiased selection:bg-indigo-500/30">
     <div id="root"></div>

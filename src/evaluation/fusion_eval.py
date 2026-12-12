@@ -285,9 +285,9 @@ def run_fusion_eval(face_ckpt: str, audio_ckpt: str,
     audio_test_df = pd.read_csv(audio_test_csv)
 
     # ── load model ──────────────────────────────────────────────────────
-    face_model, n_face, face_variant = load_branch_model(
+    face_model, _, face_variant = load_branch_model(
         "face", face_ckpt, device)
-    audio_model, n_audio, audio_variant = load_branch_model(
+    audio_model, _, audio_variant = load_branch_model(
         "audio", audio_ckpt, device)
 
     # ── ghép cặp val ────────────────────────────────────────────────────
