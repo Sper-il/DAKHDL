@@ -109,7 +109,7 @@ Ví dụ `result.json` (rút gọn — file thật có thêm `probs_face`, `prob
 ## 7. App realtime (camera + micro)
 
 ```bash
-./run_realtime.sh                    # Linux/Mac
+bash scripts/run_realtime.sh          # Linux/Mac
 # Windows: python -m src.demo.realtime_app
 ```
 

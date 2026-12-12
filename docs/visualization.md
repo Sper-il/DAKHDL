@@ -76,7 +76,7 @@ python -m src.evaluation.visualize --run-dir results/runs/<ts>
 - `report.html` ≈ **256 KB**, chứa **6 ảnh base64**, **0 placeholder sót**, **0 URL ngoài** → mở offline 100%.
 - Dung lượng nằm dưới ngưỡng 10 MB.
 
-> Lưu ý: `results/eda/report.html` (báo cáo EDA, ~5,1 MB) là file **khác**, do script EDA gốc sinh ra (script không còn trong repo sau đợt dọn 2026-12-04) — artifact vẫn được giữ lại.
+> Lưu ý: `results/eda/report.html` (báo cáo EDA, ~5,1 MB) là file **khác**, do nhóm script EDA sinh ra (`notebooks/2026-11-03_eda_html.py` + `scripts/oneoff/viz_report.py`) — artifact vẫn được giữ lại, xem `docs/eda.md` mục 4.
 
 ## 7. Sơ đồ luồng xử lý dữ liệu (docs/figures/)
 

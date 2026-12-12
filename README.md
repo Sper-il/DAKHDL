@@ -66,18 +66,22 @@ DAKHDL/
 │   ├── models/            # FaceCNN (ResNet-18), AudioCNN (VGG4), fusion
 │   ├── training/          # trainer + trainer_legacy + train_cli.py
 │   ├── evaluation/        # metrics + CLI + visualize + visualize_html
-│   └── demo/              # demo 1 lệnh + app realtime
+│   └── demo/              # demo 1 lệnh + app realtime + assets/ (Haar cascade)
 ├── configs/               # data_config / model_config / train_config / eval_config + face.yaml / audio.yaml
 ├── results/
 │   ├── runs/<timestamp>/  # results.json, metrics.json, config.yaml, epochs.csv, plots/, report.html
 │   ├── demo/<timestamp>/  # result.json + index.html
-│   └── eda/               # biểu đồ EDA
-├── notebooks/             # EDA, train_colab.ipynb
-├── scripts/               # check_data, prepare_data10k, export_runs_to_onnx, plot_logs, check_pending_modules...
+│   └── eda/               # biểu đồ EDA (artifact, sinh bởi scripts/oneoff/viz_*.py)
+├── notebooks/             # EDA, train_colab.ipynb, tune_{face,audio}_colab.ipynb
+├── scripts/               # entrypoint còn dùng: check_data, prepare_data10k, export_runs_to_onnx, plot_logs, check_pending_modules, optimize_onnx_models, run_realtime.sh
+│   └── oneoff/            # script dùng một lần (phân tích khả thi, MILP/CP-SAT cân bằng split, vẽ EDA) — xem scripts/oneoff/README.md
 ├── tests/unit/            # unit test
-├── docs/                  # 19 file tài liệu (architecture, api, data-flow, evaluation...)
+├── docs/                  # 23 file tài liệu (architecture, api, data-flow, evaluation...)
 ├── web/                   # web client React + Vite + ONNX Runtime Web
+├── docker/                # (gitignore) cấu hình MS SQL Server 2022 cho môn HQTCSDL
 ├── .cursor/skills/        # skill ai-fusion-workflow (chuẩn làm việc của repo)
+├── MODEL_WORKFLOW.md      # tài liệu kỹ thuật chi tiết luồng xử lý, tham số, hiệu năng
+├── PROMPTING_LOG.md/.csv  # nhật ký prompt AI (2 file khớp 1-1)
 ├── README.md
 └── requirements.txt
 ```
@@ -120,7 +124,7 @@ python scripts/check_pending_modules.py
 
 ### App realtime (camera + micro)
 ```bash
-./run_realtime.sh                    # Linux/Mac
+bash scripts/run_realtime.sh          # Linux/Mac
 # Windows: python -m src.demo.realtime_app
 ```
 

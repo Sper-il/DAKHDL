@@ -680,7 +680,88 @@ Accuracy nhánh tiếng lệch mạnh theo nguồn dữ liệu (tập test, `3.1
 | `src/data/mel.py::wav_sang_mel_128` vs cách tính gốc của checkpoint | `max_abs_diff = 0.000000` |
 | `src/data/mel.py::wav_sang_mel_128` vs web client (`melSpectrogram128.ts`) | `max_abs_diff = 0.000000` |
 | `src/demo/realtime_app.py::am_thanh_sang_tensor` vs chuẩn canonical | `max_abs_diff = 0.000000` |
-| `pytest tests/unit -q` | **60 passed**, 3 skipped |
+| `pytest tests/unit -q` | **102 passed**, 3 skipped (trạng thái 2026-12-12) |
 
 > Chi tiết quy ước Mel và lý do chuẩn hóa: `docs/data.md` mục 4b, `docs/decisions.md` D-19.
 > Trạng thái đầy đủ của project: `docs/progress_status.md`.
+
+---
+
+## 9. Cấu Trúc Repo Hiện Hành & Vị Trí Artifact (2026-12-12)
+
+> Mục này mô tả **bản đồ file** của repo sau đợt sắp xếp 2026-12-12 (D-26). Mục 1–8 mô tả quy trình train và số liệu; mục này trả lời "file nào ở đâu, file nào còn dùng".
+
+### 9.1. Gốc repo — chỉ còn file thuộc "bộ khung"
+
+| File | Vai trò |
+|---|---|
+| `README.md` | Giới thiệu project, kết quả tóm tắt, hướng dẫn chạy (10 mục chuẩn) |
+| `requirements.txt` | Dependency Python (torch, torchvision, librosa, scipy, soundfile...) |
+| `.gitignore` | Chặn data/model/logs; **mở ngoại lệ** cho 2 ONNX nén + MediaPipe models |
+| `MODEL_WORKFLOW.md` | Tài liệu kỹ thuật (file này) — luồng xử lý, ký hiệu toán, tham số, hiệu năng |
+| `PROMPTING_LOG.md` | Nhật ký prompt AI (52 mục) |
+| `PROMPTING_LOG.csv` | Bản CSV 10 cột, khớp 1-1 với MD, sinh bằng `python scripts/sync_prompting_log.py` |
+
+### 9.2. Cây thư mục và entrypoint thật
+
+```
+DAKHDL/
+├── src/
+│   ├── data/          # 29 module: dataset, dataloader, mel canonical, make_splits, download_*
+│   ├── models/        # architectures.py (FaceCNN + AudioCNN), architecture.py (facade builder), fusion.py
+│   ├── training/      # trainer.py (chuẩn skill), trainer_legacy.py (đã train thật), train_cli.py, tuner.py, baseline.py, colab_perf.py, variant_search.py
+│   ├── evaluation/    # metrics, evaluate_cli, fuse_cli, fusion_eval, visualize, visualize_html, plot_pipeline
+│   └── demo/          # __main__.py (demo 1 lệnh), realtime_app.py, emotion_predictor.py, assets/ (Haar cascade)
+├── scripts/           # ENTRYPOINT còn dùng (30 file: 27 .py + 2 .mjs + 1 .sh)
+│   └── oneoff/        # 28 script dùng-một-lần + README (lưu trữ lịch sử) — xem oneoff/README.md
+├── configs/           # 7 file YAML (face, audio, model, data, train, eval, tuning_space)
+├── results/           # runs/<ts>/ (results.json, metrics.json, epochs.csv, plots/, report.html), demo/<ts>/, eda/, tuning/
+├── docs/              # 23 file .md + figures/ (sơ đồ pipeline)
+├── tests/             # unit/ (9 file test, 102 test), integration/
+├── web/               # React + Vite + onnxruntime-web/wasm + MediaPipe; public/models/ (2 ONNX nén + assets)
+├── notebooks/         # train_colab.ipynb, tune_{face,audio}_colab.ipynb, 3 script EDA
+└── docker/mssql/      # (gitignore) cấu hình MS SQL Server 2022 — môn HQTCSDL, không thuộc pipeline AI
+```
+
+### 9.3. `scripts/` — chỉ giữ entrypoint còn chạy được
+
+| Nhóm | Script | Dùng khi nào |
+|---|---|---|
+| Kiểm tra dữ liệu | `check_data.py` | Trước khi train, xác minh split không leakage |
+| Chuẩn bị dữ liệu | `prepare_data10k.py`, `prepare_datviet.py` | Tạo splits |
+| Export & tối ưu model | `export_runs_to_onnx.py`, `optimize_onnx_models.py` | Sinh ONNX cho web (INT8/FP16) |
+| Đánh giá & vẽ | `eval_fusion.py`, `plot_logs.py` | Ghép cặp fusion, vẽ đường cong train |
+| Chất lượng code | `check_pending_modules.py` | Trước mỗi commit (bắt buộc) |
+| Đồng bộ audit | `sync_prompting_log.py` | Sinh lại `PROMPTING_LOG.csv` từ MD |
+| Chạy demo | `run_realtime.sh` | App realtime camera + micro |
+| Colab T4 | `build_tuning_notebooks.py`, `check_notebooks.py`, `check_tuning_notebooks.py`, `check_tuning_notebooks_exec.py`, `check_colab_cli.py`, `check_colab_perf_cell.py`, `check_colab_data_cell.py`, `check_audio_perf_cells.py`, `verify_colab_fixes.py`, `verify_grid_search.py`, `list_notebook_cells.py`, `colab_perf_check.py`, `check_tuning_e2e.py`, `check_e2e_both.py`, `check_pipeline_e2e.py` | Sinh + kiểm chứng notebook trước khi chạy trên Colab |
+| Đóng gói | `build_data_archive.py` | Nén `data/` để upload Colab |
+| Demo dataset | `prepare_demo_dataset.py` | Trích 14 mẫu demo cho web |
+
+> Danh sách đầy đủ 28 script lịch sử (phân tích khả thi, MILP/CP-SAT, audit HQ, vẽ EDA) nằm ở `scripts/oneoff/README.md`.
+
+### 9.4. Artifact nào sinh từ đâu
+
+| Artifact | Sinh bởi | Ghi chú |
+|---|---|---|
+| `results/runs/<ts>/{results.json, metrics.json, epochs.csv, per_class.csv}` | `python -m src.training.train_cli` → `python -m src.evaluation` | Nguồn số liệu **duy nhất** cho mọi con số trong docs/Word/Slide |
+| `results/runs/<ts>/report.html` | `python -m src.evaluation.visualize --run-dir ...` | 1 file offline, ảnh base64, 0 URL ngoài |
+| `results/demo/<ts>/{result.json, index.html}` | `python -m src.demo` | Demo 1 lệnh |
+| `web/public/models/*.onnx` | `scripts/export_runs_to_onnx.py` (tự gọi `optimize_onnx_models.py`) | Face INT8 10,69 MB · Audio FP16 2,31 MB |
+| `web/public/demo_samples/*` | `scripts/prepare_demo_dataset.py` | 7 mẫu mặt + 7 mẫu tiếng + `manifest.json` |
+| `docs/figures/data_pipeline_*.png` | `python -m src.evaluation.plot_pipeline --branch both` | Sơ đồ để chèn Word/Slide |
+| `results/eda/*` | `scripts/oneoff/viz_plots.py` + `viz_report.py` (hoặc `notebooks/2026-11-03_eda*.py`) | Báo cáo EDA lịch sử (thang 10 lớp thời điểm đó) |
+| `PROMPTING_LOG.csv` | `scripts/sync_prompting_log.py` | Luôn khớp 1-1 với `PROMPTING_LOG.md` |
+
+### 9.5. Kiểm chứng sau khi sắp xếp (2026-12-12)
+
+| Kiểm chứng | Kết quả |
+|---|---|
+| `python scripts/check_pending_modules.py` | **OK — 36/36** file module đã triển khai có code thật |
+| `python -m pytest tests/unit -q` | **102 passed, 3 skipped, 0 failed** (baseline trước khi dọn cũng 102 passed → không hồi quy) |
+| Tham chiếu gãy tới đường dẫn cũ | **0** (`rg` quét toàn repo `README.md`, `docs/`, `MODEL_WORKFLOW.md`, `PROMPTING_LOG.*`) |
+| Bảng Markdown bị vỡ (`^\|\|`) | **0** sau khi sửa 2 chỗ trong `docs/progress_status.md` |
+| Cây gốc repo | còn đúng **6 file** khung |
+
+> Quyết định chi tiết + lý do từng lần di chuyển/xoá: `docs/decisions.md` D-26.
+

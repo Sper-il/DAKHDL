@@ -345,3 +345,35 @@ Cả 2 notebook **đều được sinh từ** `scripts/build_tuning_notebooks.py
 - **Hệ quả**:
   - Cập nhật đồng bộ: `MODEL_WORKFLOW.md`, `PROMPTING_LOG.{md,csv}` (`P-045` → `P-051`), `docs/{progress_status,AI_Usage,CHANGELOG}.md`, `MỤC LỤC TIỂU LUẬN.docx`, và bộ slide 12 trang.
   - Đẩy đồng bộ lên cả 2 nhánh `them-chuc-nang-va-fix-loi` và `main` để kết nối Vercel (`Root Directory: web`).
+
+---
+
+## D-26 — Sắp xếp lại cấu trúc repo & đồng bộ toàn bộ docs/audit log (2026-12-12)
+
+- **Bối cảnh**: Sau ~35 commit và nhiều đợt merge, gốc repo còn nhiều file nằm sai chỗ (`download_mead.py`, `đề.txt`, `haarcascade_frontalface_default.xml`, `run_realtime.sh`), `scripts/` phình lên **58 file** trong đó phần lớn là script dùng-một-lần đã xong nhiệm vụ, còn tồn tại 2 file chết (`src/models/audio_cnn.py` trùng `AudioCNN`, `src/data/add_face_extra.py` đã bỏ từ D-13) và 1 file rỗng (`docs/re.md`). `docs/progress_status.md` có **2 lỗi vỡ bảng Markdown** (dòng Module Log 13–14 bị gộp, dòng Decisions Log bị chèn vào giữa Active Module) cùng nhiều dòng bị mất ký tự đầu do escape `\r` khi ghi file. `docs/eda.md` + `docs/visualization.md` khẳng định sai rằng script EDA "không còn trong repo" (thực tế vẫn còn ở `notebooks/`).
+- **Quyết định**:
+  1. **Tách `scripts/oneoff/`** — chuyển **28 script dùng-một-lần** (phân tích khả thi, MILP/CP-SAT cân bằng split, audit dữ liệu HQ, vẽ EDA `viz_*.py`) + `download_mead.py` vào `scripts/oneoff/`, kèm `README.md` phân nhóm công dụng. `scripts/` chỉ còn **entrypoint còn dùng được**.
+  2. **Gom asset demo**: `haarcascade_frontalface_default.xml` (963 KB) → `src/demo/assets/`; cập nhật **2 chỗ dò đường dẫn** (`realtime_app.py`, `emotion_predictor.py`) theo thứ tự ưu tiên mới, giữ fallback vị trí cũ + `cv2.data.haarcascades` để không phá máy đã cấu hình.
+  3. **Đưa shell script vào `scripts/`**: `run_realtime.sh` → `scripts/run_realtime.sh` (sửa `cd "$(dirname "$0")/.."` + đường dẫn `.venv` cho đúng gốc repo mới).
+  4. **Tài liệu hoá đề bài**: `đề.txt` → `docs/de-bai-mon-hoc.md`, thêm bảng đối chiếu từng yêu cầu của đề với sản phẩm hiện tại.
+  5. **Xoá file chết/rỗng**: `docs/re.md` (0 byte), `src/models/audio_cnn.py` (bản trùng `AudioCNN`, không file nào import), `src/data/add_face_extra.py` (chết từ D-13 nhưng vẫn còn file).
+  6. **Sửa lỗi định dạng docs**: 2 bảng vỡ trong `progress_status.md`, các dòng bị mất ký tự đầu (`eport.html`, `esult.json`, `ariant\)`), chuẩn hoá lại các dòng Module Log 18–23 về tiếng Việt có dấu.
+  7. **Đính chính `docs/eda.md` + `docs/visualization.md`**: nêu đúng script EDA vẫn còn ở `notebooks/`, và bộ vẽ lại từ dữ liệu HQ nằm ở `scripts/oneoff/viz_*.py`.
+  9. **Xoá cặp smoke test dùng-một-lần**: `scripts/smoke_test.sh` + `scripts/make_synthetic_data.py` (chỉ phục vụ lẫn nhau, đã có `pytest` + `check_pending_modules.py` thay thế) và chuyển `check_balance.py`/`check_splits.py` (trỏ cứng bộ HQ cũ) vào `scripts/oneoff/`.
+  10. **Đồng bộ audit**: cập nhật `README.md` (cây thư mục + lệnh chạy), `docs/README.md` (mục lục đủ 23 file, thêm nhóm Colab + đề bài), `MODEL_WORKFLOW.md` (mục 9 mới), `PROMPTING_LOG.md` + `PROMPTING_LOG.csv` (`P-052` → `P-053`).
+- **Lý do**:
+  1. Người mới đọc repo không phân biệt được đâu là entrypoint thật, đâu là script lịch sử → để chung một thư mục gây nhiễu và dễ chạy sai.
+  2. `scripts/oneoff/` vẫn giữ file (không xoá) để tái lập được mọi số liệu đã báo cáo trong Word/Slide — yêu cầu minh bạch học thuật.
+  3. File gốc repo chỉ nên là thứ thuộc về "bộ khung" project (`README`, `requirements`, `.gitignore`, 3 file audit) — mọi thứ khác phải nằm trong thư mục chức năng.
+  4. Bảng Markdown vỡ làm số liệu hiển thị sai trên GitHub → docs sai là bug (nguyên tắc 8 của `ai-fusion-workflow`).
+- **Loại bỏ**: Xoá hẳn 28 script one-off (mất khả năng tái lập); để nguyên tất cả ở `scripts/` (repo rối); giữ `audio_cnn.py` (trùng lặp gây nhầm model thật nằm ở `architectures.py`).
+- **Kiểm chứng**:
+  - `python scripts/check_pending_modules.py` → **OK (36/36 file module)**, 0 vi phạm.
+  - `python -m pytest tests/unit -q` → **102 passed, 3 skipped, 0 failed** (baseline trước khi dọn cũng 102 passed → không hồi quy).
+  - `rg` toàn repo: **0 tham chiếu gãy** tới các đường dẫn đã di chuyển; 0 dòng bảng vỡ (`^\|\|`).
+  - Cây gốc repo còn đúng 6 file: `.gitignore`, `README.md`, `requirements.txt`, `MODEL_WORKFLOW.md`, `PROMPTING_LOG.md`, `PROMPTING_LOG.csv`.
+- **Hệ quả**:
+  - Cập nhật đồng bộ: `README.md`, `docs/README.md`, `docs/progress_status.md` (module 25 + quyết định này), `docs/CHANGELOG.md`, `docs/eda.md`, `docs/visualization.md`, `docs/demo.md`, `MODEL_WORKFLOW.md`, `PROMPTING_LOG.{md,csv}`, `scripts/oneoff/README.md` (mới), `docs/de-bai-mon-hoc.md` (mới).
+  - Ai muốn chạy lại EDA: `python scripts/oneoff/viz_plots.py` → `python scripts/oneoff/viz_report.py` (chạy từ gốc repo, cần `data/splits/{face_hq,audio_wav_hq}_*.csv`).
+  - Ai muốn chạy app realtime: `bash scripts/run_realtime.sh` (đường dẫn mới, đường dẫn cũ ở gốc không còn).
+

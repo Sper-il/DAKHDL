@@ -8,7 +8,7 @@ Nhật ký prompt đã dùng với AI trong quá trình xây dựng hệ thống
 Trạng thái: `OK` | `PARTIAL` | `FAIL` | `TODO`. Ghi nhận đầy đủ cả các lần gặp lỗi môi trường / lệch kiến trúc / phải chỉnh sửa lại.
 Quy tắc: mỗi mục ghi rõ mục tiêu nhỏ, prompt theo bước, kết quả, file thay đổi, cách kiểm chứng và vấn đề phát sinh (nếu có).
 
-> **Phạm vi:** `P-001` → `P-029` ghi nhận các phiên làm việc trên **Antigravity** (Google Colab + Python). `P-030` → `P-044` ghi nhận các phiên làm việc trên **Cursor** (Windows + React/Vite web client + chuẩn hóa Mel/config). `P-045` → `P-051` ghi nhận các phiên tối ưu nạp CNN, dọn code thừa, đồng bộ 7 lớp & Word/Slide và đóng gói deploy Vercel trên **Antigravity**.
+> **Phạm vi:** `P-001` → `P-029` ghi nhận các phiên làm việc trên **Antigravity** (Google Colab + Python). `P-030` → `P-044` ghi nhận các phiên làm việc trên **Cursor** (Windows + React/Vite web client + chuẩn hóa Mel/config). `P-045` → `P-051` ghi nhận các phiên tối ưu nạp CNN, dọn code thừa, đồng bộ 7 lớp & Word/Slide và đóng gói deploy Vercel trên **Antigravity**. `P-052` → `P-054` ghi nhận các phiên trên **Cursor** (sắp xếp lại cấu trúc repo + đồng bộ toàn bộ docs/audit, giải thích tài khoản `sa` của MS SQL Server, và xoá cặp smoke test dùng-một-lần rồi chia commit riêng từng việc để đẩy lên `main`).
 > Bản CSV song song: `PROMPTING_LOG.csv` (10 cột, tương ứng 1-1 với từng mục MD).
 
 ---
@@ -598,6 +598,42 @@ Quy tắc: mỗi mục ghi rõ mục tiêu nhỏ, prompt theo bước, kết qu�
 - **Cách kiểm chứng:** `npm --prefix web run build` chạy thành công cả `prebuild` (`copy-wasm.mjs`) lẫn `tsc -b && vite build` (2,77s); xác nhận `git push` thành công lên cả `origin/them-chuc-nang-va-fix-loi` và `origin/main` (`c2f94d2`).
 - **Vấn đề / chỉnh sửa tay:** Git trên Windows dùng `http.sslBackend=schannel` báo `SEC_E_UNTRUSTED_ROOT`, chuyển sang `-c http.sslBackend=openssl` kết nối TLS hợp lệ bình thường; lần add model đầu bị `web/.gitignore` chặn nên đã mở ngoại lệ ở cả `.gitignore` gốc lẫn `web/.gitignore`.
 
+### P-052 | 2026-12-12 21:58 | Cursor | OK
+- **Mục tiêu:** Đọc lại toàn bộ project, sắp xếp lại cấu trúc file, loại bỏ file không còn liên quan và đồng bộ toàn bộ tài liệu/audit theo hiện trạng thật
+- **Prompt:**
+  ```text
+  đọc lại toàn bộ project
+  yêu cầu :
+  1. sắp xếp lại các file , và bỏ những file không liên quan
+  2. cập nhật lại tất cả các file md các file audit theo đúng project cập nhật lại đầy đủ workflow @MODEL_WORKFLOW.md , cập nhật lại prompting Ai đầy đủ hết cho tôi @PROMPTING_LOG.md @PROMPTING_LOG.csv
+  ```
+- **Kết quả:** (1) Chuyển 24 script dùng-một-lần và `download_mead.py` vào `scripts/oneoff/` kèm `README.md` phân nhóm; chuyển tiếp `merge_datviet_7c.py` vào cùng thư mục vì config DataViet đi kèm đã xoá. (2) Chuyển `run_realtime.sh` vào `scripts/`, file Haar cascade vào `src/demo/assets/` và sửa các đường dẫn dò file trong `src/demo/realtime_app.py`, `src/demo/emotion_predictor.py`; chuyển `đề.txt` thành `docs/de-bai-mon-hoc.md`. (3) Xoá `docs/re.md` rỗng, `src/models/audio_cnn.py` trùng lặp với `AudioCNN` trong `architectures.py`, và `src/data/add_face_extra.py` đã chết từ quyết định D-13. (4) Sửa các bảng Markdown bị vỡ và lỗi ký tự trong `docs/progress_status.md`; đính chính thông tin sai về script EDA trong `docs/eda.md` và `docs/visualization.md`. (5) Cập nhật `README.md`, `docs/README.md`, `docs/progress_status.md`, `docs/decisions.md` thêm D-26, `docs/CHANGELOG.md`, `docs/AI_Usage.md`, `MODEL_WORKFLOW.md` thêm mục 9 về cấu trúc repo và vị trí artifact, cùng `PROMPTING_LOG.md`/`PROMPTING_LOG.csv`.
+- **File thay đổi:** `scripts/oneoff/README.md`, `scripts/run_realtime.sh`, `src/demo/assets/haarcascade_frontalface_default.xml`, `src/demo/realtime_app.py`, `src/demo/emotion_predictor.py`, `docs/de-bai-mon-hoc.md`, `README.md`, `docs/README.md`, `docs/progress_status.md`, `docs/decisions.md`, `docs/CHANGELOG.md`, `docs/AI_Usage.md`, `docs/eda.md`, `docs/visualization.md`, `docs/demo.md`, `MODEL_WORKFLOW.md`, `PROMPTING_LOG.md`, `PROMPTING_LOG.csv`; xoá `docs/re.md`, `src/models/audio_cnn.py`, `src/data/add_face_extra.py`
+- **Cách kiểm chứng:** Chạy `python scripts/check_pending_modules.py` đạt OK 36/36; chạy `python -m pytest tests/unit -q` đạt 102 passed, 3 skipped; quét tham chiếu đường dẫn cũ bằng `rg` không còn tham chiếu gãy; kiểm tra thư mục gốc chỉ còn các file khung của project.
+- **Vấn đề / chỉnh sửa tay:** Không xoá hẳn các script lịch sử trong `scripts/oneoff/` vì vẫn cần tái lập số liệu EDA/cân bằng dữ liệu đã báo cáo; chỉ tách khỏi entrypoint chính. Thư mục `docker/mssql/.env` đang được `.gitignore` bỏ qua nên không đưa vào lần dọn này để tránh lộ mật khẩu.
+
+### P-053 | 2026-12-12 21:58 | Cursor | OK
+- **Mục tiêu:** Giải thích ý nghĩa tài khoản `sa` trong MS SQL Server cho môn hệ quản trị cơ sở dữ liệu
+- **Prompt:**
+  ```text
+  sa là gì giải thích
+  ```
+- **Kết quả:** Giải thích `sa` là tài khoản System Administrator mặc định của SQL Server, có toàn quyền trên instance; phân biệt với người dùng ứng dụng `dakhdl_app` chỉ nên có quyền trên database `dakhdl`; đồng thời lưu ý không nên dùng `sa` cho ứng dụng thường ngày vì rủi ro bảo mật.
+- **File thay đổi:** `PROMPTING_LOG.md`, `PROMPTING_LOG.csv`
+- **Cách kiểm chứng:** Đối chiếu với cách cấu hình container `ms-sql` trong `docker/mssql/.env` (biến `MSSQL_SA_PASSWORD`) và tài khoản ứng dụng riêng đã được tách quyền.
+- **Vấn đề / chỉnh sửa tay:** Câu hỏi phát sinh từ phiên cài MS SQL Server bằng Docker trước đó; không thay đổi code hay cấu hình trong mục này.
+
+### P-054 | 2026-12-12 22:43 | Cursor | OK
+- **Mục tiêu:** Xoá các file smoke test dùng một lần, rà soát `scripts/` giữ đúng entrypoint còn liên quan, chia commit riêng cho từng việc rồi đẩy lên nhánh `main`
+- **Prompt:**
+  ```text
+  xóa các file smoke_test 1 lần , và check ở @scripts có file nào không còn liên quan đến project thì xóa nếu không thì giữ nguyên, sau đó push lên github nhánh main. Lưu ý, file nào sửa gì làm gì thì commit cái đó không được gộp commit tất cả các file lại thành 1 nội dung commit
+  ```
+- **Kết quả:** (1) Xoá cặp `scripts/smoke_test.sh` + `scripts/make_synthetic_data.py` vì chỉ phục vụ lẫn nhau và đã có `pytest` cùng `check_pending_modules.py` thay thế. (2) Rà soát toàn bộ `scripts/`: các entrypoint còn được docs, `web/package.json` hoặc test tham chiếu đều giữ nguyên; chuyển `check_balance.py` và `check_splits.py` (trỏ cứng bộ HQ cũ) vào `scripts/oneoff/`. (3) Chuẩn hoá lại số lượng script trong `MODEL_WORKFLOW.md`, `docs/decisions.md` (D-26), `docs/CHANGELOG.md`, `docs/progress_status.md`, `docs/AI_Usage.md` và `scripts/oneoff/README.md` cho khớp thực tế (28 script one-off). (4) Chia commit riêng theo từng nội dung (di chuyển script, gom asset demo, xoá file chết, sửa docs/audit) thay vì một commit gộp, rồi đẩy lên `origin/main`.
+- **File thay đổi:** `scripts/smoke_test.sh` (xoá), `scripts/make_synthetic_data.py` (xoá), `scripts/oneoff/check_balance.py`, `scripts/oneoff/check_splits.py`, `MODEL_WORKFLOW.md`, `docs/decisions.md`, `docs/CHANGELOG.md`, `docs/progress_status.md`, `docs/AI_Usage.md`, `scripts/oneoff/README.md`, `PROMPTING_LOG.md`, `PROMPTING_LOG.csv`
+- **Cách kiểm chứng:** Quét tham chiếu bằng `rg` xác nhận không còn đường dẫn hỏng tới `smoke_test.sh`/`make_synthetic_data.py` ngoài nhật ký lịch sử; chạy `python scripts/check_pending_modules.py` đạt OK 36/36; chạy `python -m pytest tests/unit -q` đạt 102 passed, 3 skipped; xem `git log --oneline` xác nhận mỗi commit chỉ chứa một nội dung việc.
+- **Vấn đề / chỉnh sửa tay:** Các script Colab T4 và script `.mjs` cho web (`setup_assets.mjs`, `e2e_verify_devices.mjs`) vẫn còn được `web/package.json` gọi nên giữ nguyên, không xoá theo cảm tính.
+
 ## 📊 Tổng quan nhanh
 
 | Nhóm | Mã | Trạng thái |
@@ -618,6 +654,9 @@ Quy tắc: mỗi mục ghi rõ mục tiêu nhỏ, prompt theo bước, kết qu�
 | Tối ưu nạp CNN (INT8/FP16, WASM, preload/cache) & dọn code thừa | `P-045` → `P-046` | ✅ OK |
 | Đồng bộ Word + Web 7 lớp + đủ 14 mẫu Demo + Kiểm thử toàn diện | `P-047` → `P-049` | ✅ OK |
 | Hoàn thiện Slide 12 trang + Đẩy GitHub (2 nhánh) & sẵn sàng Vercel | `P-050` → `P-051` | ✅ OK |
+| Sắp xếp cấu trúc repo + đồng bộ toàn bộ docs/audit | `P-052` | ✅ OK |
+| Giải thích tài khoản `sa` trong MS SQL Server | `P-053` | ✅ OK |
+| Xoá cặp smoke test dùng-một-lần + rà `scripts/` + chia commit đẩy `main` | `P-054` | ✅ OK |
 
-> Tổng: **51** mục · OK: **48** · PARTIAL: **3** · FAIL: **0**
+> Tổng: **54** mục · OK: **51** · PARTIAL: **3** · FAIL: **0**
 

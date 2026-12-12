@@ -1,6 +1,6 @@
 # EDA — Phân tích khám phá dữ liệu Emotion-Fusion
 
-> ⚠️ **Tài liệu lịch sử.** Các script EDA gốc (`notebooks/2026-11-03_eda.py`, `notebooks/2026-11-03_eda_html.py`, `notebooks/2026-11-03_eda_samples.py`) **không còn trong repo** — đã dọn trong đợt dọn file thừa 2026-12-04. `results/eda/report.html` là artifact sinh từ các script đó, vẫn giữ lại làm minh hoạ.
+> ⚠️ **Tài liệu lịch sử.** Các script EDA gốc vẫn còn trong repo tại `notebooks/` (`2026-11-03_eda.py`, `2026-11-03_eda_html.py`, `2026-11-03_eda_samples.py`). `results/eda/report.html` là artifact sinh từ các script đó. Script vẽ lại biểu đồ/báo cáo từ bộ HQ nằm ở `scripts/oneoff/viz_*.py` (xem `scripts/oneoff/README.md`).
 >
 > Dữ liệu chốt tại thời điểm EDA: FER2013 mặt 35.887 mẫu (7 lớp) + tiếng gộp 3 nguồn 21.109 WAV (1.440 RAVDESS + 7.442 CREMA-D + 12.227 ASVP-ESD, 246 speaker), seed 42.
 
@@ -70,11 +70,11 @@ Phân bố F1 theo lớp (test, cả 3 nguồn) **rất đều — không lớp 
 - Cả hai: input đã chuẩn (mặt `[1,48,48]`, mel `[1,128,128]`), `data/processed/audio/{train,val,test}` đủ 21.109 file `.npy` + `audio_*_proc.csv`, sẵn sàng train sanity.
 
 ## 4. Plots và báo cáo HTML (artifact lịch sử)
-- `results/eda/report.html` — báo cáo EDA offline một file duy nhất (khoảng 5,1 MB, mở bằng double-click, ảnh và âm thanh nhúng base64, không cần mạng). Đã sinh từ `notebooks/2026-11-03_eda_html.py` (script không còn trong repo).
+- `results/eda/report.html` — báo cáo EDA offline một file duy nhất (khoảng 5,1 MB, mở bằng double-click, ảnh và âm thanh nhúng base64, không cần mạng). Sinh từ `notebooks/2026-11-03_eda_html.py`; bộ script vẽ lại từ dữ liệu HQ nằm ở `scripts/oneoff/viz_report.py`.
 - Mục 3 trong báo cáo là gallery 7 cảm xúc: ảnh mặt FER2013 48×48 + Mel + WAV cho từng lớp.
-- File mẫu: `face_emotion_<id>_<label>.png`, `mel_emotion_<id>_<label>.png`, `audio_emotion_<id>_<label>.wav` trong `results/eda/`. Trích bằng `notebooks/2026-11-03_eda_samples.py` (không còn trong repo).
+- File mẫu: `face_emotion_<id>_<label>.png`, `mel_emotion_<id>_<label>.png`, `audio_emotion_<id>_<label>.wav` trong `results/eda/`. Trích bằng `notebooks/2026-11-03_eda_samples.py`.
 - `results/eda/face_train_dist.png`, `face_val_dist.png`, `face_test_dist.png`
 - `results/eda/audio_train_dist.png`, `audio_val_dist.png`, `audio_test_dist.png`
 - `results/eda/face_sample.png`, `results/eda/audio_mel_sample.png`
 
-> ⚠️ Các file trên là **artifact đã sinh sẵn**, không tự tái tạo được bằng lệnh hiện có trong repo. Nếu cần chạy lại EDA, phải viết lại script vào `notebooks/` hoặc `scripts/`.
+> ⚠️ Các file trên là **artifact đã sinh sẵn**. Muốn tái tạo biểu đồ + `report.html` từ bộ HQ thì chạy lại nhóm `scripts/oneoff/viz_plots.py` → `viz_report.py` (cần `data/splits/{face_hq,audio_wav_hq}_*.csv`); muốn sinh lại bằng notebook EDA gốc thì chạy `notebooks/2026-11-03_eda*.py`.
