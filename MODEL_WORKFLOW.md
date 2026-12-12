@@ -4,6 +4,17 @@
 > ⚠️ **Mục 7** mô tả thử nghiệm **thang 10 lớp** đã bị bỏ khỏi thiết kế cuối cùng — xem `docs/decisions.md` D-13.
 > Trạng thái thiết kế **hiện tại** (thang 7 lớp): `docs/progress_status.md` · `docs/models.md` · `docs/architecture.md`.
 
+> ### ✅ Cập nhật 2026-12-11 – 2026-12-12 (commit `a65011c` → `c2f94d2`) — Tối ưu nạp CNN trên Web, đồng bộ 7 lớp & sẵn sàng deploy Vercel
+>
+> | # | Nội dung | Chi tiết |
+> |---|---|---|
+> | 1 | **Nén trọng số ONNX (không giảm độ chính xác)** | Tạo `scripts/optimize_onnx_models.py` (pure Python + NumPy, idempotent) và tích hợp tự động vào `scripts/export_runs_to_onnx.py`: **`face_cnn_runs.onnx`** lượng tử hóa trọng số **INT8 đối xứng theo kênh** (`DequantizeLinear`, `axis=0`) giảm từ **42,61 MB → 10,69 MB** (**nhẹ hơn 3,99x**, khớp 6/6 nhãn top-1 mẫu demo); **`audio_cnn_runs.onnx`** nén trọng số **FP16** (`Cast`) giảm từ **4,60 MB → 2,31 MB** (**nhẹ hơn 1,99x**, sai số xác suất `< 0,001`). |
+> | 2 | **Tối ưu ONNX Runtime Web & Cache API** | Chuyển toàn bộ import sang gói thuần WASM `onnxruntime-web/wasm` (`web/src/utils/onnxLoader.ts`, `faceEmotionEngine.ts`, `voiceEmotionWorker.ts`, `vite*.config.ts`): giảm JS runtime từ **418 KB → 77 KB** (`5,4x`) và WASM từ **29,5 MB (`jsep`) → 14,8 MB (`ort-wasm-simd-threaded.wasm`)**. Thêm `<link rel="preload" as="fetch" crossorigin>` trong `web/index.html`, nâng Cache API lên `emotion-ai-onnx-cache-v2` (tự xóa cache `v1` cũ), gộp request trùng và bỏ `res.clone()`. |
+> | 3 | **Đồng bộ 7 lớp trên Web UI & đủ 14 mẫu Demo** | Khôi phục lớp `disgust` (*Ghê tởm*) vào `web/src/types/emotion.ts`, đặt `MODEL_TO_UI_INDEX = [0, 1, 2, 3, 4, 5, 6]` trong `web/src/config/runtimeModel.ts`, cập nhật khóa `disgust` trong `faceEmotionEngine.ts` & `pitchProsody.ts`; bổ sung `face_1_disgust.png`, `voice_1_disgust.wav` và cập nhật `web/public/demo_samples/manifest.json` đủ 7 mẫu mặt + 7 mẫu tiếng. |
+> | 4 | **Dọn code thừa an toàn (14 file)** | Xóa hàm chết (`laSecureContext` ở `devicePermissions.ts`, `_gioi_han_dong` ở `visualize_html.py`, `_vram_mb` ở `colab_perf_check.py`) cùng các import/biến không dùng trong `src/`, `scripts/`, `web/src/`. Giữ nguyên 100% logic và 36/36 module (`check_pending_modules.py` OK). |
+> | 5 | **Đồng bộ báo cáo Word & Slide thuyết trình** | Cập nhật 7 hạng mục lệch trực tiếp trong `MỤC LỤC TIỂU LUẬN.docx` (bảng F1 từng lớp nhánh mặt khớp `runs_metadata.json` run `20261202-055803`, phạm vi MVP, ONNX WASM SIMD + INT8/FP16, hậu xử lý Blendshapes/Pitch, `_img_b64` / `metrics_table()`) và xuất bộ slide 12 trang chuẩn 16:9 (`Báo cáo Đồ án Nhận diện Cảm xúc (Face + Audio) — Bản Hoàn Chỉnh.pdf`). |
+> | 6 | **Đóng gói deploy GitHub + Vercel & Kiểm chứng** | Mở ngoại lệ `.gitignore` + `web/.gitignore` cho 2 file ONNX nén + MediaPipe models (`~17 MB`); thêm `web/scripts/copy-wasm.mjs` chạy ở hook `prebuild` của `web/package.json` để Vercel tự copy WASM khi build. Push commit `c2f94d2` lên cả `them-chuc-nang-va-fix-loi` và `main`. **Verify:** `check_pending_modules.py` OK (36/36), `pytest` pass (`51 passed, 3 skipped`), `tsc --noEmit` 0 lỗi, `npm run build` OK (`2,37s`), suy luận ONNX 7 lớp OK (`Face ~34,7 ms`, `Audio ~46,3 ms`), Vite dev server trả HTTP 200 đủ 5/5 endpoint ONNX/WASM. |
+
 > ### ✅ Cập nhật 2026-12-04 (commit `6ef757c` + `d2fb7dc`) — gộp `origin/main` và khôi phục API
 >
 > | # | Nội dung | Chi tiết |
