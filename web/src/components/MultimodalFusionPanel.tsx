@@ -142,19 +142,6 @@ export const MultimodalFusionPanel: React.FC<MultimodalFusionPanelProps> = ({
                 </span>
               )}
             </div>
-            <div className="mt-2.5 flex items-center gap-2.5">
-              <div className="h-2.5 flex-1 overflow-hidden rounded-full bg-slate-800">
-                <div
-                  className={`h-full rounded-full transition-all duration-200 ${info.barClass}`}
-                  style={{
-                    width: `${isIdle ? 0 : Math.round(fusedConfidence * 100)}%`,
-                  }}
-                />
-              </div>
-              <span className="w-13 text-right font-mono text-xs font-bold text-white">
-                {isIdle ? '0%' : `${(fusedConfidence * 100).toFixed(1)}%`}
-              </span>
-            </div>
           </div>
         </div>
 
@@ -220,37 +207,12 @@ export const MultimodalFusionPanel: React.FC<MultimodalFusionPanelProps> = ({
           </div>
         </div>
 
-        {/* 1-Click Multimodal Pair Demo từ `data/` */}
-        <div className="mt-3.5 rounded-xl border border-indigo-500/25 bg-indigo-500/5 p-3">
-          <div className="mb-2 flex items-center gap-1.5 text-xs font-semibold text-indigo-300">
-            <Zap className="h-3.5 w-3.5" />
-            Test Ghép Cặp Đa phương thức 1-chạm từ `data/` + `results/runs/`:
-          </div>
-          <div className="flex flex-wrap gap-1.5">
-            {EMOTION_KEYS.map((key) => {
-              const e = EMOTION_INFO[key];
-              return (
-                <button
-                  key={key}
-                  type="button"
-                  data-testid={`pair-demo-${key}`}
-                  onClick={() => onTriggerPairDemo(key)}
-                  className="inline-flex min-h-[32px] items-center gap-1 rounded-lg border border-slate-700/80 bg-slate-900/90 px-2.5 py-1 text-[11px] font-medium text-slate-200 transition hover:border-indigo-400 hover:bg-indigo-500/20"
-                >
-                  <span>{e.emoji}</span>
-                  <span>{e.labelVi}</span>
-                </button>
-              );
-            })}
-          </div>
-        </div>
-
         {/* Cấu hình Fusion */}
         <div className="mt-3.5 rounded-xl border border-slate-800/90 bg-slate-950/60 p-3.5">
           <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
             <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-200">
               <SlidersHorizontal className="h-3.5 w-3.5 text-indigo-400" />
-              Thuật toán Hợp nhất ({runsMetadata?.fusion.run || '7 Lớp Late Fusion'})
+              Late Fusion
             </span>
 
             <div className="flex rounded-lg border border-slate-800 bg-slate-900 p-0.5 text-[11px]">
@@ -393,6 +355,31 @@ export const MultimodalFusionPanel: React.FC<MultimodalFusionPanelProps> = ({
                 : 'Đang chỉ có 1 nhánh hoạt động — bật thêm Camera/Micro hoặc nạp Video để thấy tác dụng trực tiếp khi kéo thanh trọng số.'}
             </p>
           )}
+        </div>
+
+        {/* 1-Click Multimodal Pair Demo từ `data/` */}
+        <div className="mt-3.5 rounded-xl border border-indigo-500/25 bg-indigo-500/5 p-3">
+          <div className="mb-2 flex items-center gap-1.5 text-xs font-semibold text-indigo-300">
+            <Zap className="h-3.5 w-3.5" />
+            Test Ghép Cặp Đa phương thức:
+          </div>
+          <div className="flex flex-wrap gap-1.5">
+            {EMOTION_KEYS.map((key) => {
+              const e = EMOTION_INFO[key];
+              return (
+                <button
+                  key={key}
+                  type="button"
+                  data-testid={`pair-demo-${key}`}
+                  onClick={() => onTriggerPairDemo(key)}
+                  className="inline-flex min-h-[32px] items-center gap-1 rounded-lg border border-slate-700/80 bg-slate-900/90 px-2.5 py-1 text-[11px] font-medium text-slate-200 transition hover:border-indigo-400 hover:bg-indigo-500/20"
+                >
+                  <span>{e.emoji}</span>
+                  <span>{e.labelVi}</span>
+                </button>
+              );
+            })}
+          </div>
         </div>
 
         {/* Phân bố 6 lớp cảm xúc (hiển thị kèm mốc Mặt vs Giọng khi hợp nhất) */}

@@ -17,3 +17,4 @@ data_datviet/
 data_datviet.zip
 .DS_Store
 .venv/
+.vercel
