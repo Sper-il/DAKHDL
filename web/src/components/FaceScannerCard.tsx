@@ -90,10 +90,64 @@ export const FaceScannerCard: React.FC<FaceScannerCardProps> = ({
   onChangeResolution,
 }) => {
   const [showTuning, setShowTuning] = useState(false);
+  const [isDraggingImage, setIsDraggingImage] = useState(false);
   const photoInputRef = useRef<HTMLInputElement | null>(null);
   const primary = faces[0] ?? null;
   const primaryInfo = primary ? EMOTION_INFO[primary.className] : null;
   const feat = primary?.features;
+
+  const extractDroppedImageSrc = (dt: DataTransfer): string | null => {
+    const html = dt.getData('text/html');
+    if (html) {
+      const match = html.match(/<img[^>]+src=["']([^"']+)["']/i);
+      if (match?.[1]) {
+        return match[1].replace(/&amp;/g, '&');
+      }
+    }
+    const uriList = dt.getData('text/uri-list') || dt.getData('text/plain');
+    if (uriList) {
+      const line = uriList
+        .split(/\r?\n/)
+        .map((s) => s.trim())
+        .find((s) => s && !s.startsWith('#'));
+      if (
+        line &&
+        (line.startsWith('http://') ||
+          line.startsWith('https://') ||
+          line.startsWith('data:image/') ||
+          line.startsWith('blob:'))
+      ) {
+        return line;
+      }
+    }
+    return null;
+  };
+
+  const handleViewportDrop = (e: React.DragEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setIsDraggingImage(false);
+
+    const file = Array.from(e.dataTransfer.files ?? []).find((f) =>
+      f.type.startsWith('image/'),
+    );
+    if (file) {
+      const blobUrl = URL.createObjectURL(file);
+      onInspectImage(blobUrl, file.name, false);
+      return;
+    }
+
+    const src = extractDroppedImageSrc(e.dataTransfer);
+    if (!src) return;
+    if (src.startsWith('data:') || src.startsWith('blob:')) {
+      onInspectImage(src, 'Ảnh kéo thả', false);
+      return;
+    }
+    if (src.startsWith('http://') || src.startsWith('https://')) {
+      const proxied = `/api/image-proxy?url=${encodeURIComponent(src)}`;
+      onInspectImage(proxied, 'Ảnh kéo thả từ web', false);
+    }
+  };
 
   const handlePhotoUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -116,9 +170,6 @@ export const FaceScannerCard: React.FC<FaceScannerCardProps> = ({
             <h2 className="text-sm font-bold text-white sm:text-base">
               Mô hình Khuôn mặt FaceCNN (BBox + Đường nét + Confidence)
             </h2>
-            <p className="text-xs text-slate-400">
-              1 Mô hình FaceCNN — ResNet-18 1 kênh 96×96 (`results/runs/`) • Lưới 478 Điểm Mày–Mắt–Miệng
-            </p>
           </div>
         </div>
 
@@ -180,10 +231,29 @@ export const FaceScannerCard: React.FC<FaceScannerCardProps> = ({
         </button>
       </div>
 
-      {/* Viewport */}
+      {/* Viewport (hỗ trợ kéo thả ảnh từ máy hoặc từ tab trình duyệt khác) */}
       <div
         ref={viewportRef}
-        className="relative aspect-[4/5] w-full overflow-hidden rounded-xl border border-slate-800 bg-slate-950 sm:aspect-[4/3] lg:aspect-video"
+        onDragEnter={(e) => {
+          e.preventDefault();
+          setIsDraggingImage(true);
+        }}
+        onDragOver={(e) => {
+          e.preventDefault();
+          e.dataTransfer.dropEffect = 'copy';
+          if (!isDraggingImage) setIsDraggingImage(true);
+        }}
+        onDragLeave={(e) => {
+          if (!e.currentTarget.contains(e.relatedTarget as Node)) {
+            setIsDraggingImage(false);
+          }
+        }}
+        onDrop={handleViewportDrop}
+        className={`relative aspect-[4/5] w-full overflow-hidden rounded-xl border bg-slate-950 transition sm:aspect-[4/3] lg:aspect-video ${
+          isDraggingImage
+            ? 'border-2 border-dashed border-indigo-400 ring-2 ring-indigo-500/30'
+            : 'border-slate-800'
+        }`}
       >
         <video
           ref={videoRef}
@@ -241,6 +311,18 @@ export const FaceScannerCard: React.FC<FaceScannerCardProps> = ({
               <Camera className="h-4 w-4" />
               {modelStatus === 'ready' ? 'Bật Camera Ngay' : 'Đang nạp FaceCNN...'}
             </button>
+            <p className="text-[11px] text-slate-400">
+              Hoặc kéo thả trực tiếp ảnh từ máy / từ Google Images vào khung này
+            </p>
+          </div>
+        )}
+
+        {isDraggingImage && (
+          <div className="pointer-events-none absolute inset-0 z-20 flex flex-col items-center justify-center gap-2 bg-indigo-950/75 backdrop-blur-xs">
+            <ImagePlus className="h-10 w-10 text-indigo-300" />
+            <p className="text-sm font-semibold text-white">
+              Thả ảnh vào đây để nhận diện cảm xúc
+            </p>
           </div>
         )}
       </div>

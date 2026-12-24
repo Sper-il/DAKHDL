@@ -213,7 +213,17 @@ function fuseCnnWithFacialActionUnits(
   const browInnerUp = bs.browInnerUp ?? 0;
   const mouthStretch = 0.5 * ((bs.mouthStretchLeft ?? 0) + (bs.mouthStretchRight ?? 0));
   const mouthPress = 0.5 * ((bs.mouthPressLeft ?? 0) + (bs.mouthPressRight ?? 0));
-  const noseSneer = 0.5 * ((bs.noseSneerLeft ?? 0) + (bs.noseSneerRight ?? 0));
+  const noseSneerL = bs.noseSneerLeft ?? 0;
+  const noseSneerR = bs.noseSneerRight ?? 0;
+  const noseSneer = Math.max(0.5 * (noseSneerL + noseSneerR), 0.78 * Math.max(noseSneerL, noseSneerR));
+  const mouthUpperUpL = bs.mouthUpperUpLeft ?? 0;
+  const mouthUpperUpR = bs.mouthUpperUpRight ?? 0;
+  const mouthUpperUp = Math.max(
+    0.5 * (mouthUpperUpL + mouthUpperUpR),
+    0.78 * Math.max(mouthUpperUpL, mouthUpperUpR),
+  );
+  const eyeSquintDiff = Math.abs((bs.eyeSquintLeft ?? 0) - (bs.eyeSquintRight ?? 0));
+  const mouthShrugUpper = bs.mouthShrugUpper ?? 0;
   const mouthShrugLower = bs.mouthShrugLower ?? 0;
 
   const auBoost: Record<EmotionKey, number> = {
@@ -226,16 +236,36 @@ function fuseCnnWithFacialActionUnits(
     neutral: 0,
   };
 
-  // 1. Giận dữ (Angry): chau mày (AU4) + nhăn mũi (AU9) + mím môi (AU24) + nheo mắt (AU7)
+  // 1b. Ghê tởm (Disgust): nhăn mũi (AU9) + nhếch môi trên (AU10, kể cả lệch 1 bên) + đẩy môi / nheo lệch 1 mắt
+  const disgustSignal =
+    noseSneer * 1.45 +
+    mouthUpperUp * 1.1 +
+    mouthShrugUpper * 0.55 +
+    feat.mouthFrown * 0.45 +
+    (feat.lipAsymmetry > 0.14 ? feat.lipAsymmetry * 0.55 : 0) +
+    (eyeSquintDiff > 0.14 && feat.mouthSmile < 0.25 ? eyeSquintDiff * 0.45 : 0) +
+    (noseSneer > 0.1 ? mouthShrugLower * 0.4 : 0);
+  const isClearDisgust =
+    disgustSignal > 0.2 && feat.mouthSmile < 0.32 && feat.jawOpen < 0.48;
+
+  // 1. Giận dữ (Angry): chau mày (AU4) + mím môi (AU24) + nheo mắt (AU7)
+  // Không cộng boost Giận dữ nếu mặt đang có tín hiệu Ghê tởm rõ (AU9 + AU10)
   const angrySignal =
-    feat.browFurrow * 1.15 +
-    noseSneer * 0.85 +
-    mouthPress * 0.55 +
+    feat.browFurrow * 1.2 +
+    (feat.browFurrow > 0.16 ? noseSneer * 0.25 : 0) +
+    mouthPress * 0.6 +
     (feat.browFurrow > 0.14 ? feat.eyeSquint * 0.45 : 0);
-  if (angrySignal > 0.22 && feat.mouthSmile < 0.22) {
+  if (angrySignal > 0.22 && feat.mouthSmile < 0.22 && !isClearDisgust) {
     auBoost.angry += Math.min(1.8, angrySignal * 1.15);
     auBoost.happy -= 0.45;
     auBoost.neutral -= 0.4;
+  }
+
+  if (isClearDisgust) {
+    auBoost.disgust += Math.min(4.5, disgustSignal * 3.0);
+    auBoost.happy -= 0.5;
+    auBoost.neutral -= 0.7;
+    auBoost.angry -= 1.5;
   }
 
   // 2. Buồn (Sad): trễ khóe môi (AU15) + nhướn đầu lông mày trong (AU1) + cằm đẩy lên (AU17)
@@ -281,6 +311,14 @@ function fuseCnnWithFacialActionUnits(
   const out: Partial<Record<EmotionKey, number>> = {};
   for (const k of EMOTION_KEYS) {
     out[k] = cnnProbs[k] * Math.exp(strength * auBoost[k]);
+  }
+  if (isClearDisgust) {
+    out.disgust = Math.max(
+      out.disgust ?? 0,
+      (out.angry ?? 0) * 1.15,
+      (out.neutral ?? 0) * 1.15,
+      Math.min(0.85, disgustSignal * 1.25),
+    );
   }
   return normalizeProbabilities(out);
 }

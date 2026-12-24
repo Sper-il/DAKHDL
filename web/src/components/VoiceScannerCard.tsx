@@ -73,7 +73,7 @@ function fmtTime(sec: number): string {
 export const VoiceScannerCard: React.FC<VoiceScannerCardProps> = ({
   audioElRef,
   modelState,
-  activeModelName,
+  activeModelName: _activeModelName,
   error,
   isMicOn,
   isSpeaking,
@@ -146,9 +146,6 @@ export const VoiceScannerCard: React.FC<VoiceScannerCardProps> = ({
             <h2 className="text-sm font-bold text-white sm:text-base">
               Mô hình Giọng nói AudioCNN (Tần số + Nốt Trầm/Cao)
             </h2>
-            <p className="text-xs text-slate-400">
-              {activeModelName}
-            </p>
           </div>
         </div>
 
@@ -563,7 +560,7 @@ export const VoiceScannerCard: React.FC<VoiceScannerCardProps> = ({
       {demoVoices.length > 0 && (
         <div className="mt-3 border-t border-slate-800/80 pt-3">
           <p className="mb-2 text-[11px] font-semibold text-slate-400">
-            Nghe & phân tích nhanh tệp WAV từ tập <code className="text-cyan-300">data/</code> ({demoVoices.length} cảm xúc):
+            AUDIO NẠP SẴN:
           </p>
           <div className="flex gap-1.5 overflow-x-auto pb-1">
             {demoVoices.map((item) => {
@@ -611,9 +608,6 @@ export const VoiceScannerCard: React.FC<VoiceScannerCardProps> = ({
             {hasVoiceDisplay ? voiceDisplayInfo.emoji : '🎙️'}
           </span>
           <div>
-            <p className="text-[11px] text-slate-400">
-              Class & CNN Confidence của AudioCNN (`data/` + `results/runs/`)
-            </p>
             <p className="text-sm font-semibold text-slate-100">
               {hasVoiceDisplay
                 ? `${voiceDisplayInfo.labelVi} (${voiceDisplayInfo.labelEn})`
