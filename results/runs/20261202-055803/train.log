@@ -1,0 +1,93 @@
+2026-12-02 05:58:07 | Thiết bị: cuda | AMP: True | nhánh: face | số lớp: 7
+2026-12-02 05:58:07 | Cấu hình:
+name: face_resnet18_7c_10k_ft
+branch: face
+data_root: /content/data_10k
+splits_dir: null
+cache_dir: /content/cache
+num_classes: 7
+seed: 42
+device: auto
+model:
+  pretrained: true
+  remove_maxpool: false
+  input_size: 96
+  dropout: 0.35
+train:
+  epochs: 20
+  batch_size: 128
+  optimizer: adamw
+  lr: 0.0001
+  weight_decay: 0.0005
+  warmup_epochs: 3
+  min_lr_ratio: 0.01
+  label_smoothing: 0.1
+  class_weight: none
+  grad_clip: 1.0
+  amp: true
+  num_workers: 2
+  early_stop_patience: 10
+  early_stop_metric: val_macro_f1
+augment:
+  hflip: true
+  rotation: 10
+  translate: 0.05
+  erasing: 0.25
+  freq_mask: 16
+  time_mask: 24
+  n_masks: 2
+logging:
+  out_dir: /content/drive/MyDrive/runs_10c
+  log_every_steps: 50
+  param_every_steps: 10
+  hist_every_epochs: 1
+  tensorboard: true
+
+2026-12-02 05:58:07 | Đọc face_train.csv ...
+2026-12-02 05:58:08 |   train: 49000 mẫu | số mẫu mỗi lớp = [7000, 7000, 7000, 7000, 7000, 7000, 7000]
+2026-12-02 05:58:08 | Đọc face_val.csv ...
+2026-12-02 05:58:08 |   val: 10500 mẫu | số mẫu mỗi lớp = [1500, 1500, 1500, 1500, 1500, 1500, 1500]
+2026-12-02 05:58:08 | Đọc face_test.csv ...
+2026-12-02 05:58:08 |   test: 10500 mẫu | số mẫu mỗi lớp = [1500, 1500, 1500, 1500, 1500, 1500, 1500]
+2026-12-02 05:58:08 | Chuẩn hóa: mean=0.45974, std=0.26670
+2026-12-02 05:58:08 | Mô hình: 11,173,831 tham số (11,173,831 huấn luyện được)
+2026-12-02 05:58:08 | Trọng số lớp (none): angry=1.00, disgust=1.00, fear=1.00, happy=1.00, sad=1.00, surprise=1.00, neutral=1.00
+2026-12-02 05:58:09 | Fine-tune từ /content/drive/MyDrive/runs_10c/face_resnet18_7c_10k_20261202_044024/best.pt: nạp 122/122 tensor khớp kích thước
+2026-12-02 05:58:47 | Epoch 001/20 | lr 3.34e-05 | train loss 0.4865 acc 0.9870 | val loss 1.0161 acc 0.6986 macroF1 0.7010 | |grad| 0.833 | 37.0s  *tốt nhất*
+2026-12-02 05:59:24 | Epoch 002/20 | lr 6.68e-05 | train loss 0.4888 acc 0.9860 | val loss 1.0222 acc 0.6965 macroF1 0.6981 | |grad| 0.879 | 36.0s
+2026-12-02 06:00:05 | Epoch 003/20 | lr 1.00e-04 | train loss 0.4921 acc 0.9843 | val loss 1.0308 acc 0.6921 macroF1 0.6940 | |grad| 0.939 | 39.6s
+2026-12-02 06:00:44 | Epoch 004/20 | lr 9.92e-05 | train loss 0.4944 acc 0.9831 | val loss 1.0138 acc 0.6938 macroF1 0.6962 | |grad| 0.978 | 38.1s
+2026-12-02 06:01:24 | Epoch 005/20 | lr 9.67e-05 | train loss 0.4926 acc 0.9837 | val loss 1.0321 acc 0.6934 macroF1 0.6961 | |grad| 0.957 | 38.7s
+2026-12-02 06:02:05 | Epoch 006/20 | lr 9.26e-05 | train loss 0.4907 acc 0.9853 | val loss 1.0281 acc 0.6957 macroF1 0.6982 | |grad| 0.902 | 39.2s
+2026-12-02 06:02:43 | Epoch 007/20 | lr 8.71e-05 | train loss 0.4877 acc 0.9852 | val loss 1.0188 acc 0.6982 macroF1 0.7006 | |grad| 0.903 | 37.9s
+2026-12-02 06:03:25 | Epoch 008/20 | lr 8.03e-05 | train loss 0.4840 acc 0.9873 | val loss 1.0426 acc 0.6947 macroF1 0.6963 | |grad| 0.838 | 40.1s
+2026-12-02 06:04:06 | Epoch 009/20 | lr 7.26e-05 | train loss 0.4835 acc 0.9880 | val loss 1.0214 acc 0.6989 macroF1 0.7011 | |grad| 0.831 | 39.2s  *tốt nhất*
+2026-12-02 06:04:46 | Epoch 010/20 | lr 6.40e-05 | train loss 0.4798 acc 0.9896 | val loss 1.0243 acc 0.6970 macroF1 0.6993 | |grad| 0.748 | 39.1s
+2026-12-02 06:05:26 | Epoch 011/20 | lr 5.51e-05 | train loss 0.4778 acc 0.9902 | val loss 1.0223 acc 0.6944 macroF1 0.6958 | |grad| 0.726 | 39.3s
+2026-12-02 06:06:07 | Epoch 012/20 | lr 4.59e-05 | train loss 0.4749 acc 0.9917 | val loss 1.0320 acc 0.6913 macroF1 0.6935 | |grad| 0.662 | 39.4s
+2026-12-02 06:06:46 | Epoch 013/20 | lr 3.70e-05 | train loss 0.4733 acc 0.9922 | val loss 1.0017 acc 0.6968 macroF1 0.6989 | |grad| 0.648 | 38.1s
+2026-12-02 06:07:27 | Epoch 014/20 | lr 2.84e-05 | train loss 0.4718 acc 0.9922 | val loss 1.0106 acc 0.6980 macroF1 0.7002 | |grad| 0.612 | 39.5s
+2026-12-02 06:08:06 | Epoch 015/20 | lr 2.07e-05 | train loss 0.4689 acc 0.9939 | val loss 1.0035 acc 0.6982 macroF1 0.7002 | |grad| 0.561 | 38.0s
+2026-12-02 06:08:46 | Epoch 016/20 | lr 1.39e-05 | train loss 0.4686 acc 0.9940 | val loss 1.0081 acc 0.6980 macroF1 0.7002 | |grad| 0.556 | 38.6s
+2026-12-02 06:09:27 | Epoch 017/20 | lr 8.41e-06 | train loss 0.4665 acc 0.9948 | val loss 1.0021 acc 0.6995 macroF1 0.7014 | |grad| 0.498 | 39.7s  *tốt nhất*
+2026-12-02 06:10:08 | Epoch 018/20 | lr 4.34e-06 | train loss 0.4668 acc 0.9944 | val loss 1.0075 acc 0.6979 macroF1 0.6998 | |grad| 0.498 | 39.6s
+2026-12-02 06:10:48 | Epoch 019/20 | lr 1.84e-06 | train loss 0.4662 acc 0.9950 | val loss 0.9991 acc 0.6996 macroF1 0.7015 | |grad| 0.494 | 39.0s  *tốt nhất*
+2026-12-02 06:11:31 | Epoch 020/20 | lr 1.00e-06 | train loss 0.4651 acc 0.9956 | val loss 1.0069 acc 0.6986 macroF1 0.7005 | |grad| 0.462 | 41.5s
+2026-12-02 06:11:31 | Tải checkpoint tốt nhất (epoch 19, val_macro_f1=0.7015) để đánh giá cuối.
+2026-12-02 06:11:32 | [val] acc=0.6996 macro-F1=0.7015 bal-acc=0.6996 loss=0.9991
+2026-12-02 06:11:32 |     angry     P=0.604 R=0.636 F1=0.619 n=1500
+2026-12-02 06:11:32 |     disgust   P=0.981 R=0.590 F1=0.737 n=1500
+2026-12-02 06:11:32 |     fear      P=0.634 R=0.641 F1=0.638 n=1500
+2026-12-02 06:11:33 |     happy     P=0.783 R=0.917 F1=0.844 n=1500
+2026-12-02 06:11:33 |     sad       P=0.535 R=0.647 F1=0.586 n=1500
+2026-12-02 06:11:33 |     surprise  P=0.867 R=0.823 F1=0.844 n=1500
+2026-12-02 06:11:33 |     neutral   P=0.641 R=0.643 F1=0.642 n=1500
+2026-12-02 06:11:34 | [test] acc=0.7121 macro-F1=0.7140 bal-acc=0.7121 loss=0.9753
+2026-12-02 06:11:34 |     angry     P=0.638 R=0.668 F1=0.653 n=1500
+2026-12-02 06:11:34 |     disgust   P=0.978 R=0.639 F1=0.773 n=1500
+2026-12-02 06:11:34 |     fear      P=0.664 R=0.602 F1=0.631 n=1500
+2026-12-02 06:11:34 |     happy     P=0.775 R=0.907 F1=0.836 n=1500
+2026-12-02 06:11:34 |     sad       P=0.557 R=0.653 F1=0.601 n=1500
+2026-12-02 06:11:34 |     surprise  P=0.877 R=0.840 F1=0.858 n=1500
+2026-12-02 06:11:34 |     neutral   P=0.619 R=0.675 F1=0.646 n=1500
+2026-12-02 06:11:34 | Xong. Kết quả: /content/drive/MyDrive/runs_10c/face_resnet18_7c_10k_ft_20261202_055803/results.json

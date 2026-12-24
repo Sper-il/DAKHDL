@@ -73,10 +73,19 @@ results/runs/*/logs.txt
 # --- Legacy run dir (đã gộp sang results/runs/<timestamp>/ và đã xóa khỏi đĩa) ---
 /runs/
 /Run/
+/runs.zip
 
 # --- Logs ---
 *.log
 logs/
+
+# --- Allow-list 2 thư mục runs chính thức trong results/runs/ ---
+!results/runs/20261117-063812/
+!results/runs/20261117-063812/**
+!results/runs/20261202-055803/
+!results/runs/20261202-055803/**
+!results/runs/20261202-055803/tb/
+!results/runs/20261202-055803/tb/**
 
 # --- Secrets ---
 .env
