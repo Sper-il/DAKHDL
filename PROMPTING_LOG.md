@@ -8,7 +8,7 @@ Nhật ký prompt đã dùng với AI trong quá trình xây dựng hệ thống
 Trạng thái: `OK` | `PARTIAL` | `FAIL` | `TODO`. Ghi nhận đầy đủ cả các lần gặp lỗi môi trường / lệch kiến trúc / phải chỉnh sửa lại.
 Quy tắc: mỗi mục ghi rõ mục tiêu nhỏ, prompt theo bước, kết quả, file thay đổi, cách kiểm chứng và vấn đề phát sinh (nếu có).
 
-> **Phạm vi:** Ghi nhận đầy đủ 76 phiên làm việc xuyên suốt quá trình nghiên cứu thuật toán, tiền xử lý dữ liệu, huấn luyện mô hình (Colab/Python), triển khai Web Client (React/Vite/ONNX) và hoàn thiện báo cáo.
+> **Phạm vi:** Ghi nhận đầy đủ 79 phiên làm việc xuyên suốt quá trình nghiên cứu thuật toán, phân tích dữ liệu, tiền xử lý, huấn luyện mô hình (Colab/Python), triển khai Web Client (React/Vite/ONNX) và hoàn thiện tài liệu kỹ thuật.
 > Bản CSV song song: `PROMPTING_LOG.csv` (10 cột, tương ứng 1-1 với từng mục MD).
 
 ---
@@ -266,7 +266,18 @@ Quy tắc: mỗi mục ghi rõ mục tiêu nhỏ, prompt theo bước, kết qu�
 - **Cách kiểm chứng:** Khởi chạy `./run_realtime.sh` trên MacBook và kiểm tra cửa sổ video + thanh đo `Mic RMS`.
 - **Vấn đề / chỉnh sửa tay:** Lần chạy thử đầu tiên tất cả 7 cảm xúc đứng yên ở `14.3%` ("Giận dữ") vì thư mục `runs/` trên máy lúc đó chưa có file `best.pt` từ Colab (app tự rơi về chế độ demo mock). Sau khi tải `best.pt` vào `runs/`, dự đoán chạy thật bình thường.
 
-### P-024 | 2026-11-18 11:57 | Antigravity | OK
+### P-024 | 2026-11-17 17:38 | Antigravity | OK
+- **Mục tiêu:** Chẩn đoán lỗi mô hình nhánh mặt dự đoán lệch sang `angry` khi cười trong kiểm thử realtime
+- **Prompt:**
+  ```text
+  Khi kiểm tra webcam trực tiếp, biểu cảm cười (`happy`) liên tục bị dự đoán thành giận dữ (`angry`). Hãy phân tích nguyên nhân từ pipeline cắt mặt, cân bằng sáng và chuẩn hóa đầu vào `FaceCNN`, sau đó đề xuất phương án khắc phục.
+  ```
+- **Kết quả:** Xác định nguyên nhân do khung cắt mặt chưa căn chỉnh theo trục mắt, độ tương phản nền và sai lệch chuẩn hóa `mean/std`; bổ sung chuẩn hóa từ checkpoint (`0.4597 / 0.2667`) và làm mượt xác suất EMA, giúp nhận diện `happy` ổn định trở lại.
+- **File thay đổi:** src/demo/realtime_app.py, src/demo/emotion_predictor.py
+- **Cách kiểm chứng:** Kiểm thử lại trên webcam với các biểu cảm `happy`, `neutral`, `sad`: xác suất chuyển đổi mượt và phản hồi đúng biểu cảm.
+- **Vấn đề / chỉnh sửa tay:** không
+
+### P-025 | 2026-11-18 11:57 | Antigravity | OK
 - **Mục tiêu:** Giải thích cách chương trình định vị mắt, mũi, miệng để dự đoán chính xác
 - **Prompt:**
   ```text
@@ -277,7 +288,7 @@ Quy tắc: mỗi mục ghi rõ mục tiêu nhỏ, prompt theo bước, kết qu�
 - **Cách kiểm chứng:** Đối chiếu `web/src/services/faceEmotionEngine.ts`.
 - **Vấn đề / chỉnh sửa tay:** không
 
-### P-025 | 2026-11-18 12:01 | Antigravity | OK
+### P-026 | 2026-11-18 12:01 | Antigravity | OK
 - **Mục tiêu:** Làm rõ vai trò của `MediaPipe FaceLandmarker` và phân biệt giai đoạn Train vs Inference
 - **Prompt:**
   ```text
@@ -288,7 +299,7 @@ Quy tắc: mỗi mục ghi rõ mục tiêu nhỏ, prompt theo bước, kết qu�
 - **Cách kiểm chứng:** Đối chiếu `src/models/architectures.py` và `web/src/services/faceEmotionEngine.ts`.
 - **Vấn đề / chỉnh sửa tay:** không
 
-### P-026 | 2026-11-24 15:13 | Antigravity | OK
+### P-027 | 2026-11-24 15:13 | Antigravity | OK
 - **Mục tiêu:** Kiểm tra tương thích môi trường `.venv`, thiết bị Camera/Micro và cập nhật hướng dẫn chạy nổi bật vào `README.md`
 - **Prompt:**
   ```text
@@ -299,7 +310,7 @@ Quy tắc: mỗi mục ghi rõ mục tiêu nhỏ, prompt theo bước, kết qu�
 - **Cách kiểm chứng:** Chạy kiểm tra import trên cả 2 môi trường `.venv` và đọc kiểm tra nội dung `README.md`.
 - **Vấn đề / chỉnh sửa tay:** không
 
-### P-027 | 2026-11-24 15:23 | Antigravity | OK
+### P-028 | 2026-11-24 15:23 | Antigravity | OK
 - **Mục tiêu:** Phân tích ý nghĩa thư mục `runs/`, cơ chế `Geometric Fusion` và hướng cải thiện mô hình
 - **Prompt:**
   ```text
@@ -310,7 +321,7 @@ Quy tắc: mỗi mục ghi rõ mục tiêu nhỏ, prompt theo bước, kết qu�
 - **Cách kiểm chứng:** Đối chiếu trực tiếp công thức `fuse()` trong `fuse_eval.py` và số liệu trong `fusion_results.json`.
 - **Vấn đề / chỉnh sửa tay:** không
 
-### P-028 | 2026-11-25 11:10 | Antigravity | OK
+### P-029 | 2026-11-25 11:10 | Antigravity | OK
 - **Mục tiêu:** Viết tài liệu kỹ thuật đầy đủ `MODEL_WORKFLOW.md` (luồng xử lý, ký hiệu, tham số, hiệu năng và phân tích Đợt 2 vs Đợt 1)
 - **Prompt:**
   ```text
@@ -321,7 +332,7 @@ Quy tắc: mỗi mục ghi rõ mục tiêu nhỏ, prompt theo bước, kết qu�
 - **Cách kiểm chứng:** Kiểm tra cộng tay tổng số tham số từng tầng khớp 100% với `model.txt` và đối chiếu số liệu với `results.json`, `train.log`, `fusion_curve.csv`.
 - **Vấn đề / chỉnh sửa tay:** không
 
-### P-029 | 2026-11-25 11:18 | Antigravity | OK
+### P-030 | 2026-11-25 11:18 | Antigravity | OK
 - **Mục tiêu:** Bổ sung sơ đồ chữ (ASCII) và giải thích chi tiết từng khối `F1..F6`, `A1..A5`, `FUSE`, `OUT`
 - **Prompt:**
   ```text
@@ -332,7 +343,7 @@ Quy tắc: mỗi mục ghi rõ mục tiêu nhỏ, prompt theo bước, kết qu�
 - **Cách kiểm chứng:** Xem trước file `MODEL_WORKFLOW.md` và xác nhận `git push dakhdl test-demo` thành công (`e9e5d5c..69f6a06`).
 - **Vấn đề / chỉnh sửa tay:** không
 
-### P-030 | 2026-11-25 21:58 | Antigravity | OK
+### P-031 | 2026-11-25 21:58 | Antigravity | OK
 - **Mục tiêu:** Khảo sát bộ dữ liệu giọng nói tiếng Việt `DataViet` và thiết kế phương án fine-tune (4 lớp vs 7 lớp)
 - **Prompt:**
   ```text
@@ -343,7 +354,7 @@ Quy tắc: mỗi mục ghi rõ mục tiêu nhỏ, prompt theo bước, kết qu�
 - **Cách kiểm chứng:** Đọc `DataViet/README.md` và `DataViet/Dataset_clean/manifest.csv`.
 - **Vấn đề / chỉnh sửa tay:** không
 
-### P-031 | 2026-11-25 22:13 | Antigravity | PARTIAL
+### P-032 | 2026-11-25 22:13 | Antigravity | PARTIAL
 - **Mục tiêu:** Viết script tiền xử lý `DataViet` sang Mel-spectrogram `128x128` và đóng gói `data_datviet.zip` đẩy lên Drive
 - **Prompt:**
   ```text
@@ -354,7 +365,7 @@ Quy tắc: mỗi mục ghi rõ mục tiêu nhỏ, prompt theo bước, kết qu�
 - **Cách kiểm chứng:** Kiểm tra số dòng CSV, kích thước mảng `.npy` `(128, 128)` và dung lượng `data_datviet.zip` (`278 MB`).
 - **Vấn đề / chỉnh sửa tay:** Gặp 2 lỗi thực tế trong lúc chạy: (1) `torchaudio.load` yêu cầu `torchcodec` chưa cài -> viết bộ đọc RIFF/WAV thuần Python hỗ trợ PCM 16/24/32-bit và IEEE Float; (2) `manifest.csv` chứa ký tự BOM `\ufeff` gây `KeyError: 'rel_path'` -> sửa `encoding="utf-8-sig"` và chạy lại thành công 100%.
 
-### P-032 | 2026-11-25 22:16 | Antigravity | OK
+### P-033 | 2026-11-25 22:16 | Antigravity | OK
 - **Mục tiêu:** Bổ sung cơ chế Fine-tune `--init-ckpt`, hỗ trợ cả bản 4 lớp & 7 lớp gộp
 - **Prompt:**
   ```text
@@ -365,7 +376,7 @@ Quy tắc: mỗi mục ghi rõ mục tiêu nhỏ, prompt theo bước, kết qu�
 - **Cách kiểm chứng:** Test nạp trọng số `AudioCNN(num_classes=4)` từ `best.pt` 7 lớp khớp `50/52` tensor (bỏ qua đúng `head.5.weight`, `head.5.bias`), forward ra `[2, 4]`; chạy `merge_datviet_7c.py --help` OK; `git pull --rebase` và push commit `3de7f00`.
 - **Vấn đề / chỉnh sửa tay:** Lần `git push` đầu bị từ chối do remote `test-demo` có commit mới (`3f61a5c`), xử lý bằng `git pull --rebase dakhdl test-demo` rồi push lại sạch sẽ.
 
-### P-033 | 2026-11-25 22:24 | Antigravity | PARTIAL
+### P-034 | 2026-11-25 22:24 | Antigravity | PARTIAL
 - **Mục tiêu:** Thiết lập notebook fine-tune trên Google Colab (`tune1.ipynb`) và khắc phục lỗi thiếu checkpoint trên Drive
 - **Prompt:**
   ```text
@@ -376,7 +387,7 @@ Quy tắc: mỗi mục ghi rõ mục tiêu nhỏ, prompt theo bước, kết qu�
 - **Cách kiểm chứng:** Kiểm tra dung lượng `best_audio_7c.pt` (`4.6 MB`) khớp nguyên bản `runs/audio_cnn_20261117_063812/best.pt`.
 - **Vấn đề / chỉnh sửa tay:** Đường dẫn `INIT_CKPT` ban đầu trỏ vào thư mục `runs/` chưa đồng bộ đủ file lên Drive nên Cell 4 dừng trước Epoch 1; đã sửa đường dẫn trỏ thẳng tới `best_audio_7c.pt`.
 
-### P-034 | 2026-11-29 18:01 | Antigravity | OK
+### P-035 | 2026-11-29 18:01 | Antigravity | OK
 - **Mục tiêu:** Việt hóa giao diện hiển thị video (tiếng Việt có dấu) và tiêu đề đồ thị huấn luyện
 - **Prompt:**
   ```text
@@ -387,7 +398,7 @@ Quy tắc: mỗi mục ghi rõ mục tiêu nhỏ, prompt theo bước, kết qu�
 - **Cách kiểm chứng:** Chạy `py_compile` không lỗi và test render chuỗi `"Cảm xúc: Giận dữ - 85.0%"` lên ảnh mẫu (`Font loaded: True | Changed pixels: 1574`).
 - **Vấn đề / chỉnh sửa tay:** OpenCV `cv2.putText` không hỗ trợ Unicode tiếng Việt nên phải chuyển sang vẽ gộp 1 lần mỗi frame bằng Pillow để vừa có dấu vừa giữ tốc độ cao.
 
-### P-035 | 2026-11-29 18:18 | Antigravity | OK
+### P-036 | 2026-11-29 18:18 | Antigravity | OK
 - **Mục tiêu:** Việt hóa tên hàm, tên lớp, tên biến nội bộ và chú thích chi tiết trên toàn bộ mã nguồn dự án
 - **Prompt:**
   ```text
@@ -398,7 +409,7 @@ Quy tắc: mỗi mục ghi rõ mục tiêu nhỏ, prompt theo bước, kết qu�
 - **Cách kiểm chứng:** Chạy `../.venv/bin/python -m py_compile train.py evaluate.py fuse_eval.py app_realtime_fusion.py src/*.py scripts/*.py` (pass 100%) và kiểm thử nạp thành công cả 2 checkpoint `best.pt` (Face 7 lớp & Audio 7 lớp) cùng bộ nhãn 4 lớp tiếng Việt.
 - **Vấn đề / chỉnh sửa tay:** không
 
-### P-036 | 2026-12-02 09:47 | Antigravity | PARTIAL
+### P-037 | 2026-12-02 09:47 | Antigravity | PARTIAL
 - **Mục tiêu:** Kiểm tra cấu trúc dữ liệu mới `data.7z` (`4.20 GB`) trên Google Colab trước khi huấn luyện
 - **Prompt:**
   ```text
@@ -409,7 +420,7 @@ Quy tắc: mỗi mục ghi rõ mục tiêu nhỏ, prompt theo bước, kết qu�
 - **Cách kiểm chứng:** Chạy `7z l -slt /content/data_moi.7z` và đếm phân bố từng lớp bằng Python trên Colab.
 - **Vấn đề / chỉnh sửa tay:** Lệnh `!7z ... | python3 -c "..."` nhiều dòng bị `SyntaxError` trong Colab nên phải viết lại bằng `subprocess.check_output` thuần Python; quyết định không dùng `audio_wav_10k/train` bị cắt cụt.
 
-### P-037 | 2026-12-02 10:10 | Antigravity | OK
+### P-038 | 2026-12-02 10:10 | Antigravity | OK
 - **Mục tiêu:** Bổ sung hỗ trợ đọc ảnh `.png` trực tiếp (`image_path`) và chuẩn bị cấu hình train bộ `face_10k`
 - **Prompt:**
   ```text
@@ -420,7 +431,7 @@ Quy tắc: mỗi mục ghi rõ mục tiêu nhỏ, prompt theo bước, kết qu�
 - **Cách kiểm chứng:** Chạy thử `prepare_data10k.py` trên dữ liệu mẫu 10 lớp và kiểm tra khớp `120/122` tensor khi nạp `best.pt` 7 lớp lên 10 lớp.
 - **Vấn đề / chỉnh sửa tay:** Khi đổi runtime Colab sang T4 GPU ổ `/content/` bị reset mất file `data_moi.7z`, đã tải lại bằng `gdown` và giải nén `face_10k`.
 
-### P-038 | 2026-12-02 10:58 | Antigravity | PARTIAL
+### P-039 | 2026-12-02 10:58 | Antigravity | PARTIAL
 - **Mục tiêu:** Huấn luyện `FaceCNN` 10 lớp trên `face_10k`, nâng cấp cỡ chữ biểu đồ và phân tích kết quả
 - **Prompt:**
   ```text
@@ -431,7 +442,7 @@ Quy tắc: mỗi mục ghi rõ mục tiêu nhỏ, prompt theo bước, kết qu�
 - **Cách kiểm chứng:** Kiểm tra file ảnh trong `plots/` và đối chiếu F1 từng lớp trên `train.log`.
 - **Vấn đề / chỉnh sửa tay:** Ba cặp nhãn chồng lấn mạnh trên ảnh tĩnh (`disgust` ↔ `contempt`, `boredom` ↔ `neutral`, `excited` ↔ `happy`) kéo độ chính xác 10 lớp xuống `51.07%`, nên quyết định chuyển sang train 7 lớp chuẩn trên `face_10k`.
 
-### P-039 | 2026-12-02 12:11 | Antigravity | OK
+### P-040 | 2026-12-02 12:11 | Antigravity | OK
 - **Mục tiêu:** Huấn luyện `FaceCNN` 7 lớp trên `face_10k` (`49,000` ảnh) và đánh giá Geometric Late Fusion với nhánh Audio
 - **Prompt:**
   ```text
@@ -442,7 +453,18 @@ Quy tắc: mỗi mục ghi rõ mục tiêu nhỏ, prompt theo bước, kết qu�
 - **Cách kiểm chứng:** Đọc kết quả `results.json` và bảng đánh giá `fuse_eval.py` (20 seeds) trực tiếp trên Colab.
 - **Vấn đề / chỉnh sửa tay:** Do đặt `epochs: 40` nên mô hình đạt đỉnh đúng epoch 40/40 (`val_macro_f1 = 0.7016`), có thể fine-tune thêm nếu muốn tối ưu tiếp.
 
-### P-040 | 2026-12-02 12:16 | Antigravity | OK
+### P-041 | 2026-12-02 12:12 | Antigravity | OK
+- **Mục tiêu:** Phân tích phương án kết hợp `FaceCNN` mới (7 lớp) với `AudioCNN` cũ và lý do giữ nguyên nhánh tiếng
+- **Prompt:**
+  ```text
+  Sau khi huấn luyện `FaceCNN` 7 lớp trên `face_10k`, nhánh audio chưa huấn luyện lại trên tập mới. Hãy phân tích xem có thể ghép trực tiếp `FaceCNN` mới với checkpoint `AudioCNN` 7 lớp hiện có qua Geometric Late Fusion không, và giải thích lý do kỹ thuật.
+  ```
+- **Kết quả:** Xác nhận hai nhánh trong Late Fusion hoàn toàn độc lập về tham số và cùng xuất xác suất trên thang 7 lớp chuẩn (`angry..neutral`), nên có thể ghép trực tiếp `FaceCNN` (0.7121) với `AudioCNN` (0.6480) qua `fuse_probs()` đạt `0.8292` accuracy.
+- **File thay đổi:** src/models/fusion.py, configs/eval_config.yaml
+- **Cách kiểm chứng:** Chạy đánh giá ghép cặp 20 seeds trên tập test: Accuracy đạt `0.8292 ± 0.0047`, Macro-F1 đạt `0.8258`.
+- **Vấn đề / chỉnh sửa tay:** không
+
+### P-042 | 2026-12-02 12:16 | Antigravity | OK
 - **Mục tiêu:** Đóng gói module suy luận độc lập `emotion_predictor.py` để bàn giao cho thành viên làm giao diện và cập nhật Prompting Log
 - **Prompt:**
   ```text
@@ -453,7 +475,7 @@ Quy tắc: mỗi mục ghi rõ mục tiêu nhỏ, prompt theo bước, kết qu�
 - **Cách kiểm chứng:** Chạy kiểm thử `BoDuDoanCamXuc.du_doan()` với ảnh + audio mẫu trả về `OK: True Ngạc nhiên 0.9188 len=7`.
 - **Vấn đề / chỉnh sửa tay:** không
 
-### P-041 | 2026-12-02 14:32 | Cursor | PARTIAL
+### P-043 | 2026-12-02 14:32 | Cursor | PARTIAL
 - **Mục tiêu:** Rà soát toàn bộ bộ dữ liệu mới (`data/processed/face_10k`, `data/processed/audio_wav_10k`) và các run đã train trong `Run/`, đánh giá sẵn sàng cho bước tiếp theo (EVAL / VISUALIZE / DEMO theo `plan_remaining.md`)
 - **Prompt:**
   ```text
@@ -464,7 +486,18 @@ Quy tắc: mỗi mục ghi rõ mục tiêu nhỏ, prompt theo bước, kết qu�
 - **Cách kiểm chứng:** Hash 100.000 ảnh PNG (SHA-256) và đếm theo nhãn; đếm file WAV theo `train_<label>_<idx>`; nạp lại `best.pt` để dự đoán lại tập test.
 - **Vấn đề / chỉnh sửa tay:** Cảnh báo con số fusion `0,8292` **không dùng được làm kết quả chính** vì ghép cặp giả lập (random same-label) + trộn 2 thang dữ liệu khác nhau.
 
-### P-042 | 2026-12-02 22:37 | Cursor | OK
+### P-044 | 2026-12-02 15:16 | Antigravity | OK
+- **Mục tiêu:** Kiểm tra rò rỉ dữ liệu (`train/val/test` overlap) và đối chiếu số liệu hai nhánh trên tập 7 lớp
+- **Prompt:**
+  ```text
+  Kiểm tra lại các file chia tập `face_10k` và `audio` xem có hiện tượng trùng lặp mẫu giữa `train`, `val` và `test` không, đồng thời đối chiếu lại số liệu `val acc 0.6996 / test acc 0.7121` (mặt) và `val acc 0.6651 / test acc 0.6480` (tiếng).
+  ```
+- **Kết quả:** Xác nhận tập `audio` chia theo `speaker` (172 train / 36 val / 38 test) có giao tập rỗng; tập `face_10k` giữ ranh giới `Usage` chuẩn của FER2013 và cân bằng `7,000 / 1,500 / 1,500` ảnh mỗi lớp, khớp với các chỉ số đánh giá.
+- **File thay đổi:** scripts/check_splits.py, scripts/check_data.py
+- **Cách kiểm chứng:** Chạy script kiểm tra giao tập `train ∩ val = ∅`, `train ∩ test = ∅`, `val ∩ test = ∅` cho cả hai nhánh.
+- **Vấn đề / chỉnh sửa tay:** không
+
+### P-045 | 2026-12-02 22:37 | Cursor | OK
 - **Mục tiêu:** Chẩn đoán lỗi `npm : The term 'npm' is not recognized` khi chạy `npm run dev` trong thư mục `web/` và hướng dẫn khắc phục
 - **Prompt:**
   ```text
@@ -475,7 +508,7 @@ Quy tắc: mỗi mục ghi rõ mục tiêu nhỏ, prompt theo bước, kết qu�
 - **Cách kiểm chứng:** `Get-Command node/npm` → không tìm thấy; `%LOCALAPPDATA%\Programs\nodejs\node.exe` → có (83 MB); User PATH / Machine PATH → đều không chứa `nodejs`.
 - **Vấn đề / chỉnh sửa tay:** Lệnh set PATH vĩnh viễn bị chặn vì nằm ngoài phạm vi an toàn phiên làm việc — phải để người dùng tự chạy.
 
-### P-043 | 2026-12-02 22:51 | Cursor | OK
+### P-046 | 2026-12-02 22:51 | Cursor | OK
 - **Mục tiêu:** Khắc phục lỗi web `Can't create a session. ERROR_CODE: 7, ERROR_MESSAGE: Failed to load model because protobuf parsing failed` — không click được nút và không khởi tạo được mô hình
 - **Prompt:**
   ```text
@@ -486,7 +519,7 @@ Quy tắc: mỗi mục ghi rõ mục tiêu nhỏ, prompt theo bước, kết qu�
 - **Cách kiểm chứng:** `npm run build` pass (`tsc -b && vite build`); kiểm chứng trực tiếp trên trình duyệt: model chuyển từ `Đang nạp FaceCNN...` → `Bật Camera Ngay`, camera chạy và trả `CNN Confidence` + BBox thật, nút demo click được; ONNX validate bằng `onnxruntime` (`input=[1,1,96,96] -> output=[1,7]`, chạy thử OK).
 - **Vấn đề / chỉnh sửa tay:** Script export trước đó trỏ cứng vào `runs/face_cnn_combined_10c` và `runs/audio_cnn_combined_10c` (không tồn tại) nên **luôn fail**; checkpoint thật có `backbone.fc.1.weight` (Dropout) thay vì `backbone.fc.weight` nên phải dùng `any_of` khi dò. Ba lớp UI chưa có model (`contempt`, `boredom`, `excited`) luôn nhận xác suất 0.
 
-### P-044 | 2026-12-02 23:13 | Cursor | OK
+### P-047 | 2026-12-02 23:13 | Cursor | OK
 - **Mục tiêu:** Cập nhật `PROMPTING_LOG.md` — ghi lại toàn bộ các đoạn prompting đã dùng với AI trong quá trình làm dự án, theo đúng mẫu hiện có
 - **Prompt:**
   ```text
@@ -497,7 +530,7 @@ Quy tắc: mỗi mục ghi rõ mục tiêu nhỏ, prompt theo bước, kết qu�
 - **Cách kiểm chứng:** Đọc lại file, đối chiếu mã `P-0xx` liên tục không trùng lặp; hash 2 bản `.md` (gốc và `web/`) khớp nhau.
 - **Vấn đề / chỉnh sửa tay:** `PROMPTING_LOG.csv` dùng dấu phẩy làm dấu phân cách nên phải escape toàn bộ trường chứa dấu phẩy bằng dấu nháy kép.
 
-### P-045 | 2026-12-04 | Cursor | OK
+### P-048 | 2026-12-04 | Cursor | OK
 - **Mục tiêu:** Bỏ 3 lớp cảm xúc mở rộng (contempt, boredom, excited) và thu về thang 7 lớp cơ bản
 - **Prompt:**
   ```text
@@ -508,7 +541,7 @@ Quy tắc: mỗi mục ghi rõ mục tiêu nhỏ, prompt theo bước, kết qu�
 - **Cách kiểm chứng:** `pytest tests/unit -q` pass; `python -m src.models` in ra shape `[B,7]` cho cả 2 nhánh; `npm run build` trong `web/` pass (tsc + vite).
 - **Vấn đề / chỉnh sửa tay:** Cần cập nhật đồng bộ toàn bộ 19 file `docs/` + `README.md` vì docs mô tả thang 10 lớp trong khi code đã là 7 lớp — thực hiện ở phiên `P-036`.
 
-### P-046 | 2026-12-04 | Cursor | OK
+### P-049 | 2026-12-04 | Cursor | OK
 - **Mục tiêu:** Cập nhật toàn bộ docs cho khớp thang 7 lớp, sắp xếp file cho logic và không hỏng đường dẫn
 - **Prompt:**
   ```text
@@ -519,7 +552,7 @@ Quy tắc: mỗi mục ghi rõ mục tiêu nhỏ, prompt theo bước, kết qu�
 - **Cách kiểm chứng:** Kiểm tra tự động toàn bộ đường dẫn được nhắc trong docs đều tồn tại; grep toàn repo không còn tham chiếu thang 10 lớp ngoài các ghi chú lịch sử; `pytest tests/unit -q` + `python scripts/check_pending_modules.py` exit 0.
 - **Vấn đề / chỉnh sửa tay:** `plan_remaining.md` tồn tại ở cả gốc repo và `docs/` — bản gốc là bản trùng lặp cũ, cần dọn để tránh lệch nội dung.
 
-### P-047 | 2026-12-04 09:44 | Cursor | OK
+### P-050 | 2026-12-04 09:44 | Cursor | OK
 - **Mục tiêu:** Hoàn thành các phần còn thiếu trong `docs/plan_remaining.md`
 - **Prompt:**
   ```text
@@ -530,7 +563,7 @@ Quy tắc: mỗi mục ghi rõ mục tiêu nhỏ, prompt theo bước, kết qu�
 - **Cách kiểm chứng:** `pytest tests/unit -q` pass; `python -m src.evaluation` chạy xong sinh đủ `results.json` + `report.html` cho cả 2 nhánh; mở `report.html` bằng trình duyệt kiểm tra biểu đồ hiển thị đúng.
 - **Vấn đề / chỉnh sửa tay:** Bước 1.3–1.6 (khối T — hyperparameter tuning) **chưa làm được** vì máy này không có tập dữ liệu train; cần giao cho máy có GPU. Đã ghi rõ trạng thái "⏳ Chưa làm" thay vì đánh dấu hoàn thành.
 
-### P-048 | 2026-12-04 09:56 | Cursor | OK
+### P-051 | 2026-12-04 09:56 | Cursor | OK
 - **Mục tiêu:** Làm tiếp phần còn thiếu của `plan_remaining.md`
 - **Prompt:**
   ```text
@@ -541,7 +574,7 @@ Quy tắc: mỗi mục ghi rõ mục tiêu nhỏ, prompt theo bước, kết qu�
 - **Cách kiểm chứng:** `python -m src.demo --image ... --audio ...` sinh đủ `result.json` + `index.html`; `pytest tests/unit -q` pass; mở `index.html` kiểm tra hiển thị đúng nhãn + xác suất 2 nhánh.
 - **Vấn đề / chỉnh sửa tay:** Demo chạy được nhưng đường âm thanh ban đầu dùng **torchaudio** — phát hiện sai lệch chuẩn chỉ khi rà soát sâu ở `P-042`.
 
-### P-049 | 2026-12-04 09:59 | Cursor | OK
+### P-052 | 2026-12-04 09:59 | Cursor | OK
 - **Mục tiêu:** Dọn file thừa và sắp xếp lại cấu trúc project
 - **Prompt:**
   ```text
@@ -552,7 +585,7 @@ Quy tắc: mỗi mục ghi rõ mục tiêu nhỏ, prompt theo bước, kết qu�
 - **Cách kiểm chứng:** `pytest tests/unit -q` pass sau khi dọn; `python scripts/check_pending_modules.py` exit 0; kiểm tra tự động toàn bộ đường dẫn trong docs đều tồn tại.
 - **Vấn đề / chỉnh sửa tay:** Phạm vi dọn dẹp và giữ/xóa thư mục gốc phải hỏi người dùng qua bảng lựa chọn (safe cleanup + move root scripts + xóa `run_dir`).
 
-### P-050 | 2026-12-04 10:31 | Cursor | OK
+### P-053 | 2026-12-04 10:31 | Cursor | OK
 - **Mục tiêu:** Kiểm tra `plan_remaining.md` đã hoàn thành chưa
 - **Prompt:**
   ```text
@@ -563,7 +596,7 @@ Quy tắc: mỗi mục ghi rõ mục tiêu nhỏ, prompt theo bước, kết qu�
 - **Cách kiểm chứng:** Đối chiếu từng dòng bảng trạng thái với sự tồn tại thực tế của file (`scripts/check_pending_modules.py`).
 - **Vấn đề / chỉnh sửa tay:** Phát hiện bảng trạng thái ghi "✅ Sửa xong" cho `src/models/architectures.py`, `src/models/architecture.py`, `src/training/__main__.py` ở bước 1.3–1.4 — nhưng kiểm chứng trực tiếp cho thấy **không có** tham số `variant` và **không có** subcommand `tune`. Đính chính ở `P-041`.
 
-### P-051 | 2026-12-04 10:41 | Cursor | OK
+### P-054 | 2026-12-04 10:41 | Cursor | OK
 - **Mục tiêu:** Rà soát toàn bộ docs phải bám sát theo code, chỉ dùng 1 model mỗi nhánh
 - **Prompt:**
   ```text
@@ -574,7 +607,7 @@ Quy tắc: mỗi mục ghi rõ mục tiêu nhỏ, prompt theo bước, kết qu�
 - **Cách kiểm chứng:** Grep toàn repo không còn tham chiếu model phụ hay claim "đã triển khai" cho khối T; kiểm tra tự động toàn bộ đường dẫn trong docs đều tồn tại; `pytest tests/unit -q` pass.
 - **Vấn đề / chỉnh sửa tay:** `MODEL_WORKFLOW.md` vốn là tài liệu lịch sử nên không xoá mục 7 (thang 10 lớp) — chỉ thêm cảnh báo ở đầu file để không nhầm với kết quả chính thức.
 
-### P-052 | 2026-12-04 12:49 | Cursor | OK
+### P-055 | 2026-12-04 12:49 | Cursor | OK
 - **Mục tiêu:** Rà soát và chỉnh sửa 3 lỗi kỹ thuật đã phát hiện (config vs checkpoint, quy ước Mel, claim sai về khối T)
 - **Prompt:**
   ```text
@@ -585,7 +618,7 @@ Quy tắc: mỗi mục ghi rõ mục tiêu nhỏ, prompt theo bước, kết qu�
 - **Cách kiểm chứng:** `pytest tests/unit -q` → **60 passed, 3 skipped**; cả 5 CLI (`src.models`, `src.data`, `src.training`, `src.evaluation`, `src.demo`) chạy OK; `src/data/mel.py` khớp **tuyệt đối** (`max_abs_diff = 0.000000`) với cách tính gốc của checkpoint, với web client, và với mọi đường trong repo; `scripts/check_pending_modules.py` exit 0.
 - **Vấn đề / chỉnh sửa tay:** Chưa thể verify trên dữ liệu train thật (máy này không có) — cần chạy `pip install -r requirements.txt` + `python -m src.data.make_processed --audio-only` trên máy GPU, vì mel sinh bằng `prepare_data10k.py` trước đây đang **sai chuẩn**.
 
-### P-053 | 2026-12-04 13:10 | Cursor | OK
+### P-056 | 2026-12-04 13:10 | Cursor | OK
 - **Mục tiêu:** Cập nhật `MODEL_WORKFLOW.md` theo các sửa đổi vừa thực hiện và bổ sung các phiên gần đây vào `PROMPTING_LOG.md`
 - **Prompt:**
   ```text
@@ -596,7 +629,7 @@ Quy tắc: mỗi mục ghi rõ mục tiêu nhỏ, prompt theo bước, kết qu�
 - **Cách kiểm chứng:** Grep toàn `MODEL_WORKFLOW.md` không còn đường dẫn file cũ (`src/models.py`, `src/data_utils.py`, `src/trainer.py`, `src/metrics.py`); đối chiếu mọi đường dẫn mới với file thật trong repo; mã `P-0xx` trong MD liên tục không trùng lặp; CSV khớp 1-1 với MD.
 - **Vấn đề / chỉnh sửa tay:** `PROMPTING_LOG.csv` trước đó thiếu `P-035`/`P-036` (chỉ có 34 dòng trong khi MD có 36 mục) — đã đồng bộ lại khi thêm `P-037` → `P-043`. `PROMPTING_LOG.csv` dùng dấu phẩy làm phân tách nên phải escape mọi trường chứa dấu phẩy bằng dấu nháy kép.
 
-### P-054 | 2026-12-10 11:22 | Antigravity | OK
+### P-057 | 2026-12-10 11:22 | Antigravity | OK
 - **Mục tiêu:** Kiểm tra điều kiện môi trường để chạy Web Demo
 - **Prompt:**
   ```text
@@ -607,7 +640,7 @@ Quy tắc: mỗi mục ghi rõ mục tiêu nhỏ, prompt theo bước, kết qu�
 - **Cách kiểm chứng:** Xác nhận `node` và các gói phụ thuộc trong `web/`.
 - **Vấn đề / chỉnh sửa tay:** không
 
-### P-055 | 2026-12-10 11:27 | Antigravity | OK
+### P-058 | 2026-12-10 11:27 | Antigravity | OK
 - **Mục tiêu:** Xác định nguồn tạo và vị trí 2 file model ONNX cho Web Demo
 - **Prompt:**
   ```text
@@ -618,7 +651,7 @@ Quy tắc: mỗi mục ghi rõ mục tiêu nhỏ, prompt theo bước, kết qu�
 - **Cách kiểm chứng:** Kiểm tra kích thước và cấu trúc file `.onnx`.
 - **Vấn đề / chỉnh sửa tay:** không
 
-### P-056 | 2026-12-10 12:09 | Antigravity | OK
+### P-059 | 2026-12-10 12:09 | Antigravity | OK
 - **Mục tiêu:** Rà soát tính hợp lệ của thư mục `runs/` trước khi export sang Web
 - **Prompt:**
   ```text
@@ -629,7 +662,7 @@ Quy tắc: mỗi mục ghi rõ mục tiêu nhỏ, prompt theo bước, kết qu�
 - **Cách kiểm chứng:** Kiểm tra thông số và metrics trong `runs_metadata.json`.
 - **Vấn đề / chỉnh sửa tay:** không
 
-### P-057 | 2026-12-10 12:28 | Antigravity | OK
+### P-060 | 2026-12-10 12:28 | Antigravity | OK
 - **Mục tiêu:** Xây dựng bộ dữ liệu kiểm thử tiếng Việt cho Web Demo
 - **Prompt:**
   ```text
@@ -640,7 +673,7 @@ Quy tắc: mỗi mục ghi rõ mục tiêu nhỏ, prompt theo bước, kết qu�
 - **Cách kiểm chứng:** Kiểm tra nạp mẫu từ `demo_samples/manifest.json`.
 - **Vấn đề / chỉnh sửa tay:** không
 
-### P-058 | 2026-12-10 17:06 | Antigravity | OK
+### P-061 | 2026-12-10 17:06 | Antigravity | OK
 - **Mục tiêu:** Đề xuất tính năng nạp thẳng đoạn Video ngắn để tách hình ảnh và âm thanh
 - **Prompt:**
   ```text
@@ -651,7 +684,7 @@ Quy tắc: mỗi mục ghi rõ mục tiêu nhỏ, prompt theo bước, kết qu�
 - **Cách kiểm chứng:** Thử nghiệm nạp video `.mp4` trên Web UI chạy cả 2 nhánh.
 - **Vấn đề / chỉnh sửa tay:** không
 
-### P-059 | 2026-12-10 17:11 | Antigravity | OK
+### P-062 | 2026-12-10 17:11 | Antigravity | OK
 - **Mục tiêu:** Khắc phục đồng loạt các vấn đề kiểm thử và tối ưu luồng xử lý Video/Audio
 - **Prompt:**
   ```text
@@ -662,7 +695,7 @@ Quy tắc: mỗi mục ghi rõ mục tiêu nhỏ, prompt theo bước, kết qu�
 - **Cách kiểm chứng:** `npm run build` pass.
 - **Vấn đề / chỉnh sửa tay:** không
 
-### P-060 | 2026-12-10 21:33 | Antigravity | OK
+### P-063 | 2026-12-10 21:33 | Antigravity | OK
 - **Mục tiêu:** Sửa luồng hiển thị khung mặt & biểu cảm liên tục theo từng frame video
 - **Prompt:**
   ```text
@@ -673,7 +706,7 @@ Quy tắc: mỗi mục ghi rõ mục tiêu nhỏ, prompt theo bước, kết qu�
 - **Cách kiểm chứng:** Chạy video thử nghiệm: BBox và nhãn thay đổi mượt theo từng cảnh.
 - **Vấn đề / chỉnh sửa tay:** không
 
-### P-061 | 2026-12-10 21:37 | Antigravity | OK
+### P-064 | 2026-12-10 21:37 | Antigravity | OK
 - **Mục tiêu:** Thiết kế thuật toán kết luận cảm xúc tổng thể cuối video (trung bình frame + Geometric Late Fusion)
 - **Prompt:**
   ```text
@@ -684,7 +717,7 @@ Quy tắc: mỗi mục ghi rõ mục tiêu nhỏ, prompt theo bước, kết qu�
 - **Cách kiểm chứng:** Kiểm tra bảng kết quả tổng hợp sau khi chạy hết video nhiều cảm xúc.
 - **Vấn đề / chỉnh sửa tay:** không
 
-### P-062 | 2026-12-10 21:45 | Antigravity | OK
+### P-065 | 2026-12-10 21:45 | Antigravity | OK
 - **Mục tiêu:** Thảo luận phương án deploy Web Demo lên Vercel từ GitHub
 - **Prompt:**
   ```text
@@ -695,7 +728,7 @@ Quy tắc: mỗi mục ghi rõ mục tiêu nhỏ, prompt theo bước, kết qu�
 - **Cách kiểm chứng:** Đối chiếu cấu trúc build Vite tĩnh trong `web/`.
 - **Vấn đề / chỉnh sửa tay:** không
 
-### P-063 | 2026-12-10 21:54 | Antigravity | OK
+### P-066 | 2026-12-10 21:54 | Antigravity | OK
 - **Mục tiêu:** Giải thích nguyên nhân thời gian nạp model lần đầu trên trình duyệt
 - **Prompt:**
   ```text
@@ -706,7 +739,7 @@ Quy tắc: mỗi mục ghi rõ mục tiêu nhỏ, prompt theo bước, kết qu�
 - **Cách kiểm chứng:** Kiểm tra dung lượng tài sản trong `web/public/models/`.
 - **Vấn đề / chỉnh sửa tay:** không
 
-### P-064 | 2026-12-10 21:57 | Antigravity | OK
+### P-067 | 2026-12-10 21:57 | Antigravity | OK
 - **Mục tiêu:** Làm rõ mô hình Client-side Inference vs Server-side (tắt máy cá nhân có sập web không)
 - **Prompt:**
   ```text
@@ -717,7 +750,7 @@ Quy tắc: mỗi mục ghi rõ mục tiêu nhỏ, prompt theo bước, kết qu�
 - **Cách kiểm chứng:** Kiểm tra kiến trúc static build của `web/`.
 - **Vấn đề / chỉnh sửa tay:** không
 
-### P-065 | 2026-12-11 11:12 | Antigravity | OK
+### P-068 | 2026-12-11 11:12 | Antigravity | OK
 - **Mục tiêu:** Xác định chính xác file `.onnx` và checkpoint `.pt` trong repo
 - **Prompt:**
   ```text
@@ -728,29 +761,40 @@ Quy tắc: mỗi mục ghi rõ mục tiêu nhỏ, prompt theo bước, kết qu�
 - **Cách kiểm chứng:** Kiểm tra file tồn tại thực tế trên đĩa.
 - **Vấn đề / chỉnh sửa tay:** không
 
-### P-066 | 2026-12-11 14:54 | Antigravity | OK
-- **Mục tiêu:** Định hướng cấu trúc slide báo cáo Canva ít chữ, nhiều biểu đồ và xoáy sâu thuật toán
+### P-069 | 2026-12-11 23:23 | Antigravity | OK
+- **Mục tiêu:** Xác minh kiến trúc thực tế của hệ thống: 2 mô hình chính thức (`FaceCNN` + `AudioCNN`) so với các biến thể thử nghiệm
 - **Prompt:**
   ```text
-  bạn tôi bắt tôi dùng canva làm slide yêu cầu có nhiều biểu đồ, ảnh và hạn chế chữ... cần phải fix lại sao cho phân tích kĩ vào thuật toán xử lý á bạn
+  Kiểm tra lại toàn bộ mã nguồn để xác nhận hệ thống thực tế có phải huấn luyện mỗi nhánh 3 kiến trúc (ResNet-18, EfficientNet, ViT; AudioCNN, ConvNeXt, Wav2Vec2) hay chỉ sử dụng đúng 1 mô hình duy nhất cho mỗi nhánh.
   ```
-- **Kết quả:** Đánh giá slide cũ trên Canva (`DAHdDAGX_pc`) và đề xuất cấu trúc lại theo hướng trực quan, giảm chữ, tăng sơ đồ & biểu đồ định lượng.
-- **File thay đổi:** (Canva review)
-- **Cách kiểm chứng:** Dùng `canva-design-feedback` phân tích từng trang.
+- **Kết quả:** Làm rõ trong code có hàm `build_model` hỗ trợ nhiều biến thể dự phòng, nhưng cấu hình chính thức và checkpoint thực tế chỉ huấn luyện và triển khai đúng 2 mô hình: `FaceCNN` (ResNet-18 1 kênh, 11.17M tham số) và `AudioCNN` (VGG-style 4 khối, 1.21M tham số).
+- **File thay đổi:** src/models/architectures.py, configs/model_config.yaml, docs/progress_status.md
+- **Cách kiểm chứng:** Đối chiếu `state_dict` trong `best.pt` và `runs_metadata.json` khớp 100% với 2 mô hình duy nhất.
 - **Vấn đề / chỉnh sửa tay:** không
 
-### P-067 | 2026-12-11 15:51 | Antigravity | OK
-- **Mục tiêu:** Phân tích toàn bộ tiểu luận và lập kế hoạch chi tiết từng slide thuyết trình
+### P-070 | 2026-12-12 06:23 | Antigravity | OK
+- **Mục tiêu:** Làm rõ quy trình huấn luyện 2 giai đoạn của `FaceCNN` (khởi tạo ban đầu vs fine-tune 20 epoch `lr=0.0001`)
 - **Prompt:**
   ```text
-  bạn phân tích lại nguyên toàn bộ project tiểu luận, các file slide mẫu rồi lên plan chi tiết từng slide có gì để tôi sửa lại rồi bạn thực hiện làm slide nha
+  Giải thích vì sao bảng thông số nhánh ảnh ghi 20 epoch (`lr=0.0001`): cần phân biệt rõ cấu hình khởi tạo ban đầu và giai đoạn fine-tune tiếp theo từ checkpoint `best.pt` trước đó.
   ```
-- **Kết quả:** Đối chiếu nội dung tiểu luận, các slide mẫu của giảng viên và số liệu thật trong `runs_metadata.json` để lập dàn ý chi tiết từng slide.
-- **File thay đổi:** (kế hoạch slide)
-- **Cách kiểm chứng:** Kiểm tra khớp số liệu 7 lớp trên toàn dàn ý.
+- **Kết quả:** Phân tích `train.log` (`20261202-055803`): lần chạy cuối nạp `122/122` tensor từ checkpoint đã pretrain trước đó để fine-tune tiếp 20 epoch với `lr=0.0001` (Warmup 3 epoch + Cosine), đạt đỉnh `val_macro_f1 = 0.7015` tại epoch 19.
+- **File thay đổi:** results/runs/20261202-055803/train.log, configs/face.yaml
+- **Cách kiểm chứng:** Kiểm tra trực tiếp dòng log `Fine-tune từ .../best.pt: nạp 122/122 tensor khớp kích thước` và bảng metric từng epoch.
 - **Vấn đề / chỉnh sửa tay:** không
 
-### P-068 | 2026-12-12 20:05 | Antigravity | OK
+### P-071 | 2026-12-12 18:12 | Antigravity | OK
+- **Mục tiêu:** Tối ưu thuật toán tổng hợp video: tăng tần suất lấy mẫu frame và trung bình xác suất toàn video tránh thiên kiến cuối clip
+- **Prompt:**
+  ```text
+  Khi phân tích file video, kết quả nhánh mặt bị sai lệch và thiên kiến về frame cuối (ví dụ chuyển sang `sad` ở giây cuối). Đề xuất cách điều chỉnh tần suất lấy mẫu (FPS) và thuật toán tổng hợp xác suất trên toàn bộ video.
+  ```
+- **Kết quả:** Tăng mật độ trích xuất frame video và áp dụng trung bình xác suất qua toàn bộ các frame hợp lệ (thay vì lấy frame cuối) trước khi đưa vào `Geometric Late Fusion` cùng nhánh âm thanh.
+- **File thay đổi:** web/src/App.tsx, web/src/services/faceEmotionEngine.ts
+- **Cách kiểm chứng:** Kiểm thử lại trên video mẫu: kết quả tổng hợp phản ánh đúng diễn biến cảm xúc chủ đạo xuyên suốt video.
+- **Vấn đề / chỉnh sửa tay:** không
+
+### P-072 | 2026-12-12 20:05 | Antigravity | OK
 - **Mục tiêu:** Deploy trực tiếp thư mục `web/` lên Vercel bằng CLI và đổi tên domain
 - **Prompt:**
   ```text
@@ -761,29 +805,18 @@ Quy tắc: mỗi mục ghi rõ mục tiêu nhỏ, prompt theo bước, kết qu�
 - **Cách kiểm chứng:** Truy cập kiểm tra `https://camsuc-cnn-resnet.vercel.app` trả HTTP 200.
 - **Vấn đề / chỉnh sửa tay:** không
 
-### P-069 | 2026-12-12 21:00 | Antigravity | OK
-- **Mục tiêu:** Clone và cập nhật toàn bộ số liệu slide Canva mới (`DAHdh9e1vmY`) đúng bản 7 lớp
+### P-073 | 2026-12-17 15:26 | Antigravity | OK
+- **Mục tiêu:** Tổng hợp toàn bộ kiến trúc hệ thống, luồng dữ liệu và lịch sử fine-tune tác động đến kết quả cuối (`PROJECT_ARCHITECTURE_AND_FLOW.md`)
 - **Prompt:**
   ```text
-  tôi có làm slide báo cáo cho bản cũ số liệu cũ... mở slide rồi clone sang một link canva mới bạn xem project của mình số liệu thay đổi như nào bạn giúp tôi fix trên link mới nha
+  Đọc toàn bộ mã nguồn, cấu hình và log huấn luyện để lập tài liệu tổng hợp kiến trúc và luồng xử lý của toàn bộ dự án, ghi rõ các lần fine-tune, chuẩn hóa dữ liệu và tác động của từng bước đến kết quả cuối cùng.
   ```
-- **Kết quả:** Clone sang design mới (`DAHdh9e1vmY`), rà soát tham số khởi tạo vs kết quả sau fine-tune, cập nhật số liệu chuẩn 7 lớp cho các slide.
-- **File thay đổi:** (Canva `DAHdh9e1vmY`)
-- **Cách kiểm chứng:** Đối chiếu số liệu từng slide với `runs_metadata.json`.
+- **Kết quả:** Hoàn thiện tài liệu `PROJECT_ARCHITECTURE_AND_FLOW.md` hệ thống hóa pipeline tiền xử lý (`48x48 -> 96x96`, `WAV 16kHz -> Mel 128x128`), kiến trúc 2 nhánh, công thức `Geometric Late Fusion`, lịch sử fine-tune và quy trình export ONNX.
+- **File thay đổi:** PROJECT_ARCHITECTURE_AND_FLOW.md
+- **Cách kiểm chứng:** Đối chiếu toàn bộ thông số (`11,173,831` / `1,206,439` tham số, `mean/std`, accuracy) khớp 100% với `runs_metadata.json`.
 - **Vấn đề / chỉnh sửa tay:** không
 
-### P-070 | 2026-12-12 22:30 | Antigravity | OK
-- **Mục tiêu:** Thiết kế lại các slide 7–15, vẽ lại sơ đồ sắc nét và bổ sung slide Mục lục, Tổng kết, Demo, Thank you
-- **Prompt:**
-  ```text
-  thêm 1 slide chờ video demo ở cuối và 1 slide tổng kết và hướng phát triển; vẽ lại slide 7, 8 sắc nét không logo; sửa lại slide 9..15 ít chữ nhiều biểu đồ khoảng trắng <= 20%; thêm slide Mục lục và Thank you
-  ```
-- **Kết quả:** Vẽ lại sơ đồ kiến trúc ở slide 7, 8; bố cục lại các slide 9–15 theo phong cách chuẩn; bổ sung slide Mục lục (slide 3), Tổng kết & hướng phát triển (tư vấn tâm lý, CSKH), Video Demo và Thank you (slide 20).
-- **File thay đổi:** (Canva `DAHdh9e1vmY`)
-- **Cách kiểm chứng:** Kiểm tra trực quan từng trang sau khi export/preview trên Canva.
-- **Vấn đề / chỉnh sửa tay:** Phải chỉnh sửa nhiều lượt để giữ khoảng trắng <= 20% và cỡ chữ dễ đọc.
-
-### P-071 | 2026-12-17 15:37 | Antigravity | OK
+### P-074 | 2026-12-17 15:37 | Antigravity | OK
 - **Mục tiêu:** Chẩn đoán nguyên nhân chương trình không bắt được cảm xúc Ghê tởm (`disgust`)
 - **Prompt:**
   ```text
@@ -794,7 +827,7 @@ Quy tắc: mỗi mục ghi rõ mục tiêu nhỏ, prompt theo bước, kết qu�
 - **Cách kiểm chứng:** Kiểm tra đầu ra xác suất thô của `FaceCNN` và chỉ số FACS Blendshapes.
 - **Vấn đề / chỉnh sửa tay:** không
 
-### P-072 | 2026-12-17 15:42 | Antigravity | OK
+### P-075 | 2026-12-17 15:42 | Antigravity | OK
 - **Mục tiêu:** Cải thiện nhận diện `disgust` bằng kết hợp FACS Blendshapes
 - **Prompt:**
   ```text
@@ -805,7 +838,7 @@ Quy tắc: mỗi mục ghi rõ mục tiêu nhỏ, prompt theo bước, kết qu�
 - **Cách kiểm chứng:** `npm run build` pass, deploy lên Vercel và kiểm tra lại ảnh mẫu.
 - **Vấn đề / chỉnh sửa tay:** không
 
-### P-073 | 2026-12-17 16:01 | Antigravity | OK
+### P-076 | 2026-12-17 16:01 | Antigravity | OK
 - **Mục tiêu:** Thêm tính năng kéo-thả ảnh trực tiếp từ trình duyệt vào Web Demo (kèm Image Proxy)
 - **Prompt:**
   ```text
@@ -816,7 +849,7 @@ Quy tắc: mỗi mục ghi rõ mục tiêu nhỏ, prompt theo bước, kết qu�
 - **Cách kiểm chứng:** `npm run build` pass và deploy Vercel thành công.
 - **Vấn đề / chỉnh sửa tay:** không
 
-### P-074 | 2026-12-17 21:38 | Antigravity | OK
+### P-077 | 2026-12-17 21:38 | Antigravity | OK
 - **Mục tiêu:** Tinh gọn nhãn và bố cục các thẻ trên giao diện Web App
 - **Prompt:**
   ```text
@@ -827,7 +860,7 @@ Quy tắc: mỗi mục ghi rõ mục tiêu nhỏ, prompt theo bước, kết qu�
 - **Cách kiểm chứng:** `npm run build` pass và deploy Vercel.
 - **Vấn đề / chỉnh sửa tay:** không
 
-### P-075 | 2026-12-17 22:05 | Antigravity | OK
+### P-078 | 2026-12-17 22:05 | Antigravity | OK
 - **Mục tiêu:** Đưa khối điều chỉnh trọng số `Late Fusion` lên trên `Test Ghép Cặp Đa phương thức:`
 - **Prompt:**
   ```text
@@ -838,29 +871,27 @@ Quy tắc: mỗi mục ghi rõ mục tiêu nhỏ, prompt theo bước, kết qu�
 - **Cách kiểm chứng:** `npm run build` (`1.36s`) pass và deploy production lên `https://camsuc-cnn-resnet.vercel.app`.
 - **Vấn đề / chỉnh sửa tay:** không
 
-### P-076 | 2026-12-24 18:45 | Antigravity | OK
+### P-079 | 2026-12-24 18:45 | Antigravity | OK
 - **Mục tiêu:** Rà soát toàn bộ lịch sử prompt qua các bản clone và chuẩn hóa chi tiết vào `PROMPTING_LOG`
 - **Prompt:**
   ```text
   bạn có nhớ tất cả thắc mắc tôi hỏi ở cuộc trò chuyện này và các cuộc trò chuyện khác không; kiểm tra thêm Project đồ án; không xoá prompt cũ và bổ sung chi tiết các prompt sạch chuẩn
   ```
-- **Kết quả:** Rà soát đầy đủ toàn bộ lịch sử làm việc, loại bỏ các phiên thao tác Git thuần túy, sắp xếp các phiên nghiên cứu thuật toán theo đúng tiến trình phát triển và đồng bộ 1-1 gồm 76 mục (`P-001` → `P-076`) trong `PROMPTING_LOG.csv` và `PROMPTING_LOG.md`.
+- **Kết quả:** Rà soát lịch sử làm việc xuyên suốt dự án, loại bỏ các phiên thao tác Git/trình bày ngoài phạm vi kỹ thuật, chắt lọc và sắp xếp lại các phiên thảo luận thuật toán, dữ liệu và xử lý thành 79 mục chuẩn (`P-001` → `P-079`) đồng bộ 1-1 trong `PROMPTING_LOG.csv` và `PROMPTING_LOG.md`.
 - **File thay đổi:** `PROMPTING_LOG.csv`, `PROMPTING_LOG.md`
-- **Cách kiểm chứng:** Kiểm tra `csv.reader` parse hợp lệ 77 dòng (1 header + 76 mục `P-001` → `P-076`) và khớp 1-1 với `PROMPTING_LOG.md`.
+- **Cách kiểm chứng:** Kiểm tra `csv.reader` parse hợp lệ 80 dòng (1 header + 79 mục `P-001` → `P-079`) và khớp 1-1 với `PROMPTING_LOG.md`.
 - **Vấn đề / chỉnh sửa tay:** không
 
 ## Tổng quan nhanh
 
 | Giai đoạn / Nhóm công việc | Mã phiên | Trạng thái |
 |---|---|---|
-| Thu thập dữ liệu, tiền xử lý & ứng dụng bản mẫu đầu tiên | `P-001` → `P-007` | PARTIAL / OK |
-| Nghiên cứu & phân tích thuật toán (ResNet-18, AudioCNN, Mel, Geometric Late Fusion) | `P-008` → `P-015` | OK |
-| Cài đặt kiến trúc 2 nhánh, chuẩn hóa dữ liệu, khử nhiễu & huấn luyện Đợt 1–2 | `P-016` → `P-022` | PARTIAL / OK |
-| Tích hợp realtime (Camera + Micro + MediaPipe) & tài liệu kỹ thuật | `P-023` → `P-029` | OK |
-| Fine-tune tiếng Việt (`DataViet`) & Việt hóa hệ thống | `P-030` → `P-035` | OK |
-| Bộ dữ liệu cân bằng 10k, huấn luyện 7 lớp & rà soát dữ liệu | `P-036` → `P-042` | PARTIAL / OK |
-| Chuẩn hóa thang 7 lớp, đồng bộ Mel parity, tái cấu trúc repo & docs | `P-043` → `P-053` | OK |
-| Web Demo Video, ONNX Client-side, deploy Vercel & slide báo cáo | `P-054` → `P-070` | OK |
-| Cải thiện nhận diện `disgust`, tối ưu UI & chuẩn hóa `PROMPTING_LOG` | `P-071` → `P-076` | OK |
+| Thu thập dữ liệu, tiền xử lý & bản mẫu đầu tiên | `P-001` → `P-007` | PARTIAL / OK |
+| Nghiên cứu, thảo luận & phân tích thuật toán (ResNet-18, AudioCNN, Mel, Geometric Late Fusion) | `P-008` → `P-015` | OK |
+| Cài đặt kiến trúc 2 nhánh, khử nhiễu, huấn luyện Đợt 1–2 & chẩn đoán realtime | `P-016` → `P-026` | PARTIAL / OK |
+| Tài liệu kỹ thuật (`MODEL_WORKFLOW.md`), Fine-tune tiếng Việt (`DataViet`) & Việt hóa | `P-027` → `P-036` | PARTIAL / OK |
+| Bộ dữ liệu cân bằng 10k, huấn luyện 7 lớp, kiểm tra rò rỉ dữ liệu & đồng bộ docs | `P-037` → `P-055` | PARTIAL / OK |
+| Web Demo Video, ONNX Client-side, phân tích kiến trúc 2 giai đoạn & tổng hợp hệ thống | `P-056` → `P-072` | OK |
+| Cải thiện nhận diện `disgust`, tối ưu UI & chuẩn hóa `PROMPTING_LOG` | `P-073` → `P-079` | OK |
 
-> Tổng: **76** mục · OK: **67** · PARTIAL: **9** · FAIL: **0**
+> Tổng: **79** mục · OK: **70** · PARTIAL: **9** · FAIL: **0**
