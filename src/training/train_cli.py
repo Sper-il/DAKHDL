@@ -162,7 +162,34 @@ def main() -> None:
     parser.add_argument("--train-limit", type=int, default=0, help="Chỉ dùng cho smoke run (>0 = giới hạn mẫu train)")
     parser.add_argument("--val-limit", type=int, default=0, help="Chỉ dùng cho smoke run (>0 = giới hạn mẫu validation)")
     parser.add_argument("--early-stopping-patience", type=int, default=None)
+    parser.add_argument("--log-file", type=Path, default=None, help="Ghi đồng thời toàn bộ log train ra file này (vẫn hiện trên console)")
     args = parser.parse_args()
+
+    log_handle = None
+    if args.log_file is not None:
+        args.log_file.parent.mkdir(parents=True, exist_ok=True)
+        log_handle = args.log_file.open("a", encoding="utf-8", buffering=1)
+        import sys as _sys
+
+        class _Tee:
+            def __init__(self, *streams):
+                self.streams = streams
+
+            def write(self, data):
+                for s in self.streams:
+                    s.write(data)
+                    s.flush()
+
+            def flush(self):
+                for s in self.streams:
+                    s.flush()
+
+            def isatty(self):
+                return False
+
+        _sys.stdout = _Tee(_sys.stdout, log_handle)
+        _sys.stderr = _Tee(_sys.stderr, log_handle)
+        print(f"[log] Đang ghi log train đồng thời vào {args.log_file}", flush=True)
 
     if args.device == "cuda" and not torch.cuda.is_available():
         raise SystemExit("Đã chọn --device cuda nhưng máy không có GPU/CUDA khả dụng.")
