@@ -1,320 +1,211 @@
-"""Vòng train chuẩn: config hóa, checkpoint best/last, early stopping, resume.
+"""Vòng lặp huấn luyện một nhánh (Bước 6): đánh giá theo epoch, ghi log CSV,
+lưu checkpoint tốt nhất theo macro-F1 trên Validation, vẽ biểu đồ theo dõi.
 
-Đây là **Trainer duy nhất** của project — dùng chung cho:
-  - `src/training/__main__.py`  (train 1 nhánh từ config)
-  - `src/training/baseline.py` (chế độ `baseline` / `final`)
-  - `src/training/tuner.py`    (random search siêu tham số — mỗi trial 1 Trainer)
-
-Vì vậy API phải hỗ trợ đầy đủ các siêu tham số mà khối T cần:
-`label_smoothing`, `class_weight_power`, `spec_augment_prob` (áp ở transform),
-`mixed_precision`, `channels_last`, `seed`.
-
-**Sau mỗi lần fit**, Trainer ghi ra:
-  - `<run_dir>/metrics.json` — gồm `history` (mỗi epoch), `best` (epoch tốt nhất),
-    `hyperparameters` — đây là schema mà `src/evaluation/tuning_report.py` và
-    `src/evaluation/visualize_html.py` đọc.
-  - `<run_dir>/epochs.csv` — để `src/evaluation/visualize.py::plot_loss_curve` vẽ.
-  - `<ckpt_dir>/best.pt` — checkpoint tốt nhất (khoá `"model"` để
-    `src/evaluation/__main__.py::load_model` nạp được).
+Không dùng Test trong lúc train/lựa chọn checkpoint. Test chỉ đánh giá ở Bước 7
+sau khi đã chốt checkpoint tốt nhất của từng nhánh.
 """
+
 from __future__ import annotations
 
 import csv
 import json
-import logging
-import random
 import time
 from pathlib import Path
+from typing import Any
 
-import numpy as np
 import torch
-import torch.nn as nn
-from sklearn.metrics import accuracy_score, f1_score
-from torch.utils.tensorboard import SummaryWriter
+from torch import nn
+from torch.utils.data import DataLoader
 
-logger = logging.getLogger(__name__)
+from .metrics import compute_metrics
+from .plots import plot_training_history
 
-__all__ = ["Trainer"]
+HISTORY_FIELDS = [
+    "epoch", "lr", "train_loss", "train_accuracy", "train_macro_f1",
+    "val_loss", "val_accuracy", "val_macro_f1", "seconds",
+]
 
 
-# ----------------------------------------------------------------- tiện ích
-def _set_seed(seed: int):
-    """Cố định hạt giống ngẫu nhiên (Python + NumPy + PyTorch)."""
-    random.seed(seed)
-    np.random.seed(seed)
+def _run_epoch(
+    model: nn.Module,
+    loader: DataLoader,
+    criterion: nn.Module,
+    device: torch.device,
+    optimizer: torch.optim.Optimizer | None = None,
+    scaler: Any | None = None,
+) -> tuple[float, float, float, list[int], list[int]]:
+    training = optimizer is not None
+    model.train(training)
+    total_loss = 0.0
+    total_count = 0
+    y_true: list[int] = []
+    y_pred: list[int] = []
+    amp_enabled = scaler is not None and scaler.is_enabled()
+    for x_batch, y_batch in loader:
+        x_batch = x_batch.to(device, non_blocking=True)
+        y_batch = y_batch.to(device, non_blocking=True)
+        if training:
+            optimizer.zero_grad(set_to_none=True)
+        with torch.autocast(device_type=device.type, enabled=amp_enabled):
+            logits = model(x_batch)
+            loss = criterion(logits, y_batch)
+        if training:
+            if scaler is not None and amp_enabled:
+                scaler.scale(loss).backward()
+                scaler.step(optimizer)
+                scaler.update()
+            else:
+                loss.backward()
+                optimizer.step()
+        preds = logits.argmax(dim=1).detach().cpu().tolist()
+        y_true.extend(y_batch.detach().cpu().tolist())
+        y_pred.extend(preds)
+        batch_n = len(y_batch)
+        total_loss += float(loss.detach().cpu()) * batch_n
+        total_count += batch_n
+    metrics = compute_metrics(y_true, y_pred)
+    return (total_loss / max(total_count, 1), metrics["accuracy"], metrics["macro_f1"], y_true, y_pred)
+
+
+def evaluate_loader(
+    model: nn.Module,
+    loader: DataLoader,
+    criterion: nn.Module,
+    device: torch.device,
+) -> dict[str, Any]:
+    model.eval()
+    loss_sum = 0.0
+    count = 0
+    y_true: list[int] = []
+    y_pred: list[int] = []
+    with torch.no_grad():
+        for x_batch, y_batch in loader:
+            x_batch = x_batch.to(device, non_blocking=True)
+            y_batch = y_batch.to(device, non_blocking=True)
+            with torch.autocast(device_type=device.type, enabled=device.type == "cuda"):
+                logits = model(x_batch)
+                loss = criterion(logits, y_batch)
+            y_pred.extend(logits.argmax(dim=1).cpu().tolist())
+            y_true.extend(y_batch.cpu().tolist())
+            loss_sum += float(loss.cpu()) * len(y_batch)
+            count += len(y_batch)
+    metrics = compute_metrics(y_true, y_pred)
+    return {"loss": loss_sum / max(count, 1), **metrics, "y_true": y_true, "y_pred": y_pred}
+
+
+def train_branch(
+    *,
+    branch_name: str,
+    model: nn.Module,
+    train_loader: DataLoader,
+    val_loader: DataLoader,
+    epochs: int = 100,
+    learning_rate: float = 1e-3,
+    weight_decay: float = 1e-4,
+    device: torch.device | None = None,
+    out_dir: Path,
+    seed: int = 42,
+    early_stopping_patience: int | None = None,
+) -> dict[str, Any]:
+    """Train 1 nhánh trong ``epochs`` epoch; ghi history.csv, checkpoint, biểu đồ.
+
+    Checkpoint được chọn theo macro-F1 Validation cao nhất (không nhìn Test).
+    """
+    if device is None:
+        device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     torch.manual_seed(seed)
-    if torch.cuda.is_available():
-        torch.cuda.manual_seed_all(seed)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    model = model.to(device)
+    criterion = nn.CrossEntropyLoss(label_smoothing=0.05)
+    optimizer = torch.optim.AdamW(model.parameters(), lr=learning_rate, weight_decay=weight_decay)
+    scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(optimizer, T_max=max(epochs, 1))
+    use_amp = device.type == "cuda"
+    scaler = torch.amp.GradScaler("cuda", enabled=use_amp)
 
+    history_csv = out_dir / "history.csv"
+    history_plot = out_dir / "training_curves.png"
+    best_path = out_dir / "best.pt"
+    last_path = out_dir / "last.pt"
 
-def _make_scaler(enabled: bool):
-    """Tạo GradScaler, tương thích cả API cũ (`torch.cuda.amp`) và mới (`torch.amp`)."""
-    try:
-        return torch.amp.GradScaler("cuda", enabled=enabled)
-    except (AttributeError, TypeError):  # pragma: no cover - PyTorch cũ
-        return torch.cuda.amp.GradScaler(enabled=enabled)
+    trainable = sum(p.numel() for p in model.parameters() if p.requires_grad)
+    print(f"[{branch_name}] device={device} epochs={epochs} lr={learning_rate} trainable={trainable:,}", flush=True)
 
+    best_val_f1 = -1.0
+    best_epoch = 0
+    epochs_without_improvement = 0
+    history: list[dict[str, Any]] = []
 
-def _autocast(enabled: bool):
-    """Ngữ cảnh AMP, tương thích cả API cũ và mới."""
-    if not enabled:
-        return torch.autocast(device_type="cuda", enabled=False)
-    try:
-        return torch.autocast(device_type="cuda", dtype=torch.float16)
-    except (AttributeError, TypeError):  # pragma: no cover - PyTorch cũ
-        return torch.cuda.amp.autocast(enabled=True)
-
-
-def _class_weights(class_counts, power: float) -> torch.Tensor | None:
-    """Trọng số lớp = `(1/count)^power`, chuẩn hoá trung bình = 1.
-
-    `power = 0` -> không dùng trọng số (trả None) — mặc định cho tập đã cân bằng.
-    """
-    if not class_counts or power <= 0:
-        return None
-    counts = [max(int(c), 1) for c in class_counts]
-    w = [(1.0 / c) ** power for c in counts]
-    trung_binh = sum(w) / len(w)
-    if trung_binh <= 0:
-        return None
-    return torch.tensor([x / trung_binh for x in w], dtype=torch.float32)
-
-
-def _batch_input(batch: dict) -> torch.Tensor:
-    """Lấy tensor đầu vào từ batch (hỗ trợ `image` / `mel` / `waveform`)."""
-    for k in ("image", "mel", "waveform"):
-        if k in batch:
-            return batch[k]
-    raise KeyError(f"Batch không có khoá 'image'/'mel'/'waveform': {list(batch)}")
-
-
-class Trainer:
-    """Train 1 nhánh (face hoặc audio).
-
-    Args:
-        model: model đã dựng xong (không tự dựng).
-        train_loader / val_loader: DataLoader trả về dict `{"<input>": tensor, "label": tensor}`.
-        lr: learning rate (AdamW).
-        weight_decay: hệ số weight decay cho AdamW.
-        epochs: số epoch tối đa.
-        patience: early stopping — dừng sau `patience` epoch liên tiếp không cải thiện.
-        grad_clip: ngưỡng cắt gradient (0 = tắt).
-        device: `"cuda"` / `"cpu"` — mặc định auto.
-        ckpt_dir: nơi lưu `best.pt` / `last.pt`.
-        run_dir: nơi lưu `metrics.json` / `epochs.csv` / TensorBoard.
-        seed: hạt giống ngẫu nhiên.
-        mixed_precision: bật AMP FP16 (chỉ có tác dụng trên CUDA).
-        label_smoothing: làm mượt nhãn trong CrossEntropy (0 = tắt).
-        class_weight_power: bật trọng số lớp `(1/count)^power` (0 = tắt).
-        class_counts: số mẫu từng lớp trong tập train (cần khi `class_weight_power > 0`).
-        channels_last: chuyển tensor 4D sang NHWC để tận dụng tensor core.
-        hyperparameters: dict siêu tham số để ghi vào `metrics.json` (cho báo cáo).
-    """
-
-    def __init__(self, model: nn.Module, train_loader, val_loader,
-                 lr: float = 3e-4, weight_decay: float = 1e-4,
-                 epochs: int = 30, patience: int = 7,
-                 grad_clip: float = 1.0, device: str | None = None,
-                 ckpt_dir: str | Path = "models/checkpoints",
-                 run_dir: str | Path | None = None,
-                 seed: int = 42,
-                 mixed_precision: bool = True,
-                 label_smoothing: float = 0.0,
-                 class_weight_power: float = 0.0,
-                 class_counts=None,
-                 channels_last: bool = False,
-                 hyperparameters: dict | None = None):
-        _set_seed(seed)
-        self.seed = seed
-        self.device = device or ("cuda" if torch.cuda.is_available() else "cpu")
-        self.model = model.to(self.device)
-        self.train_loader = train_loader
-        self.val_loader = val_loader
-        self.epochs = epochs
-        self.patience = patience
-        self.grad_clip = grad_clip
-        self.ckpt_dir = Path(ckpt_dir)
-        self.ckpt_dir.mkdir(parents=True, exist_ok=True)
-        self.run_dir = Path(run_dir) if run_dir else None
-        if self.run_dir:
-            self.run_dir.mkdir(parents=True, exist_ok=True)
-        self.mixed_precision = bool(mixed_precision) and self.device == "cuda"
-        self.channels_last = bool(channels_last)
-        self.hyperparameters = dict(hyperparameters or {})
-
-        self.opt = torch.optim.AdamW(self.model.parameters(), lr=lr,
-                                      weight_decay=weight_decay)
-        self.sched = torch.optim.lr_scheduler.CosineAnnealingLR(self.opt, T_max=max(1, epochs))
-        self.scaler = _make_scaler(self.mixed_precision)
-
-        # Loss: CrossEntropy (+ trọng số lớp + label smoothing)
-        weights = _class_weights(class_counts, class_weight_power)
-        self.class_weights = weights.to(self.device) if weights is not None else None
-        self.criterion = nn.CrossEntropyLoss(weight=self.class_weights,
-                                             label_smoothing=float(label_smoothing))
-
-        self.writer = SummaryWriter(log_dir=str(self.run_dir / "tb") if self.run_dir else None)
-        self.best_f1 = -1.0
-        self.bad_epochs = 0
-        #: Lịch sử mỗi epoch — `tuner.py` đọc để chọn trial tốt nhất.
-        self.history: list[dict] = []
-        self.best_row: dict = {}
-
-    # ----------------------------------------------------------------- vòng lặp
-    def _prepare_input(self, x: torch.Tensor) -> torch.Tensor:
-        """Đưa tensor về đúng layout của model (channels_last nếu bật)."""
-        x = x.to(self.device, non_blocking=True)
-        if self.channels_last and x.dim() == 4:
-            x = x.contiguous(memory_format=torch.channels_last)
-        return x
-
-    def train_one_epoch(self, epoch: int) -> float:
-        """Train 1 epoch, trả về loss trung bình trên tập train."""
-        self.model.train()
-        total, n = 0.0, 0
-        t0 = time.time()
-        for batch in self.train_loader:
-            x = self._prepare_input(_batch_input(batch))
-            y = batch["label"].to(self.device, non_blocking=True)
-            self.opt.zero_grad(set_to_none=True)
-            with _autocast(self.mixed_precision):
-                logits = self.model(x)
-                loss = self.criterion(logits, y)
-            self.scaler.scale(loss).backward()
-            if self.grad_clip:
-                self.scaler.unscale_(self.opt)
-                nn.utils.clip_grad_norm_(self.model.parameters(), self.grad_clip)
-            self.scaler.step(self.opt)
-            self.scaler.update()
-            total += float(loss.detach()) * len(y)
-            n += len(y)
-        self.sched.step()
-        avg = total / max(1, n)
-        logger.info(f"epoch={epoch} train_loss={avg:.4f} "
-                    f"lr={self.opt.param_groups[0]['lr']:.2e} ({time.time()-t0:.1f}s)")
-        return avg
-
-    @torch.no_grad()
-    def validate(self) -> dict:
-        """Đánh giá trên tập val -> dict metric (khoá tương thích ngược + mới)."""
-        self.model.eval()
-        all_pred, all_true, total, n = [], [], 0.0, 0
-        for batch in self.val_loader:
-            x = self._prepare_input(_batch_input(batch))
-            y = batch["label"].to(self.device, non_blocking=True)
-            with _autocast(self.mixed_precision):
-                logits = self.model(x)
-                loss = self.criterion(logits, y)
-            total += float(loss.detach()) * len(y)
-            n += len(y)
-            all_pred += logits.argmax(dim=-1).cpu().tolist()
-            all_true += y.cpu().tolist()
-        acc = float(accuracy_score(all_true, all_pred))
-        f1 = float(f1_score(all_true, all_pred, average="macro", zero_division=0))
-        return {
-            "loss": total / max(1, n),
-            "acc": acc,
-            "f1_macro": f1,
-            # khoá mới — `tuner.py` / `tuning_report.py` dùng
-            "val_loss": total / max(1, n),
-            "val_acc": acc,
-            "val_accuracy": acc,
-            "val_f1_macro": f1,
-        }
-
-    # ----------------------------------------------------------------- lưu trữ
-    def save_checkpoint(self, epoch: int, name: str):
-        """Lưu checkpoint (khoá `model` để `load_model` nạp được)."""
-        path = self.ckpt_dir / name
-        torch.save({
-            "epoch": epoch,
-            "model": self.model.state_dict(),
-            "opt": self.opt.state_dict(),
-            "sched": self.sched.state_dict(),
-            "best_f1": self.best_f1,
-        }, path)
-        logger.info(f"saved {path}")
-        return path
-
-    def _write_epochs_csv(self):
-        """Ghi `epochs.csv` cho `src/evaluation/visualize.py::plot_loss_curve`."""
-        if not self.run_dir:
-            return
-        duong_dan = self.run_dir / "epochs.csv"
-        with open(duong_dan, "w", newline="", encoding="utf-8") as f:
-            w = csv.DictWriter(f, fieldnames=[
-                "epoch", "train_loss", "val_loss", "val_acc", "val_f1_macro",
-                "lr", "epoch_sec"])
-            w.writeheader()
-            for h in self.history:
-                w.writerow({k: h.get(k, "") for k in w.fieldnames})
-
-    def _write_metrics_json(self):
-        """Ghi `metrics.json` (schema mà `tuning_report` + `visualize_html` đọc)."""
-        if not self.run_dir:
-            return
-        payload = {
-            "best": self.best_row,
-            "history": self.history,
-            "hyperparameters": self.hyperparameters,
-            "seed": self.seed,
-            "device": self.device,
-            "num_epochs_run": len(self.history),
-        }
-        (self.run_dir / "metrics.json").write_text(
-            json.dumps(payload, indent=2, ensure_ascii=False), encoding="utf-8")
-
-    # ----------------------------------------------------------------- fit
-    def fit(self) -> Path:
-        """Train full, early stopping theo val F1-macro.
-
-        Trả về đường dẫn checkpoint tốt nhất (`<ckpt_dir>/best.pt`).
-        """
-        best_path = self.ckpt_dir / "best.pt"
-        for epoch in range(1, self.epochs + 1):
-            t0 = time.time()
-            tr_loss = self.train_one_epoch(epoch)
-            m = self.validate()
-            epoch_sec = time.time() - t0
-
-            logger.info(f"epoch={epoch} val_loss={m['val_loss']:.4f} "
-                        f"acc={m['val_accuracy']:.4f} f1={m['val_f1_macro']:.4f}")
-
-            if self.run_dir:
-                self.writer.add_scalar("loss/train", tr_loss, epoch)
-                self.writer.add_scalar("loss/val", m["val_loss"], epoch)
-                self.writer.add_scalar("f1/val", m["val_f1_macro"], epoch)
-                self.writer.add_scalar("acc/val", m["val_accuracy"], epoch)
-
+    with history_csv.open("w", encoding="utf-8", newline="") as f:
+        writer = csv.DictWriter(f, fieldnames=HISTORY_FIELDS)
+        writer.writeheader()
+        for epoch in range(1, epochs + 1):
+            started = time.time()
+            lr_now = float(optimizer.param_groups[0]["lr"])
+            train_loss, train_acc, train_f1, _, _ = _run_epoch(
+                model, train_loader, criterion, device, optimizer, scaler
+            )
+            scheduler.step()
+            val = evaluate_loader(model, val_loader, criterion, device)
+            seconds = time.time() - started
             row = {
                 "epoch": epoch,
-                "train_loss": float(tr_loss),
-                "val_loss": float(m["val_loss"]),
-                "val_acc": float(m["val_acc"]),
-                "val_accuracy": float(m["val_accuracy"]),
-                "val_f1_macro": float(m["val_f1_macro"]),
-                "lr": float(self.opt.param_groups[0]["lr"]),
-                "epoch_sec": round(epoch_sec, 2),
+                "lr": lr_now,
+                "train_loss": round(train_loss, 6),
+                "train_accuracy": round(train_acc, 6),
+                "train_macro_f1": round(train_f1, 6),
+                "val_loss": round(float(val["loss"]), 6),
+                "val_accuracy": round(float(val["accuracy"]), 6),
+                "val_macro_f1": round(float(val["macro_f1"]), 6),
+                "seconds": round(seconds, 2),
             }
-            self.history.append(row)
-
-            self.save_checkpoint(epoch, "last.pt")
-            if m["val_f1_macro"] > self.best_f1:
-                self.best_f1 = m["val_f1_macro"]
-                self.bad_epochs = 0
-                self.best_row = dict(row)
-                # lưu best bằng copy state để tránh ghi đè race
-                torch.save(self.model.state_dict(), best_path.with_suffix(".state.pt"))
-                self.save_checkpoint(epoch, "best.pt")
-                logger.info(f"  -> best mới: val_f1_macro={self.best_f1:.4f}")
+            history.append(row)
+            writer.writerow(row)
+            f.flush()
+            plot_training_history(history_csv, history_plot)
+            print(
+                f"[{branch_name}] epoch {epoch}/{epochs} "
+                f"train_loss={train_loss:.4f} train_F1={train_f1:.4f} | "
+                f"val_loss={float(val['loss']):.4f} val_acc={float(val['accuracy']):.4f} "
+                f"val_F1={float(val['macro_f1']):.4f} | {seconds:.1f}s",
+                flush=True,
+            )
+            torch.save(
+                {"epoch": epoch, "model_state_dict": model.state_dict(), "val_macro_f1": float(val["macro_f1"]), "val_accuracy": float(val["accuracy"])},
+                last_path,
+            )
+            if float(val["macro_f1"]) > best_val_f1:
+                best_val_f1 = float(val["macro_f1"])
+                best_epoch = epoch
+                epochs_without_improvement = 0
+                torch.save(
+                    {"epoch": epoch, "model_state_dict": model.state_dict(), "val_macro_f1": best_val_f1, "val_accuracy": float(val["accuracy"])},
+                    best_path,
+                )
             else:
-                self.bad_epochs += 1
-                if self.bad_epochs >= self.patience:
-                    logger.info(f"early stopping ở epoch {epoch} "
-                                f"(best_f1={self.best_f1:.4f})")
+                epochs_without_improvement += 1
+                if early_stopping_patience is not None and epochs_without_improvement >= early_stopping_patience:
+                    print(f"[{branch_name}] Dừng sớm sau epoch {epoch} (không cải thiện {early_stopping_patience} epoch).", flush=True)
                     break
 
-        self._write_epochs_csv()
-        self._write_metrics_json()
-        self.writer.close()
-        return best_path
+    summary = {
+        "branch": branch_name,
+        "epochs_requested": epochs,
+        "epochs_trained": len(history),
+        "best_epoch": best_epoch,
+        "best_val_macro_f1": best_val_f1,
+        "device": str(device),
+        "learning_rate": learning_rate,
+        "weight_decay": weight_decay,
+        "criterion": "CrossEntropyLoss(label_smoothing=0.05)",
+        "optimizer": "AdamW",
+        "scheduler": f"CosineAnnealingLR(T_max={epochs})",
+        "checkpoint_selection": "macro-F1 cao nhất trên Validation (không dùng Test)",
+        "history_csv": history_csv.as_posix(),
+        "history_plot": history_plot.as_posix(),
+        "best_checkpoint": best_path.as_posix(),
+        "last_checkpoint": last_path.as_posix(),
+        "final_epoch": history[-1] if history else None,
+    }
+    (out_dir / "train_summary.json").write_text(json.dumps(summary, ensure_ascii=False, indent=2), encoding="utf-8")
+    print(f"[{branch_name}] xong. Best epoch={best_epoch} val_macro_f1={best_val_f1:.4f} -> {out_dir}", flush=True)
+    return summary

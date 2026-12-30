@@ -1,0 +1,87 @@
+"""AudioDataset: đọc WAV đã tiền xử lý và trích log-mel làm đầu vào model âm thanh.
+
+Mỗi mẫu trả về (tensor log-mel float32 shape (1, 64, 188), nhãn int64).
+Log-mel dùng đúng hàm đã dùng khi tiền xử lý (64 bin, n_fft=1024, hop=256).
+Chuẩn hóa theo từng bin bằng mean/std fit **chỉ từ audio_train train gốc**
+ghi trong preprocess_stats.json, tránh leakage từ validation/test.
+"""
+
+from __future__ import annotations
+
+import csv
+from collections import Counter
+from pathlib import Path
+from typing import Any
+
+import numpy as np
+import soundfile as sf
+import torch
+from torch.utils.data import Dataset
+
+from ..preprocess.audio_preprocess import log_mel
+from ..common import ROOT
+from .config import DATASET_SPLITS, audio_normalization, load_preprocess_stats
+from ..preprocess.config import AUDIO_N_SAMPLES, AUDIO_SAMPLE_RATE, LABEL_TO_INDEX, PROCESSED_DIR
+
+
+class AudioDataset(Dataset):
+    def __init__(
+        self,
+        dataset_name: str = "audio_train",
+        split: str = "train",
+        processed_dir: Path = PROCESSED_DIR,
+        stats: dict[str, Any] | None = None,
+        normalize: bool = True,
+    ) -> None:
+        if dataset_name not in DATASET_SPLITS:
+            raise ValueError(f"Dataset không hợp lệ: {dataset_name!r}")
+        modality, splits = DATASET_SPLITS[dataset_name]
+        if modality != "audio":
+            raise ValueError(f"{dataset_name} không phải dataset âm thanh.")
+        if split not in splits:
+            raise ValueError(f"{dataset_name} không có split {split!r}; hợp lệ: {splits}")
+
+        self.dataset_name = dataset_name
+        self.split = split
+        self.processed_dir = Path(processed_dir)
+        self.normalize = normalize
+        self.stats = stats if stats is not None else load_preprocess_stats(self.processed_dir / "preprocess_stats.json")
+        mean, std = audio_normalization(self.stats)
+        self.mel_mean = np.asarray(mean, dtype=np.float32).reshape(-1, 1)
+        self.mel_std = np.asarray(std, dtype=np.float32).reshape(-1, 1)
+
+        index_file = self.processed_dir / f"{dataset_name}_index.csv"
+        with index_file.open(encoding="utf-8", newline="") as f:
+            rows = list(csv.DictReader(f))
+        self.records = [
+            r for r in rows if r["split"] == split and r.get("status", "ok") == "ok"
+        ]
+        if not self.records:
+            raise ValueError(f"Không có mẫu hợp lệ cho {dataset_name}/{split} trong {index_file}")
+        missing = [r["output_path"] for r in self.records if not (ROOT / r["output_path"]).exists()]
+        if missing:
+            raise FileNotFoundError(f"Thiếu {len(missing)} file WAV, ví dụ: {missing[:3]}")
+
+    def __len__(self) -> int:
+        return len(self.records)
+
+    @property
+    def label_counts(self) -> dict[str, int]:
+        return dict(sorted(Counter(r["label"] for r in self.records).items()))
+
+    def __getitem__(self, index: int) -> tuple[torch.Tensor, torch.Tensor]:
+        record = self.records[index]
+        path = ROOT / record["output_path"]
+        waveform, sample_rate = sf.read(str(path), dtype="float32", always_2d=False)
+        if sample_rate != AUDIO_SAMPLE_RATE:
+            raise ValueError(f"{path} có sample rate {sample_rate}, kỳ vọng {AUDIO_SAMPLE_RATE}.")
+        if waveform.ndim > 1:
+            waveform = waveform.mean(axis=1)
+        if len(waveform) != AUDIO_N_SAMPLES:
+            raise ValueError(f"{path} có {len(waveform)} mẫu, kỳ vọng {AUDIO_N_SAMPLES}.")
+        mel = log_mel(waveform.astype(np.float32))
+        if self.normalize:
+            mel = (mel - self.mel_mean) / self.mel_std
+        tensor = torch.from_numpy(np.ascontiguousarray(mel, dtype=np.float32)).unsqueeze(0)
+        label = torch.tensor(LABEL_TO_INDEX[record["label"]], dtype=torch.long)
+        return tensor, label

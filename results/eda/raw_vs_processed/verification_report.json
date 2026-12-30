@@ -1,0 +1,114 @@
+{
+  "raw_vs_manifest": {
+    "face_train": {
+      "manifest_files": 33623,
+      "hash_match": 33623,
+      "hash_mismatch": [],
+      "missing": [],
+      "on_disk_not_in_manifest": 39,
+      "on_disk_not_in_manifest_by_label": {
+        "angry": 5,
+        "fear": 7,
+        "happy": 3,
+        "neutral": 12,
+        "sad": 7,
+        "surprise": 5
+      }
+    },
+    "face_test": {
+      "manifest_files": 20468,
+      "hash_match": 20468,
+      "hash_mismatch": [],
+      "missing": [],
+      "on_disk_not_in_manifest": 0,
+      "on_disk_not_in_manifest_by_label": {}
+    },
+    "audio_train": {
+      "manifest_files": 1247,
+      "hash_match": 1247,
+      "hash_mismatch": [],
+      "missing": [],
+      "on_disk_not_in_manifest": 0,
+      "on_disk_not_in_manifest_by_label": {}
+    },
+    "audio_test": {
+      "manifest_files": 2800,
+      "hash_match": 2800,
+      "hash_mismatch": [],
+      "missing": [],
+      "on_disk_not_in_manifest": 0,
+      "on_disk_not_in_manifest_by_label": {}
+    }
+  },
+  "processed_provenance": {
+    "face_train": {
+      "index_rows": 41694,
+      "original": 26160
+    },
+    "face_test": {
+      "index_rows": 20468,
+      "original": 20468
+    },
+    "audio_train": {
+      "index_rows": 1323,
+      "original": 1247
+    },
+    "audio_test": {
+      "index_rows": 2800,
+      "original": 2800
+    },
+    "_problems": [],
+    "_problem_count": 0
+  },
+  "format": {
+    "raw_image_sizes": {
+      "face_train": {
+        "48x48": 33623
+      },
+      "face_test": {
+        "100x100": 15336,
+        "512x512": 4998,
+        "559x559": 2,
+        "440x440": 2,
+        "904x904": 2,
+        "983x983": 2,
+        "576x576": 2,
+        "751x751": 2,
+        "747x747": 2,
+        "1532x1532": 2
+      }
+    },
+    "raw_image_distinct_sizes": {
+      "face_train": 1,
+      "face_test": 124
+    },
+    "processed_image_sizes": {
+      "224x224": 62162,
+      "_bad_mode": 0
+    },
+    "raw_audio_rates": {
+      "24414": 2799,
+      "48000": 1247,
+      "96000": 1
+    },
+    "raw_audio_channels": {
+      "1": 4044,
+      "2": 3
+    },
+    "raw_audio_duration_bins": {
+      "<1s": 0,
+      "1–2s": 1218,
+      "2–3s": 1583,
+      "3–4s": 1043,
+      "4–5s": 200,
+      ">5s": 3
+    },
+    "raw_audio_duration_min": 1.254,
+    "raw_audio_duration_max": 5.272,
+    "processed_audio_rates": {
+      "16000": 4123
+    },
+    "processed_audio_bad": 0
+  },
+  "conclusion": "data/raw giữ nguyên hash như manifest; mọi file data/processed truy vết về đúng nguồn raw + nhãn + split trong manifest."
+}

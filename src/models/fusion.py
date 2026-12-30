@@ -1,128 +1,104 @@
-"""Late fusion: gộp xác suất 2 nhánh mặt + tiếng.
+"""Late fusion (Bước 5): kết hợp điểm số của nhánh mặt và nhánh tiếng ở mức xác suất.
 
-Đây là **nguồn sự thật duy nhất** cho logic fusion — dùng chung cho:
-  - `src/evaluation/metrics.py` (đo metric fusion trong bước EVAL)
-  - `fuse_eval.py` (quét trọng số w_face)
-  - `src/demo/emotion_predictor.py` (module suy luận cho giao diện)
+Hai nhánh được huấn luyện độc lập (mỗi nhánh một đầu vào và một tập Test riêng),
+fusion chỉ cộng/trung bình có trọng số xác suất đầu ra của hai nhánh:
 
-Hai cơ chế hợp nhất:
-  - `arithmetic`: p = w_face * p_face + w_audio * p_audio   (trung bình cộng)
-  - `geometric` : p ∝ p_face^w_face * p_audio^w_audio       (trung bình nhân chuẩn hóa)
+    p_fused = w_face * p_face + (1 - w_face) * p_audio
 
-Hỗ trợ **cả NumPy lẫn PyTorch**: kiểu đầu vào được giữ nguyên, để dùng được trong
-vòng eval (NumPy cho tốc độ) lẫn trong code PyTorch (không phải `.numpy()` khi
-đang cần gradient hoặc đang ở trên GPU).
+Lưu ý về dữ liệu: ``face_test`` (RAF-DB) và ``audio_test`` (TESS) là hai tập độc
+lập, không tồn tại cặp ảnh+giọng của cùng một người. Vì vậy late fusion ở đây là
+cách kết hợp dự đoán của hai model, không phải một mẫu đầu vào đồng thời.
+Trọng số ``face_weight`` mặc định cố định 0.5; có thể đặt learnable=True để học
+khi fine-tune chung (nên chọn trọng số trên Validation, không chọn trên Test).
 """
+
 from __future__ import annotations
 
-import numpy as np
-
-from ..data.labels import EMOTIONS, EMOTIONS_VI
-
-__all__ = ["EMOTIONS", "EMOTIONS_VI", "FUSION_METHODS", "fuse_probs", "predict_fused"]
-
-FUSION_METHODS = ("arithmetic", "geometric")
-
-_EPS = 1e-9
+import torch
+from torch import nn
 
 
-def _is_torch(x) -> bool:
-    """True nếu `x` là tensor PyTorch (kiểm tra theo module `torch` để tránh import thừa)."""
-    return type(x).__module__.startswith("torch") and hasattr(x, "sum")
+def combine_probabilities(
+    p_face: torch.Tensor,
+    p_audio: torch.Tensor,
+    face_weight: float = 0.5,
+) -> torch.Tensor:
+    """Trộn hai ma trận xác suất cùng shape (B, num_classes) với trọng số cho nhánh mặt."""
+    if p_face.shape != p_audio.shape:
+        raise ValueError(f"Shape xác suất hai nhánh phải khớp: {tuple(p_face.shape)} vs {tuple(p_audio.shape)}")
+    if not 0.0 <= face_weight <= 1.0:
+        raise ValueError(f"face_weight phải nằm trong [0, 1], nhận {face_weight}.")
+    fused = face_weight * p_face + (1.0 - face_weight) * p_audio
+    return fused / fused.sum(dim=1, keepdim=True).clamp_min(1e-12)
 
 
-def _align_probs(p_face, p_audio):
-    """Căn 2 phân bố về cùng số lớp (lấy `min`) rồi chuẩn hóa tổng = 1.
+class LateFusionModel(nn.Module):
+    """Bọc hai nhánh đã train độc lập và hợp nhất bằng trung bình có trọng số xác suất."""
 
-    Nhánh nào có ít lớp hơn (ví dụ checkpoint 7 lớp) sẽ bị cắt về phần lớp chung —
-    7 lớp đầu của `EMOTIONS` luôn khớp nhau giữa mặt và tiếng.
+    def __init__(
+        self,
+        face_model: nn.Module,
+        audio_model: nn.Module,
+        face_weight: float = 0.5,
+        learnable_weight: bool = False,
+    ) -> None:
+        super().__init__()
+        if not 0.0 < face_weight < 1.0:
+            raise ValueError(f"face_weight phải nằm trong (0, 1), nhận {face_weight}.")
+        self.face_model = face_model
+        self.audio_model = audio_model
+        if learnable_weight:
+            logit = torch.log(torch.tensor(face_weight / (1.0 - face_weight)))
+            self.weight_logit = nn.Parameter(logit)
+            self.register_buffer("_fixed_weight", torch.tensor(float(face_weight)))
+        else:
+            self.weight_logit = None
+            self.register_buffer("_fixed_weight", torch.tensor(float(face_weight)))
 
-    Trả về cùng kiểu với đầu vào (NumPy -> NumPy, Tensor -> Tensor).
-    """
-    if _is_torch(p_face) or _is_torch(p_audio):
-        import torch
+    @property
+    def face_weight(self) -> torch.Tensor:
+        """Trọng số hiện tại của nhánh mặt dưới dạng tensor."""
+        if self.weight_logit is not None:
+            return torch.sigmoid(self.weight_logit)
+        return self._fixed_weight
 
-        pf = torch.as_tensor(p_face, dtype=torch.float32)
-        pa = torch.as_tensor(p_audio, dtype=torch.float32)
-        n = min(pf.shape[-1], pa.shape[-1])
-        pf, pa = pf[..., :n], pa[..., :n]
-        pf = pf / pf.sum(dim=-1, keepdim=True).clamp_min(1e-12)
-        pa = pa / pa.sum(dim=-1, keepdim=True).clamp_min(1e-12)
-        return pf, pa
+    def forward_parts(
+        self, x_face: torch.Tensor, x_audio: torch.Tensor
+    ) -> dict[str, torch.Tensor]:
+        logits_face = self.face_model(x_face)
+        logits_audio = self.audio_model(x_audio)
+        p_face = torch.softmax(logits_face, dim=1)
+        p_audio = torch.softmax(logits_audio, dim=1)
+        w = self.face_weight
+        fused = w * p_face + (1.0 - w) * p_audio
+        fused = fused / fused.sum(dim=1, keepdim=True).clamp_min(1e-12)
+        return {
+            "logits_face": logits_face,
+            "logits_audio": logits_audio,
+            "probs_face": p_face,
+            "probs_audio": p_audio,
+            "probs_fused": fused,
+        }
 
-    pf = np.asarray(p_face, dtype=np.float64)
-    pa = np.asarray(p_audio, dtype=np.float64)
-    n = min(pf.shape[-1], pa.shape[-1])
-    pf, pa = pf[..., :n], pa[..., :n]
-    pf = pf / np.clip(pf.sum(axis=-1, keepdims=True), 1e-12, None)
-    pa = pa / np.clip(pa.sum(axis=-1, keepdims=True), 1e-12, None)
-    return pf, pa
+    def forward(self, x_face: torch.Tensor, x_audio: torch.Tensor) -> torch.Tensor:
+        """Trả log-xác suất đã hợp nhất, dùng làm logits với CrossEntropy khi train chung."""
+        probs = self.forward_parts(x_face, x_audio)["probs_fused"]
+        return torch.log(probs.clamp_min(1e-12))
 
-
-def fuse_probs(p_face, p_audio, w_face: float = 0.5, w_audio: float = 0.5,
-               method: str = "geometric"):
-    """Gộp 2 phân bố xác suất mặt + tiếng.
-
-    Input : p_face, p_audio — shape [C] hoặc [N, C]; NumPy array hoặc torch.Tensor.
-    Output: phân bố đã hợp nhất, cùng số lớp đã căn, tổng = 1; kiểu đầu ra khớp đầu vào.
-    """
-    if method not in FUSION_METHODS:
-        raise ValueError(f"method phải là {FUSION_METHODS}, nhận được {method!r}")
-
-    is_torch = _is_torch(p_face) or _is_torch(p_audio)
-    if is_torch:
-        import torch
-
-        pf, pa = _align_probs(p_face, p_audio)
-        w, wa = float(w_face), float(w_audio)
-        total = w + wa
-        if total <= 0:
-            raise ValueError("w_face + w_audio phải > 0")
-        w, wa = w / total, wa / total
-
-        if method == "arithmetic":
-            out = w * pf + wa * pa
-        else:  # geometric — tương đương Product of Experts trên miền log
-            logp = w * torch.log(pf.clamp_min(_EPS)) + wa * torch.log(pa.clamp_min(_EPS))
-            logp = logp - logp.max(dim=-1, keepdim=True).values
-            e = torch.exp(logp)
-            out = e / e.sum(dim=-1, keepdim=True).clamp_min(_EPS)
-        return out / out.sum(dim=-1, keepdim=True).clamp_min(_EPS)
-
-    pf, pa = _align_probs(p_face, p_audio)
-    w, wa = float(w_face), float(w_audio)
-    total = w + wa
-    if total <= 0:
-        raise ValueError("w_face + w_audio phải > 0")
-    w, wa = w / total, wa / total
-
-    if method == "arithmetic":
-        out = w * pf + wa * pa
-    else:  # geometric — tương đương Product of Experts trên miền log
-        logp = w * np.log(np.clip(pf, _EPS, 1.0)) + wa * np.log(np.clip(pa, _EPS, 1.0))
-        logp -= logp.max(axis=-1, keepdims=True)
-        e = np.exp(logp)
-        out = e / np.clip(e.sum(axis=-1, keepdims=True), _EPS, None)
-    return out / np.clip(out.sum(axis=-1, keepdims=True), _EPS, None)
+    @torch.no_grad()
+    def predict_proba(self, x_face: torch.Tensor, x_audio: torch.Tensor) -> torch.Tensor:
+        return self.forward_parts(x_face, x_audio)["probs_fused"]
 
 
-def predict_fused(face_probs, audio_probs, w_face: float = 0.5, w_audio: float = 0.5,
-                  method: str = "geometric"):
-    """Từ xác suất 2 nhánh ra nhãn + confidence sau fusion."""
-    p = fuse_probs(face_probs, audio_probs, w_face, w_audio, method)
-    names = EMOTIONS[: p.shape[-1]]
-    if _is_torch(p):
-        conf, idx = p.max(dim=-1)
-        if p.dim() == 1:
-            return {"emotion": names[int(idx)], "confidence": float(conf),
-                    "probs_fused": p.tolist()}
-        return {"emotion": [names[int(i)] for i in idx.tolist()],
-                "confidence": conf.tolist(), "probs_fused": p.tolist()}
-
-    if p.ndim == 1:
-        idx = int(np.argmax(p))
-        return {"emotion": names[idx], "confidence": float(p[idx]), "probs_fused": p.tolist()}
-    idx = p.argmax(axis=-1)
-    return {"emotion": [names[int(i)] for i in idx],
-            "confidence": p[np.arange(len(idx)), idx].tolist(),
-            "probs_fused": p.tolist()}
+def build_fusion_model(
+    face_model: nn.Module,
+    audio_model: nn.Module,
+    face_weight: float = 0.5,
+    learnable_weight: bool = False,
+) -> LateFusionModel:
+    return LateFusionModel(
+        face_model=face_model,
+        audio_model=audio_model,
+        face_weight=face_weight,
+        learnable_weight=learnable_weight,
+    )

@@ -1,0 +1,32 @@
+1. EDA dữ liệu hình ảnh (Image EDA)
+	1. Thống kê tổng quan dữ liệu: Tổng số ảnh, số lớp cảm xúc, số lượng ảnh mỗi lớp.
+	2. Kiểm tra định dạng ảnh: JPG, JPEG, PNG và các định dạng khác.
+	3. Kiểm tra kích thước ảnh: Chiều rộng, chiều cao, độ phân giải và tỷ lệ khung hình.
+	4. Kiểm tra chất lượng ảnh: Ảnh mờ, nhiễu, thiếu sáng, quá sáng, tương phản thấp.
+	5. Kiểm tra khuôn mặt: Tỷ lệ ảnh phát hiện được khuôn mặt, số khuôn mặt trong mỗi ảnh, vị trí và kích thước khuôn mặt.
+	6. Kiểm tra dữ liệu lỗi: Ảnh hỏng, không đọc được, ảnh trùng lặp.
+	7. Phân tích phân phối nhãn: Số lượng và tỷ lệ từng lớp cảm xúc.
+	8. Trực quan hóa dữ liệu: Hiển thị ảnh mẫu theo từng lớp cảm xúc và biểu đồ thống kê.
+	9. Đánh giá mất cân bằng dữ liệu: Xác định lớp có quá ít hoặc quá nhiều mẫu.
+
+2. EDA dữ liệu âm thanh (Audio EDA)
+	1. Thống kê tổng quan dữ liệu: Tổng số file audio, số lớp cảm xúc, số lượng file mỗi lớp.
+	2. Kiểm tra định dạng audio: WAV, MP3, FLAC và các định dạng khác.
+	3. Kiểm tra thông số âm thanh: Sample Rate, số kênh (Mono/Stereo), Bit Depth.
+	4. Phân tích thời lượng: Thời lượng ngắn nhất, dài nhất, trung bình và phân phối thời lượng.
+	5. Kiểm tra chất lượng âm thanh: Nhiễu, méo tiếng, âm lượng quá nhỏ hoặc quá lớn.
+	6. Kiểm tra khoảng lặng: Xác định các đoạn im lặng và tỷ lệ khoảng lặng trong file.
+	7. Phân tích đặc trưng âm thanh: RMS Energy, Zero Crossing Rate, MFCC, Spectral Centroid, Pitch.
+	8. Trực quan hóa âm thanh: Waveform, Spectrogram và Mel-Spectrogram.
+	9. Kiểm tra dữ liệu lỗi: File hỏng, không đọc được, file trùng lặp.
+	10. Phân tích phân phối nhãn: Số lượng và tỷ lệ từng lớp cảm xúc.
+
+3. Tổng hợp và đánh giá chất lượng dữ liệu
+	1. Tổng hợp các vấn đề phát hiện được trong quá trình EDA.
+	2. Đánh giá mức độ mất cân bằng giữa các lớp.
+	3. Xác định dữ liệu lỗi, trùng lặp và thiếu.
+	4. Đề xuất phương án xử lý dữ liệu.
+	5. Xác định phương pháp tiền xử lý phù hợp.
+	6. Chia tập Train: 80% dữ liệu từ bộ Train, Validation: 20% dữ liệu từ bộ Train, 
+	Test: giữ nguyên 100% bộ Test để tránh Data Leakage.
+	7. Lập báo cáo EDA và đưa ra kết luận về khả năng sử dụng dữ liệu để huấn luyện mô hình.

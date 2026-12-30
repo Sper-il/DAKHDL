@@ -1,0 +1,218 @@
+{
+  "audit": "leakage_audit",
+  "overall": "PASS",
+  "checks_total": 24,
+  "checks_passed": 24,
+  "checks": [
+    {
+      "check": "face_train: manifest khớp 100% file thô trên đĩa",
+      "status": "PASS",
+      "manifest_rows": 33623,
+      "disk_files": 33623,
+      "missing_in_manifest": 0,
+      "extra_in_manifest": 0
+    },
+    {
+      "check": "face_train: không trùng SHA-256 giữa các split",
+      "status": "PASS",
+      "unique_sha256": 33623,
+      "rows": 33623,
+      "pairwise_overlap": {
+        "train vs validation": 0
+      }
+    },
+    {
+      "check": "face_test: manifest khớp 100% file thô trên đĩa",
+      "status": "PASS",
+      "manifest_rows": 20468,
+      "disk_files": 20468,
+      "missing_in_manifest": 0,
+      "extra_in_manifest": 0
+    },
+    {
+      "check": "face_test: không trùng SHA-256 giữa các split",
+      "status": "PASS",
+      "unique_sha256": 20468,
+      "rows": 20468,
+      "pairwise_overlap": {}
+    },
+    {
+      "check": "audio_train: manifest khớp 100% file thô trên đĩa",
+      "status": "PASS",
+      "manifest_rows": 1247,
+      "disk_files": 1247,
+      "missing_in_manifest": 0,
+      "extra_in_manifest": 0
+    },
+    {
+      "check": "audio_train: không trùng SHA-256 giữa các split",
+      "status": "PASS",
+      "unique_sha256": 1247,
+      "rows": 1247,
+      "pairwise_overlap": {
+        "train vs validation": 0
+      }
+    },
+    {
+      "check": "audio_test: manifest khớp 100% file thô trên đĩa",
+      "status": "PASS",
+      "manifest_rows": 2800,
+      "disk_files": 2800,
+      "missing_in_manifest": 0,
+      "extra_in_manifest": 0
+    },
+    {
+      "check": "audio_test: không trùng SHA-256 giữa các split",
+      "status": "PASS",
+      "unique_sha256": 2800,
+      "rows": 2800,
+      "pairwise_overlap": {}
+    },
+    {
+      "check": "Không trùng SHA-256 liên bộ face_train vs face_test",
+      "status": "PASS",
+      "overlap": 0
+    },
+    {
+      "check": "Không trùng SHA-256 liên bộ audio_train vs audio_test",
+      "status": "PASS",
+      "overlap": 0
+    },
+    {
+      "check": "audio_train train/validation tách theo actor",
+      "status": "PASS",
+      "train_actors": 19,
+      "validation_actors": 5,
+      "overlap": 0
+    },
+    {
+      "check": "Speaker audio_test không xuất hiện trong audio_train",
+      "status": "PASS",
+      "audio_test_speakers": [
+        "speaker_OAF",
+        "speaker_YAF"
+      ]
+    },
+    {
+      "check": "face_train: index tiền xử lý khớp manifest, 100% ok, đầu ra duy nhất",
+      "status": "PASS",
+      "index_rows": 33623,
+      "manifest_rows": 33623,
+      "unique_outputs": 33623
+    },
+    {
+      "check": "face_test: index tiền xử lý khớp manifest, 100% ok, đầu ra duy nhất",
+      "status": "PASS",
+      "index_rows": 20468,
+      "manifest_rows": 20468,
+      "unique_outputs": 20468
+    },
+    {
+      "check": "audio_train: index tiền xử lý khớp manifest, 100% ok, đầu ra duy nhất",
+      "status": "PASS",
+      "index_rows": 1247,
+      "manifest_rows": 1247,
+      "unique_outputs": 1247
+    },
+    {
+      "check": "audio_test: index tiền xử lý khớp manifest, 100% ok, đầu ra duy nhất",
+      "status": "PASS",
+      "index_rows": 2800,
+      "manifest_rows": 2800,
+      "unique_outputs": 2800
+    },
+    {
+      "check": "Nội dung PNG đã tiền xử lý không va chạm giữa các split/bộ",
+      "status": "PASS",
+      "face_test:test vs face_train:train": 0,
+      "face_test:test vs face_train:validation": 0,
+      "face_train:train vs face_train:validation": 0
+    },
+    {
+      "check": "dHash ảnh không trùng giữa các split/bộ",
+      "status": "PASS",
+      "face_test:test vs face_train:train": 0,
+      "face_test:test vs face_train:validation": 0,
+      "face_train:train vs face_train:validation": 0
+    },
+    {
+      "check": "Chuẩn hóa ảnh trong stats.json khớp khi tính lại chỉ từ face_train train split",
+      "status": "PASS",
+      "recomputed_mean_255": 128.802,
+      "stats_mean_255": 128.802,
+      "recomputed_std_255": 63.4399,
+      "stats_std_255": 63.4399,
+      "train_images_used": 26929
+    },
+    {
+      "check": "File WAV đã tiền xử lý không va chạm giữa các split/bộ",
+      "status": "PASS",
+      "audio_test:test vs audio_train:train": 0,
+      "audio_test:test vs audio_train:validation": 0,
+      "audio_train:train vs audio_train:validation": 0
+    },
+    {
+      "check": "File log-mel .npy không va chạm giữa các split/bộ",
+      "status": "PASS",
+      "audio_test:test vs audio_train:train": 0,
+      "audio_test:test vs audio_train:validation": 0,
+      "audio_train:train vs audio_train:validation": 0
+    },
+    {
+      "check": "Chuẩn hóa log-mel trong stats.json khớp khi tính lại chỉ từ audio_train train split",
+      "status": "PASS",
+      "max_mean_diff": 0.0,
+      "max_std_diff": 0.0,
+      "train_files_used": 988,
+      "frames_per_file": 188
+    },
+    {
+      "check": "Class weight của face_train tính từ train split trong manifest",
+      "status": "PASS",
+      "manifest_train_counts": {
+        "angry": 2378,
+        "disgust": 178,
+        "fear": 616,
+        "happy": 7302,
+        "neutral": 2962,
+        "sad": 10161,
+        "surprise": 3332
+      },
+      "stats_train_counts": {
+        "angry": 2378,
+        "disgust": 178,
+        "fear": 616,
+        "happy": 7302,
+        "sad": 10161,
+        "surprise": 3332,
+        "neutral": 2962
+      }
+    },
+    {
+      "check": "Class weight của audio_train tính từ train split trong manifest",
+      "status": "PASS",
+      "manifest_train_counts": {
+        "angry": 152,
+        "disgust": 152,
+        "fear": 152,
+        "happy": 152,
+        "neutral": 76,
+        "sad": 152,
+        "surprise": 152
+      },
+      "stats_train_counts": {
+        "angry": 152,
+        "disgust": 152,
+        "fear": 152,
+        "happy": 152,
+        "sad": 152,
+        "surprise": 152,
+        "neutral": 76
+      }
+    }
+  ],
+  "limitations": [
+    "Face không có subject ID nên không chứng minh được tách theo danh tính người; đã kiểm tra bằng SHA-256 nội dung, hash file đã tiền xử lý và dHash thị giác.",
+    "Kiểm tra trùng lặp là exact-duplicate và dHash trùng tuyệt đối; ảnh gần giống nhưng khác nội dung (cùng người khác biểu cảm) không bị coi là rò rỉ ở lượt kiểm này."
+  ]
+}

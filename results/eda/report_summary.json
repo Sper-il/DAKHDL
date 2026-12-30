@@ -1,5 +1,2991 @@
 {
-  "generated": "scripts/viz_report.py",
-  "output": "results\\eda\\report.html",
-  "size_mb": 2.37
+  "generated_by": [
+    "src/data/common.py",
+    "src/data/image_eda.py",
+    "src/data/audio_eda.py",
+    "src/data/plots.py",
+    "src/data/summary_assessment.py",
+    "src/data/report.py",
+    "src/data/eda_raw.py"
+  ],
+  "face_detector": "Haar Cascade (haarcascade_frontalface_default.xml)",
+  "datasets": {
+    "face_train": {
+      "dataset": "face_train",
+      "modality": "image",
+      "path": "E:\\DAKHDL\\data\\raw\\face_train",
+      "total_files": 33662,
+      "non_image_extensions": [
+        {
+          "path": "metadata.csv",
+          "label": "(root)",
+          "ext": ".csv"
+        }
+      ],
+      "label_counts": {
+        "angry": 2973,
+        "disgust": 223,
+        "fear": 770,
+        "happy": 9128,
+        "sad": 12701,
+        "surprise": 4165,
+        "neutral": 3702
+      },
+      "unexpected_labels": {},
+      "label_percentages": {
+        "angry": 8.83,
+        "disgust": 0.66,
+        "fear": 2.29,
+        "happy": 27.12,
+        "sad": 37.73,
+        "surprise": 12.37,
+        "neutral": 11.0
+      },
+      "imbalance": {
+        "gini": 0.4697,
+        "shannon_entropy": 1.5569,
+        "shannon_max": 1.9459,
+        "normalized_entropy": 0.8001,
+        "max_class": "sad",
+        "min_class": "disgust",
+        "max_min_ratio": 56.96,
+        "severity": "nghiêm trọng"
+      },
+      "small_classes": [
+        "angry",
+        "disgust",
+        "fear"
+      ],
+      "large_classes": [
+        "happy",
+        "sad"
+      ],
+      "format": {
+        "counts": {
+          ".png": 33662
+        },
+        "percentages": {
+          ".png": 100.0
+        }
+      },
+      "resolution": {
+        "unique": 1,
+        "top": {
+          "48x48": 33662
+        },
+        "width": {
+          "min": 48.0,
+          "p01": 48.0,
+          "p05": 48.0,
+          "q1": 48.0,
+          "median": 48.0,
+          "mean": 48.0,
+          "q3": 48.0,
+          "p95": 48.0,
+          "p99": 48.0,
+          "max": 48.0
+        },
+        "height": {
+          "min": 48.0,
+          "p01": 48.0,
+          "p05": 48.0,
+          "q1": 48.0,
+          "median": 48.0,
+          "mean": 48.0,
+          "q3": 48.0,
+          "p95": 48.0,
+          "p99": 48.0,
+          "max": 48.0
+        },
+        "aspect_ratio": {
+          "min": 1.0,
+          "p01": 1.0,
+          "p05": 1.0,
+          "q1": 1.0,
+          "median": 1.0,
+          "mean": 1.0,
+          "q3": 1.0,
+          "p95": 1.0,
+          "p99": 1.0,
+          "max": 1.0
+        },
+        "aspect_buckets": {
+          "0.8 - 1.2 (gần vuông)": 33662
+        },
+        "grayscale_count": 33662,
+        "color_count": 0,
+        "channel_counts": {
+          "1": 33662
+        },
+        "file_size_bytes": {
+          "min": 2420.0,
+          "p01": 2420.0,
+          "p05": 2420.0,
+          "q1": 2420.0,
+          "median": 2420.0,
+          "mean": 2420.0,
+          "q3": 2420.0,
+          "p95": 2420.0,
+          "p99": 2420.0,
+          "max": 2420.0
+        }
+      },
+      "quality": {
+        "thresholds": {
+          "blur_laplacian_var_lt": 50.0,
+          "noise_mad_sigma_gt": 4.0,
+          "dark_mean_lt": 60.0,
+          "bright_mean_gt": 200.0,
+          "low_contrast_std_lt": 25.0
+        },
+        "counts": {
+          "blurry": 2,
+          "noisy": 2645,
+          "dark": 663,
+          "bright": 412,
+          "low_contrast": 322,
+          "any_issue": 3924
+        },
+        "percentages": {
+          "blurry": 0.01,
+          "noisy": 7.86,
+          "dark": 1.97,
+          "bright": 1.22,
+          "low_contrast": 0.96,
+          "any_issue": 11.66
+        },
+        "laplacian_var": {
+          "min": 47.214,
+          "p01": 410.3759,
+          "p05": 732.8258,
+          "q1": 1384.2717,
+          "median": 2020.8385,
+          "mean": 2302.0936,
+          "q3": 2837.6285,
+          "p95": 4619.4368,
+          "p99": 7197.7095,
+          "max": 31680.267
+        },
+        "noise_sigma": {
+          "min": 0.0,
+          "p01": 0.0,
+          "p05": 0.0,
+          "q1": 1.483,
+          "median": 1.483,
+          "mean": 2.086,
+          "q3": 2.965,
+          "p95": 4.448,
+          "p99": 5.93,
+          "max": 20.756
+        },
+        "brightness_mean": {
+          "min": 8.613,
+          "p01": 51.4528,
+          "p05": 73.4513,
+          "q1": 106.121,
+          "median": 128.752,
+          "mean": 128.7145,
+          "q3": 151.8765,
+          "p95": 182.8537,
+          "p99": 202.0145,
+          "max": 229.397
+        },
+        "center_brightness": {
+          "min": 10.315,
+          "p01": 55.7577,
+          "p05": 78.4161,
+          "q1": 112.2537,
+          "median": 134.6375,
+          "mean": 133.7163,
+          "q3": 156.604,
+          "p95": 184.931,
+          "p99": 202.4191,
+          "max": 229.584
+        },
+        "contrast_std": {
+          "min": 9.133,
+          "p01": 25.1361,
+          "p05": 32.5711,
+          "q1": 44.499,
+          "median": 53.5945,
+          "mean": 54.0474,
+          "q3": 63.0975,
+          "p95": 77.2398,
+          "p99": 87.3814,
+          "max": 114.152
+        },
+        "per_class_issue_rate": {
+          "angry": 14.73,
+          "disgust": 7.17,
+          "fear": 17.14,
+          "happy": 10.16,
+          "sad": 11.48,
+          "surprise": 11.14,
+          "neutral": 13.21
+        }
+      },
+      "face_detection": {
+        "detector": "Haar Cascade (haarcascade_frontalface_default.xml, có sẵn trong repo)",
+        "detected_count": 20064,
+        "detected_rate": 59.6,
+        "count_distribution": {
+          "0": 13598,
+          "1": 19982,
+          "2": 81,
+          "3": 1
+        },
+        "undetected_count": 13598,
+        "face_area_ratio": {
+          "min": 0.0625,
+          "p01": 0.2934,
+          "p05": 0.4307,
+          "q1": 0.6267,
+          "median": 0.7119,
+          "mean": 0.6786,
+          "q3": 0.7656,
+          "p95": 0.8403,
+          "p99": 0.8595,
+          "max": 0.8985
+        },
+        "face_center_x_ratio": {
+          "min": 0.1823,
+          "p01": 0.349,
+          "p05": 0.4219,
+          "q1": 0.4844,
+          "median": 0.5,
+          "mean": 0.4976,
+          "q3": 0.5104,
+          "p95": 0.5625,
+          "p99": 0.6354,
+          "max": 0.8438
+        },
+        "face_center_y_ratio": {
+          "min": 0.1562,
+          "p01": 0.3698,
+          "p05": 0.4323,
+          "q1": 0.4792,
+          "median": 0.4896,
+          "mean": 0.4925,
+          "q3": 0.5052,
+          "p95": 0.5521,
+          "p99": 0.6198,
+          "max": 0.8385
+        },
+        "face_width_ratio": {
+          "min": 0.25,
+          "p01": 0.5417,
+          "p05": 0.6562,
+          "q1": 0.7917,
+          "median": 0.8438,
+          "mean": 0.8194,
+          "q3": 0.875,
+          "p95": 0.9167,
+          "p99": 0.9271,
+          "max": 0.9479
+        },
+        "face_height_ratio": {
+          "min": 0.25,
+          "p01": 0.5417,
+          "p05": 0.6562,
+          "q1": 0.7917,
+          "median": 0.8438,
+          "mean": 0.8194,
+          "q3": 0.875,
+          "p95": 0.9167,
+          "p99": 0.9271,
+          "max": 0.9479
+        },
+        "per_class_detection_rate": {
+          "angry": 53.14,
+          "disgust": 68.61,
+          "fear": 58.83,
+          "happy": 65.45,
+          "sad": 62.06,
+          "surprise": 42.76,
+          "neutral": 60.53
+        }
+      },
+      "errors": {
+        "broken_count": 0,
+        "broken_rate": 0.0,
+        "samples": [],
+        "duplicate_groups": 0,
+        "duplicate_excess": 0,
+        "duplicate_examples": [],
+        "cross_dataset_hash_collisions": {}
+      }
+    },
+    "face_test": {
+      "dataset": "face_test",
+      "modality": "image",
+      "path": "E:\\DAKHDL\\data\\raw\\face_test",
+      "total_files": 20468,
+      "non_image_extensions": [
+        {
+          "path": "metadata.csv",
+          "label": "(root)",
+          "ext": ".csv"
+        }
+      ],
+      "label_counts": {
+        "angry": 4069,
+        "disgust": 877,
+        "fear": 355,
+        "happy": 5956,
+        "sad": 2460,
+        "surprise": 1619,
+        "neutral": 5132
+      },
+      "unexpected_labels": {},
+      "label_percentages": {
+        "angry": 19.88,
+        "disgust": 4.28,
+        "fear": 1.73,
+        "happy": 29.1,
+        "sad": 12.02,
+        "surprise": 7.91,
+        "neutral": 25.07
+      },
+      "imbalance": {
+        "gini": 0.3875,
+        "shannon_entropy": 1.6878,
+        "shannon_max": 1.9459,
+        "normalized_entropy": 0.8674,
+        "max_class": "happy",
+        "min_class": "fear",
+        "max_min_ratio": 16.78,
+        "severity": "trung bình"
+      },
+      "small_classes": [
+        "disgust",
+        "fear"
+      ],
+      "large_classes": [
+        "happy",
+        "neutral"
+      ],
+      "format": {
+        "counts": {
+          ".jpg": 15470,
+          ".png": 4998
+        },
+        "percentages": {
+          ".jpg": 75.58,
+          ".png": 24.42
+        }
+      },
+      "resolution": {
+        "unique": 124,
+        "top": {
+          "100x100": 15336,
+          "512x512": 4998,
+          "559x559": 2,
+          "440x440": 2,
+          "904x904": 2,
+          "983x983": 2,
+          "576x576": 2,
+          "751x751": 2,
+          "747x747": 2,
+          "1532x1532": 2,
+          "1000x1000": 2,
+          "988x988": 2
+        },
+        "width": {
+          "min": 100.0,
+          "p01": 100.0,
+          "p05": 100.0,
+          "q1": 100.0,
+          "median": 100.0,
+          "mean": 207.7191,
+          "q3": 512.0,
+          "p95": 512.0,
+          "p99": 512.0,
+          "max": 2749.0
+        },
+        "height": {
+          "min": 100.0,
+          "p01": 100.0,
+          "p05": 100.0,
+          "q1": 100.0,
+          "median": 100.0,
+          "mean": 207.7191,
+          "q3": 512.0,
+          "p95": 512.0,
+          "p99": 512.0,
+          "max": 2749.0
+        },
+        "aspect_ratio": {
+          "min": 0.9975,
+          "p01": 1.0,
+          "p05": 1.0,
+          "q1": 1.0,
+          "median": 1.0,
+          "mean": 1.0,
+          "q3": 1.0,
+          "p95": 1.0,
+          "p99": 1.0,
+          "max": 1.0028
+        },
+        "aspect_buckets": {
+          "0.8 - 1.2 (gần vuông)": 20468
+        },
+        "grayscale_count": 0,
+        "color_count": 20468,
+        "channel_counts": {
+          "3": 20468
+        },
+        "file_size_bytes": {
+          "min": 966.0,
+          "p01": 1707.67,
+          "p05": 1949.0,
+          "q1": 2313.75,
+          "median": 2642.0,
+          "mean": 100809.219,
+          "q3": 59588.5,
+          "p95": 429094.85,
+          "p99": 465526.57,
+          "max": 912566.0
+        }
+      },
+      "quality": {
+        "thresholds": {
+          "blur_laplacian_var_lt": 50.0,
+          "noise_mad_sigma_gt": 4.0,
+          "dark_mean_lt": 60.0,
+          "bright_mean_gt": 200.0,
+          "low_contrast_std_lt": 25.0
+        },
+        "counts": {
+          "blurry": 981,
+          "noisy": 345,
+          "dark": 628,
+          "bright": 161,
+          "low_contrast": 543,
+          "any_issue": 2177
+        },
+        "percentages": {
+          "blurry": 4.79,
+          "noisy": 1.69,
+          "dark": 3.07,
+          "bright": 0.79,
+          "low_contrast": 2.65,
+          "any_issue": 10.64
+        },
+        "laplacian_var": {
+          "min": 1.247,
+          "p01": 18.8328,
+          "p05": 51.4692,
+          "q1": 186.926,
+          "median": 375.4865,
+          "mean": 702.2633,
+          "q3": 793.366,
+          "p95": 2415.9482,
+          "p99": 5035.8805,
+          "max": 36157.714
+        },
+        "noise_sigma": {
+          "min": 0.0,
+          "p01": 0.0,
+          "p05": 0.0,
+          "q1": 0.0,
+          "median": 1.483,
+          "mean": 0.8835,
+          "q3": 1.483,
+          "p95": 2.965,
+          "p99": 4.448,
+          "max": 44.478
+        },
+        "brightness_mean": {
+          "min": 10.666,
+          "p01": 47.2724,
+          "p05": 67.0088,
+          "q1": 97.4715,
+          "median": 119.97,
+          "mean": 120.6356,
+          "q3": 143.5305,
+          "p95": 176.2289,
+          "p99": 197.8984,
+          "max": 238.626
+        },
+        "center_brightness": {
+          "min": 11.502,
+          "p01": 49.8955,
+          "p05": 70.489,
+          "q1": 101.6858,
+          "median": 124.008,
+          "mean": 124.8986,
+          "q3": 147.914,
+          "p95": 180.7509,
+          "p99": 202.4658,
+          "max": 237.723
+        },
+        "contrast_std": {
+          "min": 4.174,
+          "p01": 20.8834,
+          "p05": 28.1024,
+          "q1": 40.8967,
+          "median": 51.202,
+          "mean": 51.5264,
+          "q3": 61.6,
+          "p95": 76.3164,
+          "p99": 86.9453,
+          "max": 113.165
+        },
+        "per_class_issue_rate": {
+          "angry": 15.36,
+          "disgust": 9.12,
+          "fear": 13.8,
+          "happy": 12.39,
+          "sad": 11.42,
+          "surprise": 10.75,
+          "neutral": 4.48
+        }
+      },
+      "face_detection": {
+        "detector": "Haar Cascade (haarcascade_frontalface_default.xml, có sẵn trong repo)",
+        "detected_count": 10104,
+        "detected_rate": 49.36,
+        "count_distribution": {
+          "0": 10364,
+          "1": 9692,
+          "2": 378,
+          "3": 25,
+          "4": 9
+        },
+        "undetected_count": 10364,
+        "face_area_ratio": {
+          "min": 0.0006,
+          "p01": 0.0858,
+          "p05": 0.332,
+          "q1": 0.441,
+          "median": 0.5654,
+          "mean": 0.5935,
+          "q3": 0.7744,
+          "p95": 0.8649,
+          "p99": 0.8649,
+          "max": 0.8649
+        },
+        "face_center_x_ratio": {
+          "min": 0.0396,
+          "p01": 0.395,
+          "p05": 0.45,
+          "q1": 0.485,
+          "median": 0.4971,
+          "mean": 0.4947,
+          "q3": 0.5059,
+          "p95": 0.53,
+          "p99": 0.57,
+          "max": 0.9581
+        },
+        "face_center_y_ratio": {
+          "min": 0.1045,
+          "p01": 0.3955,
+          "p05": 0.43,
+          "q1": 0.47,
+          "median": 0.515,
+          "mean": 0.5072,
+          "q3": 0.5439,
+          "p95": 0.5645,
+          "p99": 0.6181,
+          "max": 0.9443
+        },
+        "face_width_ratio": {
+          "min": 0.0245,
+          "p01": 0.293,
+          "p05": 0.5762,
+          "q1": 0.6641,
+          "median": 0.752,
+          "mean": 0.7586,
+          "q3": 0.88,
+          "p95": 0.93,
+          "p99": 0.93,
+          "max": 0.93
+        },
+        "face_height_ratio": {
+          "min": 0.0245,
+          "p01": 0.293,
+          "p05": 0.5762,
+          "q1": 0.6641,
+          "median": 0.752,
+          "mean": 0.7586,
+          "q3": 0.88,
+          "p95": 0.93,
+          "p99": 0.93,
+          "max": 0.93
+        },
+        "per_class_detection_rate": {
+          "angry": 41.41,
+          "disgust": 48.23,
+          "fear": 26.48,
+          "happy": 29.48,
+          "sad": 30.2,
+          "surprise": 26.81,
+          "neutral": 96.82
+        }
+      },
+      "errors": {
+        "broken_count": 0,
+        "broken_rate": 0.0,
+        "samples": [],
+        "duplicate_groups": 0,
+        "duplicate_excess": 0,
+        "duplicate_examples": [],
+        "cross_dataset_hash_collisions": {}
+      }
+    },
+    "audio_train": {
+      "dataset": "audio_train",
+      "modality": "audio",
+      "path": "E:\\DAKHDL\\data\\raw\\audio_train",
+      "non_audio_extensions": [
+        {
+          "path": "metadata.csv",
+          "label": "(root)",
+          "ext": ".csv"
+        }
+      ],
+      "format": {
+        "counts": {
+          ".wav": 1247
+        },
+        "container_counts": {
+          "WAV": 1247
+        },
+        "sample_rate_counts": {
+          "48000": 1247
+        },
+        "channel_counts": {
+          "1": 1244,
+          "2": 3
+        },
+        "bit_depth_counts": {
+          "16": 1247
+        }
+      },
+      "duration": {
+        "min": 2.9696,
+        "p01": 3.1031,
+        "p05": 3.2032,
+        "q1": 3.4701,
+        "median": 3.637,
+        "mean": 3.6863,
+        "q3": 3.8705,
+        "p95": 4.3043,
+        "p99": 4.7074,
+        "max": 5.2719
+      },
+      "quality": {
+        "thresholds": {
+          "silence_dbfs_lt": -40.0,
+          "too_quiet_rms_dbfs_lt": -40.0,
+          "too_loud_rms_dbfs_gt": -3.0,
+          "clipped_sample_ratio_gt": 0.001,
+          "noise_floor_dbfs_gt": -60.0,
+          "noise_floor_lowest_frame_ratio": 0.1,
+          "high_silence_ratio_gt": 0.5
+        },
+        "counts": {
+          "clipping": 0,
+          "noisy": 8,
+          "too_quiet": 542,
+          "too_loud": 0,
+          "any_issue": 550,
+          "high_silence": 1227
+        },
+        "percentages": {
+          "clipping": 0.0,
+          "noisy": 0.64,
+          "too_quiet": 43.46,
+          "too_loud": 0.0,
+          "any_issue": 44.11,
+          "high_silence": 98.4
+        },
+        "rms_dbfs": {
+          "min": -63.717,
+          "p01": -57.9894,
+          "p05": -51.5802,
+          "q1": -44.3065,
+          "median": -38.587,
+          "mean": -38.2526,
+          "q3": -32.7765,
+          "p95": -22.7489,
+          "p99": -19.2136,
+          "max": -16.354
+        },
+        "peak_dbfs": {
+          "min": -44.245,
+          "p01": -37.9115,
+          "p05": -31.66,
+          "q1": -24.398,
+          "median": -18.468,
+          "mean": -18.2948,
+          "q3": -12.658,
+          "p95": -2.3894,
+          "p99": -0.01,
+          "max": -0.007
+        },
+        "noise_floor_dbfs": {
+          "min": -240.0,
+          "p01": -163.8295,
+          "p05": -151.0205,
+          "q1": -119.4525,
+          "median": -92.344,
+          "mean": -101.3647,
+          "q3": -83.2595,
+          "p95": -71.6103,
+          "p99": -61.815,
+          "max": -53.717
+        },
+        "silence_ratio": {
+          "min": 0.4403,
+          "p01": 0.4906,
+          "p05": 0.5448,
+          "q1": 0.6429,
+          "median": 0.7419,
+          "mean": 0.7581,
+          "q3": 0.8731,
+          "p95": 1.0,
+          "p99": 1.0,
+          "max": 1.0
+        },
+        "longest_silence_sec": {
+          "min": 0.5,
+          "p01": 0.98,
+          "p05": 1.0,
+          "q1": 1.06,
+          "median": 1.12,
+          "mean": 1.3613,
+          "q3": 1.28,
+          "p95": 3.254,
+          "p99": 3.7108,
+          "max": 4.32
+        },
+        "clipped_sample_ratio": {
+          "min": 0.0,
+          "p01": 0.0,
+          "p05": 0.0,
+          "q1": 0.0,
+          "median": 0.0,
+          "mean": 0.0,
+          "q3": 0.0,
+          "p95": 0.0,
+          "p99": 0.0,
+          "max": 0.0
+        }
+      },
+      "features": {
+        "zcr": {
+          "min": 0.0281,
+          "p01": 0.0362,
+          "p05": 0.0447,
+          "q1": 0.0591,
+          "median": 0.0683,
+          "mean": 0.0708,
+          "q3": 0.0812,
+          "p95": 0.104,
+          "p99": 0.1204,
+          "max": 0.1401
+        },
+        "spectral_centroid": {
+          "min": 2601.99,
+          "p01": 3611.9356,
+          "p05": 4206.5027,
+          "q1": 4942.148,
+          "median": 5533.384,
+          "mean": 5526.2146,
+          "q3": 6095.199,
+          "p95": 6830.3756,
+          "p99": 7192.0517,
+          "max": 7618.698
+        },
+        "pitch_median": {
+          "min": 61.993,
+          "p01": 80.0044,
+          "p05": 90.9448,
+          "q1": 122.4805,
+          "median": 166.153,
+          "mean": 166.6042,
+          "q3": 204.386,
+          "p95": 253.1019,
+          "p99": 296.0457,
+          "max": 361.941
+        },
+        "voiced_ratio": {
+          "min": 0.6234,
+          "p01": 0.6594,
+          "p05": 0.7253,
+          "q1": 0.8259,
+          "median": 0.9008,
+          "mean": 0.8835,
+          "q3": 0.9524,
+          "p95": 0.9878,
+          "p99": 0.997,
+          "max": 1.0
+        },
+        "mfcc_mean_per_coeff": {
+          "MFCC1": -604.2467,
+          "MFCC2": 19.5211,
+          "MFCC3": 3.1086,
+          "MFCC4": 3.0089,
+          "MFCC5": 1.6847,
+          "MFCC6": 1.1337,
+          "MFCC7": -1.4744,
+          "MFCC8": -0.9189,
+          "MFCC9": -1.823,
+          "MFCC10": -2.3897,
+          "MFCC11": -1.7887,
+          "MFCC12": -1.2493,
+          "MFCC13": -0.8049
+        },
+        "mfcc_mean_by_class": {
+          "angry": {
+            "MFCC1": -587.491,
+            "MFCC2": 24.754,
+            "MFCC3": -1.017,
+            "MFCC4": 2.512,
+            "MFCC5": 0.837,
+            "MFCC6": 0.425,
+            "MFCC7": -3.439,
+            "MFCC8": -0.47,
+            "MFCC9": -1.733,
+            "MFCC10": -2.83,
+            "MFCC11": -2.308,
+            "MFCC12": -1.525,
+            "MFCC13": -0.799
+          },
+          "disgust": {
+            "MFCC1": -609.377,
+            "MFCC2": 17.737,
+            "MFCC3": 5.286,
+            "MFCC4": 4.207,
+            "MFCC5": 1.882,
+            "MFCC6": 1.166,
+            "MFCC7": -0.809,
+            "MFCC8": -0.842,
+            "MFCC9": -1.632,
+            "MFCC10": -1.78,
+            "MFCC11": -1.325,
+            "MFCC12": -0.846,
+            "MFCC13": -0.48
+          },
+          "fear": {
+            "MFCC1": -599.085,
+            "MFCC2": 20.331,
+            "MFCC3": 0.576,
+            "MFCC4": 1.977,
+            "MFCC5": 0.858,
+            "MFCC6": 1.16,
+            "MFCC7": -2.181,
+            "MFCC8": -1.271,
+            "MFCC9": -2.461,
+            "MFCC10": -2.971,
+            "MFCC11": -1.894,
+            "MFCC12": -1.363,
+            "MFCC13": -0.883
+          },
+          "happy": {
+            "MFCC1": -601.452,
+            "MFCC2": 22.203,
+            "MFCC3": 2.361,
+            "MFCC4": 2.022,
+            "MFCC5": 2.048,
+            "MFCC6": 1.295,
+            "MFCC7": -1.716,
+            "MFCC8": -1.524,
+            "MFCC9": -2.162,
+            "MFCC10": -2.871,
+            "MFCC11": -2.122,
+            "MFCC12": -1.377,
+            "MFCC13": -1.051
+          },
+          "sad": {
+            "MFCC1": -614.764,
+            "MFCC2": 15.377,
+            "MFCC3": 5.496,
+            "MFCC4": 3.712,
+            "MFCC5": 2.535,
+            "MFCC6": 1.633,
+            "MFCC7": -0.205,
+            "MFCC8": -0.682,
+            "MFCC9": -1.452,
+            "MFCC10": -2.059,
+            "MFCC11": -1.683,
+            "MFCC12": -1.132,
+            "MFCC13": -0.766
+          },
+          "surprise": {
+            "MFCC1": -606.582,
+            "MFCC2": 19.114,
+            "MFCC3": 3.938,
+            "MFCC4": 2.998,
+            "MFCC5": 1.468,
+            "MFCC6": 0.841,
+            "MFCC7": -1.4,
+            "MFCC8": -1.031,
+            "MFCC9": -1.94,
+            "MFCC10": -2.332,
+            "MFCC11": -1.717,
+            "MFCC12": -1.472,
+            "MFCC13": -1.069
+          },
+          "neutral": {
+            "MFCC1": -617.676,
+            "MFCC2": 14.769,
+            "MFCC3": 7.124,
+            "MFCC4": 4.251,
+            "MFCC5": 2.647,
+            "MFCC6": 1.702,
+            "MFCC7": 0.328,
+            "MFCC8": -0.311,
+            "MFCC9": -0.945,
+            "MFCC10": -1.385,
+            "MFCC11": -1.159,
+            "MFCC12": -0.812,
+            "MFCC13": -0.37
+          }
+        },
+        "per_class_summary": {
+          "angry": {
+            "count": 192,
+            "duration_mean": 3.8714,
+            "rms_dbfs_mean": -30.0368,
+            "silence_ratio_mean": 0.6416,
+            "zcr_mean": 0.0774,
+            "spectral_centroid_mean": 5419.5164,
+            "pitch_median_mean": 178.7258
+          },
+          "disgust": {
+            "count": 192,
+            "duration_mean": 3.9418,
+            "rms_dbfs_mean": -41.282,
+            "silence_ratio_mean": 0.8004,
+            "zcr_mean": 0.0738,
+            "spectral_centroid_mean": 5528.7471,
+            "pitch_median_mean": 150.1747
+          },
+          "fear": {
+            "count": 192,
+            "duration_mean": 3.5742,
+            "rms_dbfs_mean": -34.858,
+            "silence_ratio_mean": 0.7056,
+            "zcr_mean": 0.0752,
+            "spectral_centroid_mean": 5331.103,
+            "pitch_median_mean": 192.1409
+          },
+          "happy": {
+            "count": 191,
+            "duration_mean": 3.6394,
+            "rms_dbfs_mean": -36.1364,
+            "silence_ratio_mean": 0.7122,
+            "zcr_mean": 0.0688,
+            "spectral_centroid_mean": 5393.7208,
+            "pitch_median_mean": 176.2173
+          },
+          "sad": {
+            "count": 192,
+            "duration_mean": 3.6945,
+            "rms_dbfs_mean": -44.4023,
+            "silence_ratio_mean": 0.8584,
+            "zcr_mean": 0.066,
+            "spectral_centroid_mean": 5588.5763,
+            "pitch_median_mean": 157.3931
+          },
+          "surprise": {
+            "count": 192,
+            "duration_mean": 3.4875,
+            "rms_dbfs_mean": -38.6533,
+            "silence_ratio_mean": 0.751,
+            "zcr_mean": 0.069,
+            "spectral_centroid_mean": 5748.1232,
+            "pitch_median_mean": 159.814
+          },
+          "neutral": {
+            "count": 96,
+            "duration_mean": 3.5032,
+            "rms_dbfs_mean": -46.5248,
+            "silence_ratio_mean": 0.917,
+            "zcr_mean": 0.0602,
+            "spectral_centroid_mean": 5819.8358,
+            "pitch_median_mean": 137.0225
+          }
+        }
+      },
+      "errors": {
+        "broken_count": 0,
+        "broken_rate": 0.0,
+        "samples": [],
+        "duplicate_groups": 0,
+        "duplicate_excess": 0,
+        "duplicate_examples": []
+      },
+      "total_files": 1247,
+      "label_counts": {
+        "angry": 192,
+        "disgust": 192,
+        "fear": 192,
+        "happy": 191,
+        "sad": 192,
+        "surprise": 192,
+        "neutral": 96
+      },
+      "unexpected_labels": {},
+      "label_percentages": {
+        "angry": 15.4,
+        "disgust": 15.4,
+        "fear": 15.4,
+        "happy": 15.32,
+        "sad": 15.4,
+        "surprise": 15.4,
+        "neutral": 7.7
+      },
+      "imbalance": {
+        "gini": 0.0664,
+        "shannon_entropy": 1.9252,
+        "shannon_max": 1.9459,
+        "normalized_entropy": 0.9893,
+        "max_class": "angry",
+        "min_class": "neutral",
+        "max_min_ratio": 2.0,
+        "severity": "thấp"
+      }
+    },
+    "audio_test": {
+      "dataset": "audio_test",
+      "modality": "audio",
+      "path": "E:\\DAKHDL\\data\\raw\\audio_test",
+      "non_audio_extensions": [
+        {
+          "path": "metadata.csv",
+          "label": "(root)",
+          "ext": ".csv"
+        }
+      ],
+      "format": {
+        "counts": {
+          ".wav": 2800
+        },
+        "container_counts": {
+          "WAV": 2798,
+          "AIFF": 2
+        },
+        "sample_rate_counts": {
+          "24414": 2799,
+          "96000": 1
+        },
+        "channel_counts": {
+          "1": 2800
+        },
+        "bit_depth_counts": {
+          "16": 2800
+        }
+      },
+      "duration": {
+        "min": 1.2541,
+        "p01": 1.3981,
+        "p05": 1.5284,
+        "q1": 1.8364,
+        "median": 2.0479,
+        "mean": 2.0551,
+        "q3": 2.2776,
+        "p95": 2.5915,
+        "p99": 2.7422,
+        "max": 2.9848
+      },
+      "quality": {
+        "thresholds": {
+          "silence_dbfs_lt": -40.0,
+          "too_quiet_rms_dbfs_lt": -40.0,
+          "too_loud_rms_dbfs_gt": -3.0,
+          "clipped_sample_ratio_gt": 0.001,
+          "noise_floor_dbfs_gt": -60.0,
+          "noise_floor_lowest_frame_ratio": 0.1,
+          "high_silence_ratio_gt": 0.5
+        },
+        "counts": {
+          "clipping": 1,
+          "noisy": 2795,
+          "too_quiet": 15,
+          "too_loud": 0,
+          "any_issue": 2795,
+          "high_silence": 268
+        },
+        "percentages": {
+          "clipping": 0.04,
+          "noisy": 99.82,
+          "too_quiet": 0.54,
+          "too_loud": 0.0,
+          "any_issue": 99.82,
+          "high_silence": 9.57
+        },
+        "rms_dbfs": {
+          "min": -41.399,
+          "p01": -39.6763,
+          "p05": -38.2067,
+          "q1": -33.407,
+          "median": -30.0135,
+          "mean": -29.8971,
+          "q3": -26.567,
+          "p95": -20.8337,
+          "p99": -18.963,
+          "max": -17.0
+        },
+        "peak_dbfs": {
+          "min": -29.673,
+          "p01": -27.0404,
+          "p05": -25.3403,
+          "q1": -17.9195,
+          "median": -14.581,
+          "mean": -14.4363,
+          "q3": -10.8723,
+          "p95": -3.9326,
+          "p99": -1.7477,
+          "max": 0.0
+        },
+        "noise_floor_dbfs": {
+          "min": -63.259,
+          "p01": -56.2919,
+          "p05": -53.1046,
+          "q1": -48.1225,
+          "median": -44.52,
+          "mean": -44.5276,
+          "q3": -41.018,
+          "p95": -36.1017,
+          "p99": -32.1906,
+          "max": -24.854
+        },
+        "silence_ratio": {
+          "min": 0.0109,
+          "p01": 0.069,
+          "p05": 0.1212,
+          "q1": 0.21,
+          "median": 0.2962,
+          "mean": 0.3126,
+          "q3": 0.404,
+          "p95": 0.5496,
+          "p99": 0.6467,
+          "max": 0.8527
+        },
+        "longest_silence_sec": {
+          "min": 0.02,
+          "p01": 0.06,
+          "p05": 0.0999,
+          "q1": 0.1799,
+          "median": 0.2599,
+          "mean": 0.2729,
+          "q3": 0.3398,
+          "p95": 0.4797,
+          "p99": 0.6196,
+          "max": 1.6391
+        },
+        "clipped_sample_ratio": {
+          "min": 0.0,
+          "p01": 0.0,
+          "p05": 0.0,
+          "q1": 0.0,
+          "median": 0.0,
+          "mean": 0.0,
+          "q3": 0.0,
+          "p95": 0.0,
+          "p99": 0.0,
+          "max": 0.002
+        }
+      },
+      "features": {
+        "zcr": {
+          "min": 0.0328,
+          "p01": 0.0679,
+          "p05": 0.0762,
+          "q1": 0.0958,
+          "median": 0.1282,
+          "mean": 0.141,
+          "q3": 0.1801,
+          "p95": 0.2392,
+          "p99": 0.2781,
+          "max": 0.3185
+        },
+        "spectral_centroid": {
+          "min": 1584.911,
+          "p01": 1771.5892,
+          "p05": 1956.9078,
+          "q1": 2317.0032,
+          "median": 2701.7435,
+          "mean": 2802.253,
+          "q3": 3257.7603,
+          "p95": 3897.8105,
+          "p99": 4293.3408,
+          "max": 4659.006
+        },
+        "pitch_median": {
+          "min": 149.249,
+          "p01": 170.4284,
+          "p05": 178.3657,
+          "q1": 190.3965,
+          "median": 211.1545,
+          "mean": 221.7383,
+          "q3": 246.113,
+          "p95": 294.7805,
+          "p99": 311.2096,
+          "max": 350.421
+        },
+        "voiced_ratio": {
+          "min": 0.7692,
+          "p01": 0.8174,
+          "p05": 0.8702,
+          "q1": 0.9278,
+          "median": 0.9619,
+          "mean": 0.9519,
+          "q3": 0.9867,
+          "p95": 1.0,
+          "p99": 1.0,
+          "max": 1.0
+        },
+        "mfcc_mean_per_coeff": {
+          "MFCC1": -560.1907,
+          "MFCC2": 35.488,
+          "MFCC3": 9.1569,
+          "MFCC4": 6.8876,
+          "MFCC5": 0.525,
+          "MFCC6": 0.4929,
+          "MFCC7": -3.1185,
+          "MFCC8": -5.4575,
+          "MFCC9": -5.2585,
+          "MFCC10": -3.2566,
+          "MFCC11": -5.7002,
+          "MFCC12": -2.3083,
+          "MFCC13": -3.4689
+        },
+        "mfcc_mean_by_class": {
+          "angry": {
+            "MFCC1": -543.536,
+            "MFCC2": 33.531,
+            "MFCC3": 2.647,
+            "MFCC4": 3.66,
+            "MFCC5": -3.921,
+            "MFCC6": 0.541,
+            "MFCC7": -3.462,
+            "MFCC8": -7.594,
+            "MFCC9": -6.704,
+            "MFCC10": -3.624,
+            "MFCC11": -6.365,
+            "MFCC12": 0.486,
+            "MFCC13": -2.569
+          },
+          "disgust": {
+            "MFCC1": -570.285,
+            "MFCC2": 36.094,
+            "MFCC3": 12.385,
+            "MFCC4": 7.969,
+            "MFCC5": 2.403,
+            "MFCC6": 0.837,
+            "MFCC7": -2.651,
+            "MFCC8": -3.502,
+            "MFCC9": -5.175,
+            "MFCC10": -3.487,
+            "MFCC11": -3.464,
+            "MFCC12": -1.923,
+            "MFCC13": -2.487
+          },
+          "fear": {
+            "MFCC1": -547.217,
+            "MFCC2": 31.294,
+            "MFCC3": 2.154,
+            "MFCC4": 3.296,
+            "MFCC5": -0.783,
+            "MFCC6": -0.742,
+            "MFCC7": -3.963,
+            "MFCC8": -4.44,
+            "MFCC9": -6.765,
+            "MFCC10": -1.749,
+            "MFCC11": -8.266,
+            "MFCC12": -4.577,
+            "MFCC13": -3.533
+          },
+          "happy": {
+            "MFCC1": -549.998,
+            "MFCC2": 33.452,
+            "MFCC3": 3.874,
+            "MFCC4": 7.004,
+            "MFCC5": -0.818,
+            "MFCC6": -1.456,
+            "MFCC7": -4.368,
+            "MFCC8": -6.788,
+            "MFCC9": -3.998,
+            "MFCC10": -5.11,
+            "MFCC11": -6.648,
+            "MFCC12": -1.62,
+            "MFCC13": -5.56
+          },
+          "sad": {
+            "MFCC1": -579.805,
+            "MFCC2": 36.846,
+            "MFCC3": 21.367,
+            "MFCC4": 14.462,
+            "MFCC5": 5.279,
+            "MFCC6": 4.026,
+            "MFCC7": -1.191,
+            "MFCC8": -5.096,
+            "MFCC9": -3.325,
+            "MFCC10": -3.038,
+            "MFCC11": -4.304,
+            "MFCC12": -2.054,
+            "MFCC13": -3.211
+          },
+          "surprise": {
+            "MFCC1": -558.047,
+            "MFCC2": 34.871,
+            "MFCC3": 7.145,
+            "MFCC4": 1.615,
+            "MFCC5": -2.908,
+            "MFCC6": -0.977,
+            "MFCC7": -4.441,
+            "MFCC8": -4.604,
+            "MFCC9": -5.99,
+            "MFCC10": -2.767,
+            "MFCC11": -4.61,
+            "MFCC12": -3.315,
+            "MFCC13": -2.944
+          },
+          "neutral": {
+            "MFCC1": -572.447,
+            "MFCC2": 42.329,
+            "MFCC3": 14.527,
+            "MFCC4": 10.208,
+            "MFCC5": 4.423,
+            "MFCC6": 1.221,
+            "MFCC7": -1.754,
+            "MFCC8": -6.179,
+            "MFCC9": -4.851,
+            "MFCC10": -3.021,
+            "MFCC11": -6.245,
+            "MFCC12": -3.155,
+            "MFCC13": -3.978
+          }
+        },
+        "per_class_summary": {
+          "angry": {
+            "count": 400,
+            "duration_mean": 1.8414,
+            "rms_dbfs_mean": -25.6592,
+            "silence_ratio_mean": 0.2583,
+            "zcr_mean": 0.1509,
+            "spectral_centroid_mean": 3031.9102,
+            "pitch_median_mean": 246.2215
+          },
+          "disgust": {
+            "count": 400,
+            "duration_mean": 2.4485,
+            "rms_dbfs_mean": -32.3731,
+            "silence_ratio_mean": 0.4175,
+            "zcr_mean": 0.1468,
+            "spectral_centroid_mean": 2749.1071,
+            "pitch_median_mean": 184.6717
+          },
+          "fear": {
+            "count": 400,
+            "duration_mean": 1.6586,
+            "rms_dbfs_mean": -27.1721,
+            "silence_ratio_mean": 0.2418,
+            "zcr_mean": 0.156,
+            "spectral_centroid_mean": 3074.1027,
+            "pitch_median_mean": 287.4045
+          },
+          "happy": {
+            "count": 400,
+            "duration_mean": 1.9729,
+            "rms_dbfs_mean": -27.3729,
+            "silence_ratio_mean": 0.2823,
+            "zcr_mean": 0.1554,
+            "spectral_centroid_mean": 2953.4318,
+            "pitch_median_mean": 235.7648
+          },
+          "sad": {
+            "count": 400,
+            "duration_mean": 2.4021,
+            "rms_dbfs_mean": -32.4541,
+            "silence_ratio_mean": 0.3701,
+            "zcr_mean": 0.1108,
+            "spectral_centroid_mean": 2402.1928,
+            "pitch_median_mean": 198.0333
+          },
+          "surprise": {
+            "count": 400,
+            "duration_mean": 2.0078,
+            "rms_dbfs_mean": -30.2729,
+            "silence_ratio_mean": 0.2677,
+            "zcr_mean": 0.1541,
+            "spectral_centroid_mean": 2930.3277,
+            "pitch_median_mean": 210.036
+          },
+          "neutral": {
+            "count": 400,
+            "duration_mean": 2.0545,
+            "rms_dbfs_mean": -33.9753,
+            "silence_ratio_mean": 0.3507,
+            "zcr_mean": 0.113,
+            "spectral_centroid_mean": 2474.6984,
+            "pitch_median_mean": 190.0364
+          }
+        }
+      },
+      "errors": {
+        "broken_count": 0,
+        "broken_rate": 0.0,
+        "samples": [],
+        "duplicate_groups": 0,
+        "duplicate_excess": 0,
+        "duplicate_examples": []
+      },
+      "total_files": 2800,
+      "label_counts": {
+        "angry": 400,
+        "disgust": 400,
+        "fear": 400,
+        "happy": 400,
+        "sad": 400,
+        "surprise": 400,
+        "neutral": 400
+      },
+      "unexpected_labels": {},
+      "label_percentages": {
+        "angry": 14.29,
+        "disgust": 14.29,
+        "fear": 14.29,
+        "happy": 14.29,
+        "sad": 14.29,
+        "surprise": 14.29,
+        "neutral": 14.29
+      },
+      "imbalance": {
+        "gini": 0.0,
+        "shannon_entropy": 1.9459,
+        "shannon_max": 1.9459,
+        "normalized_entropy": 1.0,
+        "max_class": "angry",
+        "min_class": "angry",
+        "max_min_ratio": 1.0,
+        "severity": "thấp"
+      }
+    }
+  },
+  "cross_dataset_check": {
+    "pairs": {
+      "face_train__vs__face_test": {
+        "modality": "image",
+        "count": 0,
+        "examples": {}
+      },
+      "audio_train__vs__audio_test": {
+        "modality": "audio",
+        "count": 0,
+        "examples": {}
+      }
+    },
+    "total_cross_collisions": 0,
+    "conclusion": "Không có file trùng lặp giữa các bộ cùng modality (kiểm tra bằng SHA-256)."
+  },
+  "section3": {
+    "section": "3. Tổng hợp và đánh giá chất lượng dữ liệu",
+    "3_1_issues": [
+      {
+        "id": "ISSUE-01",
+        "severity": "Cao",
+        "scope": "Ảnh: face_train → face_test",
+        "issue": "Domain shift về độ phân giải, màu và độ nét",
+        "evidence": "Train 48×48 grayscale 100%; test có 124 độ phân giải, median Laplacian var 2020.8385 → 375.4865.",
+        "impact": "Mô hình học đặc trưng FER+ có thể giảm mạnh trên RAF-DB dù validation nội bộ cao.",
+        "action": "Chuẩn hóa RGB/kích thước ở tiền xử lý; báo cáo riêng validation nội bộ và test độc lập; cân nhắc augmentation làm mờ/resize."
+      },
+      {
+        "id": "ISSUE-02",
+        "severity": "Cao",
+        "scope": "Ảnh: face_train",
+        "issue": "Mất cân bằng nhãn nghiêm trọng",
+        "evidence": "Gini 0.4697, disgust=223 (0,66%), sad=12701 (37,73%), tỷ lệ 56.96×.",
+        "impact": "Recall disgust/fear dễ thấp và accuracy bị lớp lớn chi phối.",
+        "action": "Dùng balanced class weight chỉ trên train, theo dõi macro-F1/per-class recall; không oversample validation/test."
+      },
+      {
+        "id": "ISSUE-03",
+        "severity": "Trung bình",
+        "scope": "Ảnh: cả hai bộ",
+        "issue": "Haar Cascade chỉ phát hiện một phần khuôn mặt và có thiên lệch theo lớp",
+        "evidence": "Face train 59.6%, face test 49.36%; ở face_test neutral=96.82%, fear=26.48%.",
+        "impact": "Lọc theo Haar sẽ làm lệch phân phối/lớp và loại nhầm ảnh mặt hợp lệ.",
+        "action": "Không dùng Haar làm cổng loại mẫu; chỉ crop khi phát hiện, còn lại dùng full/center crop nhất quán."
+      },
+      {
+        "id": "ISSUE-04",
+        "severity": "Trung bình",
+        "scope": "Ảnh: chất lượng",
+        "issue": "Có ba nhóm lỗi thị giác cần xử lý mềm",
+        "evidence": "Face train bất kỳ lỗi ở 11.66%, nổi bật noisy 7.86%; face test 10.64%, blurry 4.79%.",
+        "impact": "Ảnh tối/mờ/nhiễu có thể làm giảm độ ổn định nếu tiền xử lý không nhất quán.",
+        "action": "Giữ mẫu, chuẩn hóa sáng/resize; augmentation về độ mờ/nhiễu chỉ trên train và đánh giá theo quality strata."
+      },
+      {
+        "id": "ISSUE-05",
+        "severity": "Cao",
+        "scope": "Âm thanh train → test",
+        "issue": "Domain shift thu âm, thời lượng và phổ tần",
+        "evidence": "Thời lượng median 3.637s → 2.0479s; nền nhiễu median -92.344 → -44.52 dBFS; centroid 5533.384 → 2701.7435 Hz.",
+        "impact": "Đặc trưng MFCC/mel thô sẽ mã hóa cả điều kiện phòng/micro, làm test độc lập thấp hơn validation.",
+        "action": "Resample 16 kHz, mono, trim khoảng lặng biên, chuẩn hóa RMS/peak, cố định 3 giây và log-mel normalization."
+      },
+      {
+        "id": "ISSUE-06",
+        "severity": "Trung bình",
+        "scope": "Âm thanh: audio_train",
+        "issue": "Nhiều file RMS thấp và tỷ lệ im lặng cao",
+        "evidence": "Too-quiet=542/1247 (43.46%); high-silence=98.4%.",
+        "impact": "Tín hiệu yếu và đoạn đệm dài làm mô hình học vị trí câu thay vì cảm xúc.",
+        "action": "Không xóa; trim biên theo ngưỡng tương đối và chuẩn hóa năng lượng từng utterance."
+      },
+      {
+        "id": "ISSUE-07",
+        "severity": "Trung bình",
+        "scope": "Âm thanh: audio_test",
+        "issue": "Nền nhiễu đo được cao trên gần toàn bộ file",
+        "evidence": "noise_floor > -60 dBFS ở 2795/2800 file (99.82%).",
+        "impact": "Đây chủ yếu là khác biệt điều kiện ghi, không đồng nghĩa file lỗi; lọc theo ngưỡng này sẽ xóa gần hết test.",
+        "action": "Giữ nguyên test; chuẩn hóa năng lượng và cân nhắc noise augmentation trên train để thu hẹp khoảng cách."
+      },
+      {
+        "id": "ISSUE-08",
+        "severity": "Thấp",
+        "scope": "Định dạng âm thanh",
+        "issue": "Một số file lệch chuẩn container/sample-rate/channel",
+        "evidence": "File stereo cần downmix: 3 ['fear/03-01-06-01-01-02-20.wav', 'happy/03-01-03-01-02-01-20.wav', 'surprise/03-01-08-01-02-02-01.wav']; Container khác WAV dù đuôi .wav: 0 []; Sample rate khác mode 48000 Hz: 0 []; File stereo cần downmix: 0 []; Container khác WAV dù đuôi .wav: 2 ['angry/YAF_germ_angry.wav', 'fear/YAF_neat_fear.wav']; Sample rate khác mode 24414 Hz: 1 ['fear/OAF_food_fear.wav']",
+        "impact": "Pipeline đọc theo đuôi file hoặc giả định mono/rate có thể lỗi hoặc méo đặc trưng.",
+        "action": "Đọc bằng header thực (soundfile), downmix mono và resample đồng nhất trước khi tính đặc trưng."
+      },
+      {
+        "id": "ISSUE-09",
+        "severity": "Cao",
+        "scope": "Phân phối nhãn train/test",
+        "issue": "Tỷ lệ lớp giữa train và test khác nhau, đặc biệt ở ảnh",
+        "evidence": "Face test-train (điểm %): {'angry': 11.05, 'disgust': 3.62, 'fear': -0.56, 'happy': 1.98, 'sad': -25.71, 'surprise': -4.46, 'neutral': 14.07}; audio: {'angry': -1.11, 'disgust': -1.11, 'fear': -1.11, 'happy': -1.03, 'sad': -1.11, 'surprise': -1.11, 'neutral': 6.59}.",
+        "impact": "So sánh accuracy thô giữa các lớp/bộ dễ gây kết luận sai; lớp hiếm ở train có thể phổ biến hơn ở test.",
+        "action": "Dùng macro-F1, balanced accuracy và báo cáo từng lớp; class weight chỉ tính trên train split."
+      },
+      {
+        "id": "ISSUE-10",
+        "severity": "Trung bình",
+        "scope": "Metadata và ghép đa phương thức",
+        "issue": "Không có cặp ảnh–giọng của cùng người/clip và thiếu subject ID cho ảnh",
+        "evidence": "Bốn nguồn độc lập; face chỉ có hash file, audio train suy actor từ tên file, audio test suy speaker từ tiền tố.",
+        "impact": "Không thể late-fusion theo danh tính người; rủi ro trùng mặt/người ở face không kiểm chứng bằng ID được.",
+        "action": "Đánh giá unimodal riêng; nếu fusion, chỉ fusion xác suất đầu ra trên các mẫu thử độc lập đã tiền xử lý, không ghép theo người."
+      },
+      {
+        "id": "ISSUE-11",
+        "severity": "Đạt — không phát hiện",
+        "scope": "Toàn bộ dữ liệu",
+        "issue": "Không có bản sao liên bộ theo SHA-256",
+        "evidence": "Tổng va chạm SHA-256 giữa các cặp cùng modality: 0.",
+        "impact": "Rủi ro exact-duplicate leakage thấp; near-duplicate theo người vẫn cần lưu ý ở face vì không có subject ID.",
+        "action": "Giữ nguyên test và dùng manifest/hash audit cho mọi lần huấn luyện."
+      }
+    ],
+    "3_2_imbalance": {
+      "datasets": {
+        "face_train": {
+          "total": 33662,
+          "gini": 0.4697,
+          "normalized_entropy": 0.8001,
+          "max_min_ratio": 56.96,
+          "max_class": "sad",
+          "min_class": "disgust",
+          "severity": "nghiêm trọng",
+          "class_weights_range": [
+            0.3786,
+            21.5644
+          ],
+          "per_label": {
+            "angry": {
+              "count": 2973,
+              "percentage": 8.83,
+              "expected_count_if_balanced": 4808.9,
+              "deviation_percentage_points": -5.46,
+              "relative_to_balanced_pct": 61.8,
+              "balanced_class_weight": 1.6175,
+              "status": "Thiếu"
+            },
+            "disgust": {
+              "count": 223,
+              "percentage": 0.66,
+              "expected_count_if_balanced": 4808.9,
+              "deviation_percentage_points": -13.63,
+              "relative_to_balanced_pct": 4.6,
+              "balanced_class_weight": 21.5644,
+              "status": "Thiếu nghiêm trọng"
+            },
+            "fear": {
+              "count": 770,
+              "percentage": 2.29,
+              "expected_count_if_balanced": 4808.9,
+              "deviation_percentage_points": -12.0,
+              "relative_to_balanced_pct": 16.0,
+              "balanced_class_weight": 6.2453,
+              "status": "Thiếu nghiêm trọng"
+            },
+            "happy": {
+              "count": 9128,
+              "percentage": 27.12,
+              "expected_count_if_balanced": 4808.9,
+              "deviation_percentage_points": 12.83,
+              "relative_to_balanced_pct": 189.8,
+              "balanced_class_weight": 0.5268,
+              "status": "Dư nhiều"
+            },
+            "sad": {
+              "count": 12701,
+              "percentage": 37.73,
+              "expected_count_if_balanced": 4808.9,
+              "deviation_percentage_points": 23.44,
+              "relative_to_balanced_pct": 264.1,
+              "balanced_class_weight": 0.3786,
+              "status": "Dư nhiều"
+            },
+            "surprise": {
+              "count": 4165,
+              "percentage": 12.37,
+              "expected_count_if_balanced": 4808.9,
+              "deviation_percentage_points": -1.92,
+              "relative_to_balanced_pct": 86.6,
+              "balanced_class_weight": 1.1546,
+              "status": "Cân bằng tương đối"
+            },
+            "neutral": {
+              "count": 3702,
+              "percentage": 11.0,
+              "expected_count_if_balanced": 4808.9,
+              "deviation_percentage_points": -3.29,
+              "relative_to_balanced_pct": 77.0,
+              "balanced_class_weight": 1.299,
+              "status": "Cân bằng tương đối"
+            }
+          },
+          "interpretation": "Nghiêm trọng nhất trong 4 bộ: disgust chỉ chiếm 0,66% trong khi sad chiếm 37,73%. Mô hình sẽ học thiên về happy/sad nếu không dùng class weight hoặc lấy mẫu có kiểm soát."
+        },
+        "face_test": {
+          "total": 20468,
+          "gini": 0.3875,
+          "normalized_entropy": 0.8674,
+          "max_min_ratio": 16.78,
+          "max_class": "happy",
+          "min_class": "fear",
+          "severity": "trung bình",
+          "class_weights_range": [
+            0.4909,
+            8.2366
+          ],
+          "per_label": {
+            "angry": {
+              "count": 4069,
+              "percentage": 19.88,
+              "expected_count_if_balanced": 2924.0,
+              "deviation_percentage_points": 5.59,
+              "relative_to_balanced_pct": 139.2,
+              "balanced_class_weight": 0.7186,
+              "status": "Dư"
+            },
+            "disgust": {
+              "count": 877,
+              "percentage": 4.28,
+              "expected_count_if_balanced": 2924.0,
+              "deviation_percentage_points": -10.01,
+              "relative_to_balanced_pct": 30.0,
+              "balanced_class_weight": 3.3341,
+              "status": "Thiếu"
+            },
+            "fear": {
+              "count": 355,
+              "percentage": 1.73,
+              "expected_count_if_balanced": 2924.0,
+              "deviation_percentage_points": -12.56,
+              "relative_to_balanced_pct": 12.1,
+              "balanced_class_weight": 8.2366,
+              "status": "Thiếu nghiêm trọng"
+            },
+            "happy": {
+              "count": 5956,
+              "percentage": 29.1,
+              "expected_count_if_balanced": 2924.0,
+              "deviation_percentage_points": 14.81,
+              "relative_to_balanced_pct": 203.7,
+              "balanced_class_weight": 0.4909,
+              "status": "Dư nhiều"
+            },
+            "sad": {
+              "count": 2460,
+              "percentage": 12.02,
+              "expected_count_if_balanced": 2924.0,
+              "deviation_percentage_points": -2.27,
+              "relative_to_balanced_pct": 84.1,
+              "balanced_class_weight": 1.1886,
+              "status": "Cân bằng tương đối"
+            },
+            "surprise": {
+              "count": 1619,
+              "percentage": 7.91,
+              "expected_count_if_balanced": 2924.0,
+              "deviation_percentage_points": -6.38,
+              "relative_to_balanced_pct": 55.4,
+              "balanced_class_weight": 1.8061,
+              "status": "Thiếu"
+            },
+            "neutral": {
+              "count": 5132,
+              "percentage": 25.07,
+              "expected_count_if_balanced": 2924.0,
+              "deviation_percentage_points": 10.78,
+              "relative_to_balanced_pct": 175.5,
+              "balanced_class_weight": 0.5698,
+              "status": "Dư nhiều"
+            }
+          },
+          "interpretation": "Mất cân bằng trung bình và phân phối khác face_train: fear rất ít nhưng disgust/neutral nhiều hơn tương đối. Accuracy tổng dễ che lỗi của fear; bắt buộc báo cáo macro-F1 và F1 từng lớp."
+        },
+        "audio_train": {
+          "total": 1247,
+          "gini": 0.0664,
+          "normalized_entropy": 0.9893,
+          "max_min_ratio": 2.0,
+          "max_class": "angry",
+          "min_class": "neutral",
+          "severity": "thấp",
+          "class_weights_range": [
+            0.9278,
+            1.8557
+          ],
+          "per_label": {
+            "angry": {
+              "count": 192,
+              "percentage": 15.4,
+              "expected_count_if_balanced": 178.1,
+              "deviation_percentage_points": 1.11,
+              "relative_to_balanced_pct": 107.8,
+              "balanced_class_weight": 0.9278,
+              "status": "Cân bằng tương đối"
+            },
+            "disgust": {
+              "count": 192,
+              "percentage": 15.4,
+              "expected_count_if_balanced": 178.1,
+              "deviation_percentage_points": 1.11,
+              "relative_to_balanced_pct": 107.8,
+              "balanced_class_weight": 0.9278,
+              "status": "Cân bằng tương đối"
+            },
+            "fear": {
+              "count": 192,
+              "percentage": 15.4,
+              "expected_count_if_balanced": 178.1,
+              "deviation_percentage_points": 1.11,
+              "relative_to_balanced_pct": 107.8,
+              "balanced_class_weight": 0.9278,
+              "status": "Cân bằng tương đối"
+            },
+            "happy": {
+              "count": 191,
+              "percentage": 15.32,
+              "expected_count_if_balanced": 178.1,
+              "deviation_percentage_points": 1.03,
+              "relative_to_balanced_pct": 107.2,
+              "balanced_class_weight": 0.9327,
+              "status": "Cân bằng tương đối"
+            },
+            "sad": {
+              "count": 192,
+              "percentage": 15.4,
+              "expected_count_if_balanced": 178.1,
+              "deviation_percentage_points": 1.11,
+              "relative_to_balanced_pct": 107.8,
+              "balanced_class_weight": 0.9278,
+              "status": "Cân bằng tương đối"
+            },
+            "surprise": {
+              "count": 192,
+              "percentage": 15.4,
+              "expected_count_if_balanced": 178.1,
+              "deviation_percentage_points": 1.11,
+              "relative_to_balanced_pct": 107.8,
+              "balanced_class_weight": 0.9278,
+              "status": "Cân bằng tương đối"
+            },
+            "neutral": {
+              "count": 96,
+              "percentage": 7.7,
+              "expected_count_if_balanced": 178.1,
+              "deviation_percentage_points": -6.59,
+              "relative_to_balanced_pct": 53.9,
+              "balanced_class_weight": 1.8557,
+              "status": "Thiếu"
+            }
+          },
+          "interpretation": "Cân bằng tốt ngoại trừ neutral chỉ bằng một nửa các lớp còn lại do cấu trúc RAVDESS. Ảnh hưởng vừa phải; vẫn nên dùng class weight nhẹ hoặc báo cáo riêng neutral."
+        },
+        "audio_test": {
+          "total": 2800,
+          "gini": 0.0,
+          "normalized_entropy": 1.0,
+          "max_min_ratio": 1.0,
+          "max_class": "angry",
+          "min_class": "angry",
+          "severity": "thấp",
+          "class_weights_range": [
+            1.0,
+            1.0
+          ],
+          "per_label": {
+            "angry": {
+              "count": 400,
+              "percentage": 14.29,
+              "expected_count_if_balanced": 400.0,
+              "deviation_percentage_points": 0.0,
+              "relative_to_balanced_pct": 100.0,
+              "balanced_class_weight": 1.0,
+              "status": "Cân bằng tương đối"
+            },
+            "disgust": {
+              "count": 400,
+              "percentage": 14.29,
+              "expected_count_if_balanced": 400.0,
+              "deviation_percentage_points": 0.0,
+              "relative_to_balanced_pct": 100.0,
+              "balanced_class_weight": 1.0,
+              "status": "Cân bằng tương đối"
+            },
+            "fear": {
+              "count": 400,
+              "percentage": 14.29,
+              "expected_count_if_balanced": 400.0,
+              "deviation_percentage_points": 0.0,
+              "relative_to_balanced_pct": 100.0,
+              "balanced_class_weight": 1.0,
+              "status": "Cân bằng tương đối"
+            },
+            "happy": {
+              "count": 400,
+              "percentage": 14.29,
+              "expected_count_if_balanced": 400.0,
+              "deviation_percentage_points": 0.0,
+              "relative_to_balanced_pct": 100.0,
+              "balanced_class_weight": 1.0,
+              "status": "Cân bằng tương đối"
+            },
+            "sad": {
+              "count": 400,
+              "percentage": 14.29,
+              "expected_count_if_balanced": 400.0,
+              "deviation_percentage_points": 0.0,
+              "relative_to_balanced_pct": 100.0,
+              "balanced_class_weight": 1.0,
+              "status": "Cân bằng tương đối"
+            },
+            "surprise": {
+              "count": 400,
+              "percentage": 14.29,
+              "expected_count_if_balanced": 400.0,
+              "deviation_percentage_points": 0.0,
+              "relative_to_balanced_pct": 100.0,
+              "balanced_class_weight": 1.0,
+              "status": "Cân bằng tương đối"
+            },
+            "neutral": {
+              "count": 400,
+              "percentage": 14.29,
+              "expected_count_if_balanced": 400.0,
+              "deviation_percentage_points": 0.0,
+              "relative_to_balanced_pct": 100.0,
+              "balanced_class_weight": 1.0,
+              "status": "Cân bằng tương đối"
+            }
+          },
+          "interpretation": "Cân bằng tuyệt đối 400 mẫu/lớp; phù hợp làm thước đo test về phân phối nhãn, nhưng chỉ có 2 speaker nên không đại diện rộng về danh tính."
+        }
+      },
+      "rows": [
+        {
+          "dataset": "face_train",
+          "label": "angry",
+          "count": 2973,
+          "percentage": 8.83,
+          "expected_count_if_balanced": 4808.9,
+          "deviation_percentage_points": -5.46,
+          "relative_to_balanced_pct": 61.8,
+          "balanced_class_weight": 1.6175,
+          "status": "Thiếu"
+        },
+        {
+          "dataset": "face_train",
+          "label": "disgust",
+          "count": 223,
+          "percentage": 0.66,
+          "expected_count_if_balanced": 4808.9,
+          "deviation_percentage_points": -13.63,
+          "relative_to_balanced_pct": 4.6,
+          "balanced_class_weight": 21.5644,
+          "status": "Thiếu nghiêm trọng"
+        },
+        {
+          "dataset": "face_train",
+          "label": "fear",
+          "count": 770,
+          "percentage": 2.29,
+          "expected_count_if_balanced": 4808.9,
+          "deviation_percentage_points": -12.0,
+          "relative_to_balanced_pct": 16.0,
+          "balanced_class_weight": 6.2453,
+          "status": "Thiếu nghiêm trọng"
+        },
+        {
+          "dataset": "face_train",
+          "label": "happy",
+          "count": 9128,
+          "percentage": 27.12,
+          "expected_count_if_balanced": 4808.9,
+          "deviation_percentage_points": 12.83,
+          "relative_to_balanced_pct": 189.8,
+          "balanced_class_weight": 0.5268,
+          "status": "Dư nhiều"
+        },
+        {
+          "dataset": "face_train",
+          "label": "sad",
+          "count": 12701,
+          "percentage": 37.73,
+          "expected_count_if_balanced": 4808.9,
+          "deviation_percentage_points": 23.44,
+          "relative_to_balanced_pct": 264.1,
+          "balanced_class_weight": 0.3786,
+          "status": "Dư nhiều"
+        },
+        {
+          "dataset": "face_train",
+          "label": "surprise",
+          "count": 4165,
+          "percentage": 12.37,
+          "expected_count_if_balanced": 4808.9,
+          "deviation_percentage_points": -1.92,
+          "relative_to_balanced_pct": 86.6,
+          "balanced_class_weight": 1.1546,
+          "status": "Cân bằng tương đối"
+        },
+        {
+          "dataset": "face_train",
+          "label": "neutral",
+          "count": 3702,
+          "percentage": 11.0,
+          "expected_count_if_balanced": 4808.9,
+          "deviation_percentage_points": -3.29,
+          "relative_to_balanced_pct": 77.0,
+          "balanced_class_weight": 1.299,
+          "status": "Cân bằng tương đối"
+        },
+        {
+          "dataset": "face_test",
+          "label": "angry",
+          "count": 4069,
+          "percentage": 19.88,
+          "expected_count_if_balanced": 2924.0,
+          "deviation_percentage_points": 5.59,
+          "relative_to_balanced_pct": 139.2,
+          "balanced_class_weight": 0.7186,
+          "status": "Dư"
+        },
+        {
+          "dataset": "face_test",
+          "label": "disgust",
+          "count": 877,
+          "percentage": 4.28,
+          "expected_count_if_balanced": 2924.0,
+          "deviation_percentage_points": -10.01,
+          "relative_to_balanced_pct": 30.0,
+          "balanced_class_weight": 3.3341,
+          "status": "Thiếu"
+        },
+        {
+          "dataset": "face_test",
+          "label": "fear",
+          "count": 355,
+          "percentage": 1.73,
+          "expected_count_if_balanced": 2924.0,
+          "deviation_percentage_points": -12.56,
+          "relative_to_balanced_pct": 12.1,
+          "balanced_class_weight": 8.2366,
+          "status": "Thiếu nghiêm trọng"
+        },
+        {
+          "dataset": "face_test",
+          "label": "happy",
+          "count": 5956,
+          "percentage": 29.1,
+          "expected_count_if_balanced": 2924.0,
+          "deviation_percentage_points": 14.81,
+          "relative_to_balanced_pct": 203.7,
+          "balanced_class_weight": 0.4909,
+          "status": "Dư nhiều"
+        },
+        {
+          "dataset": "face_test",
+          "label": "sad",
+          "count": 2460,
+          "percentage": 12.02,
+          "expected_count_if_balanced": 2924.0,
+          "deviation_percentage_points": -2.27,
+          "relative_to_balanced_pct": 84.1,
+          "balanced_class_weight": 1.1886,
+          "status": "Cân bằng tương đối"
+        },
+        {
+          "dataset": "face_test",
+          "label": "surprise",
+          "count": 1619,
+          "percentage": 7.91,
+          "expected_count_if_balanced": 2924.0,
+          "deviation_percentage_points": -6.38,
+          "relative_to_balanced_pct": 55.4,
+          "balanced_class_weight": 1.8061,
+          "status": "Thiếu"
+        },
+        {
+          "dataset": "face_test",
+          "label": "neutral",
+          "count": 5132,
+          "percentage": 25.07,
+          "expected_count_if_balanced": 2924.0,
+          "deviation_percentage_points": 10.78,
+          "relative_to_balanced_pct": 175.5,
+          "balanced_class_weight": 0.5698,
+          "status": "Dư nhiều"
+        },
+        {
+          "dataset": "audio_train",
+          "label": "angry",
+          "count": 192,
+          "percentage": 15.4,
+          "expected_count_if_balanced": 178.1,
+          "deviation_percentage_points": 1.11,
+          "relative_to_balanced_pct": 107.8,
+          "balanced_class_weight": 0.9278,
+          "status": "Cân bằng tương đối"
+        },
+        {
+          "dataset": "audio_train",
+          "label": "disgust",
+          "count": 192,
+          "percentage": 15.4,
+          "expected_count_if_balanced": 178.1,
+          "deviation_percentage_points": 1.11,
+          "relative_to_balanced_pct": 107.8,
+          "balanced_class_weight": 0.9278,
+          "status": "Cân bằng tương đối"
+        },
+        {
+          "dataset": "audio_train",
+          "label": "fear",
+          "count": 192,
+          "percentage": 15.4,
+          "expected_count_if_balanced": 178.1,
+          "deviation_percentage_points": 1.11,
+          "relative_to_balanced_pct": 107.8,
+          "balanced_class_weight": 0.9278,
+          "status": "Cân bằng tương đối"
+        },
+        {
+          "dataset": "audio_train",
+          "label": "happy",
+          "count": 191,
+          "percentage": 15.32,
+          "expected_count_if_balanced": 178.1,
+          "deviation_percentage_points": 1.03,
+          "relative_to_balanced_pct": 107.2,
+          "balanced_class_weight": 0.9327,
+          "status": "Cân bằng tương đối"
+        },
+        {
+          "dataset": "audio_train",
+          "label": "sad",
+          "count": 192,
+          "percentage": 15.4,
+          "expected_count_if_balanced": 178.1,
+          "deviation_percentage_points": 1.11,
+          "relative_to_balanced_pct": 107.8,
+          "balanced_class_weight": 0.9278,
+          "status": "Cân bằng tương đối"
+        },
+        {
+          "dataset": "audio_train",
+          "label": "surprise",
+          "count": 192,
+          "percentage": 15.4,
+          "expected_count_if_balanced": 178.1,
+          "deviation_percentage_points": 1.11,
+          "relative_to_balanced_pct": 107.8,
+          "balanced_class_weight": 0.9278,
+          "status": "Cân bằng tương đối"
+        },
+        {
+          "dataset": "audio_train",
+          "label": "neutral",
+          "count": 96,
+          "percentage": 7.7,
+          "expected_count_if_balanced": 178.1,
+          "deviation_percentage_points": -6.59,
+          "relative_to_balanced_pct": 53.9,
+          "balanced_class_weight": 1.8557,
+          "status": "Thiếu"
+        },
+        {
+          "dataset": "audio_test",
+          "label": "angry",
+          "count": 400,
+          "percentage": 14.29,
+          "expected_count_if_balanced": 400.0,
+          "deviation_percentage_points": 0.0,
+          "relative_to_balanced_pct": 100.0,
+          "balanced_class_weight": 1.0,
+          "status": "Cân bằng tương đối"
+        },
+        {
+          "dataset": "audio_test",
+          "label": "disgust",
+          "count": 400,
+          "percentage": 14.29,
+          "expected_count_if_balanced": 400.0,
+          "deviation_percentage_points": 0.0,
+          "relative_to_balanced_pct": 100.0,
+          "balanced_class_weight": 1.0,
+          "status": "Cân bằng tương đối"
+        },
+        {
+          "dataset": "audio_test",
+          "label": "fear",
+          "count": 400,
+          "percentage": 14.29,
+          "expected_count_if_balanced": 400.0,
+          "deviation_percentage_points": 0.0,
+          "relative_to_balanced_pct": 100.0,
+          "balanced_class_weight": 1.0,
+          "status": "Cân bằng tương đối"
+        },
+        {
+          "dataset": "audio_test",
+          "label": "happy",
+          "count": 400,
+          "percentage": 14.29,
+          "expected_count_if_balanced": 400.0,
+          "deviation_percentage_points": 0.0,
+          "relative_to_balanced_pct": 100.0,
+          "balanced_class_weight": 1.0,
+          "status": "Cân bằng tương đối"
+        },
+        {
+          "dataset": "audio_test",
+          "label": "sad",
+          "count": 400,
+          "percentage": 14.29,
+          "expected_count_if_balanced": 400.0,
+          "deviation_percentage_points": 0.0,
+          "relative_to_balanced_pct": 100.0,
+          "balanced_class_weight": 1.0,
+          "status": "Cân bằng tương đối"
+        },
+        {
+          "dataset": "audio_test",
+          "label": "surprise",
+          "count": 400,
+          "percentage": 14.29,
+          "expected_count_if_balanced": 400.0,
+          "deviation_percentage_points": 0.0,
+          "relative_to_balanced_pct": 100.0,
+          "balanced_class_weight": 1.0,
+          "status": "Cân bằng tương đối"
+        },
+        {
+          "dataset": "audio_test",
+          "label": "neutral",
+          "count": 400,
+          "percentage": 14.29,
+          "expected_count_if_balanced": 400.0,
+          "deviation_percentage_points": 0.0,
+          "relative_to_balanced_pct": 100.0,
+          "balanced_class_weight": 1.0,
+          "status": "Cân bằng tương đối"
+        }
+      ]
+    },
+    "3_3_missing_errors_duplicates": {
+      "datasets": {
+        "face_train": {
+          "total_files": 33662,
+          "readable": 33662,
+          "unreadable": 0,
+          "unreadable_rate_pct": 0.0,
+          "error_samples": [],
+          "duplicate_groups": 0,
+          "duplicate_excess": 0,
+          "duplicate_examples": [],
+          "missing_emotion_labels": [],
+          "unexpected_labels": {},
+          "non_media_files": [
+            {
+              "path": "metadata.csv",
+              "label": "(root)",
+              "ext": ".csv"
+            }
+          ],
+          "missing_values_or_coverage_gaps": {
+            "face_not_detected_by_haar": 13598,
+            "face_box_missing": 0
+          },
+          "format_anomalies": [
+            "Ảnh có cạnh >1000 px: 0 file",
+            "Độ phân giải duy nhất: 1",
+            "Không phát hiện mặt bằng Haar: 13,598 (59.6%) — đây là giới hạn detector, không phải file thiếu."
+          ],
+          "verdict": "Không phát hiện file hỏng hoặc trùng nội bộ; các bất thường còn lại thuộc về định dạng/chất lượng và xử lý được ở tiền xử lý."
+        },
+        "face_test": {
+          "total_files": 20468,
+          "readable": 20468,
+          "unreadable": 0,
+          "unreadable_rate_pct": 0.0,
+          "error_samples": [],
+          "duplicate_groups": 0,
+          "duplicate_excess": 0,
+          "duplicate_examples": [],
+          "missing_emotion_labels": [],
+          "unexpected_labels": {},
+          "non_media_files": [
+            {
+              "path": "metadata.csv",
+              "label": "(root)",
+              "ext": ".csv"
+            }
+          ],
+          "missing_values_or_coverage_gaps": {
+            "face_not_detected_by_haar": 10364,
+            "face_box_missing": 0
+          },
+          "format_anomalies": [
+            "Ảnh có cạnh >1000 px: 78 file",
+            "Độ phân giải duy nhất: 124",
+            "Không phát hiện mặt bằng Haar: 10,364 (49.36%) — đây là giới hạn detector, không phải file thiếu."
+          ],
+          "verdict": "Không phát hiện file hỏng hoặc trùng nội bộ; các bất thường còn lại thuộc về định dạng/chất lượng và xử lý được ở tiền xử lý."
+        },
+        "audio_train": {
+          "total_files": 1247,
+          "readable": 1247,
+          "unreadable": 0,
+          "unreadable_rate_pct": 0.0,
+          "error_samples": [],
+          "duplicate_groups": 0,
+          "duplicate_excess": 0,
+          "duplicate_examples": [],
+          "missing_emotion_labels": [],
+          "unexpected_labels": {},
+          "non_media_files": [
+            {
+              "path": "metadata.csv",
+              "label": "(root)",
+              "ext": ".csv"
+            }
+          ],
+          "missing_values_or_coverage_gaps": {
+            "pitch_unavailable": 0,
+            "mfcc_missing": 0
+          },
+          "format_anomalies": [
+            "File stereo cần downmix: 3 ['fear/03-01-06-01-01-02-20.wav', 'happy/03-01-03-01-02-01-20.wav', 'surprise/03-01-08-01-02-02-01.wav']",
+            "Container khác WAV dù đuôi .wav: 0 []",
+            "Sample rate khác mode 48000 Hz: 0 []"
+          ],
+          "verdict": "Không phát hiện file hỏng hoặc trùng nội bộ; các bất thường còn lại thuộc về định dạng/chất lượng và xử lý được ở tiền xử lý."
+        },
+        "audio_test": {
+          "total_files": 2800,
+          "readable": 2800,
+          "unreadable": 0,
+          "unreadable_rate_pct": 0.0,
+          "error_samples": [],
+          "duplicate_groups": 0,
+          "duplicate_excess": 0,
+          "duplicate_examples": [],
+          "missing_emotion_labels": [],
+          "unexpected_labels": {},
+          "non_media_files": [
+            {
+              "path": "metadata.csv",
+              "label": "(root)",
+              "ext": ".csv"
+            }
+          ],
+          "missing_values_or_coverage_gaps": {
+            "pitch_unavailable": 0,
+            "mfcc_missing": 0
+          },
+          "format_anomalies": [
+            "File stereo cần downmix: 0 []",
+            "Container khác WAV dù đuôi .wav: 2 ['angry/YAF_germ_angry.wav', 'fear/YAF_neat_fear.wav']",
+            "Sample rate khác mode 24414 Hz: 1 ['fear/OAF_food_fear.wav']"
+          ],
+          "verdict": "Không phát hiện file hỏng hoặc trùng nội bộ; các bất thường còn lại thuộc về định dạng/chất lượng và xử lý được ở tiền xử lý."
+        }
+      },
+      "cross_dataset_pairs": {
+        "face_train__vs__face_test": {
+          "modality": "image",
+          "count": 0,
+          "examples": {}
+        },
+        "audio_train__vs__audio_test": {
+          "modality": "audio",
+          "count": 0,
+          "examples": {}
+        }
+      },
+      "cross_dataset_total_collisions": 0,
+      "conclusion": "Không có file trùng lặp giữa các bộ cùng modality (kiểm tra bằng SHA-256)."
+    },
+    "3_4_processing_plan": [
+      {
+        "stage": "1. Đóng băng dữ liệu thô",
+        "action": "Không sửa/xóa file trong data/raw; ghi manifest nguồn, hash, nhãn, nhóm và split.",
+        "reason": "Mọi xử lý phải truy vết ngược về raw và tránh thay đổi test sau khi nhìn kết quả.",
+        "scope": "data/raw là bất biến; output ghi data/processed hoặc results."
+      },
+      {
+        "stage": "2. Kiểm tra toàn vẹn",
+        "action": "Đọc lại bằng header/codec thật, tính SHA-256, kiểm tra nhãn hợp lệ và đủ 7 lớp.",
+        "reason": "Phát hiện file hỏng/trùng và đuôi file gây nhầm container (AIFF mang đuôi .wav).",
+        "scope": "Áp dụng cho cả train và test; chỉ loại file thật sự không đọc được."
+      },
+      {
+        "stage": "3. Khử trùng chính xác",
+        "action": "Deduplicate theo SHA-256 trong từng bộ trước khi chia; trường hợp hiện tại không có bản trùng.",
+        "reason": "Trùng exact-file giữa train/validation sẽ thổi phồng validation.",
+        "scope": "Không dedup ảnh bằng perceptual hash ở bước này vì có thể xóa mẫu hợp lệ gần giống."
+      },
+      {
+        "stage": "4. Chia tập trước fit",
+        "action": "Face train stratified 80/20 theo nhãn; audio train actor-disjoint khoảng 80/20; giữ 100% test.",
+        "reason": "Ngăn augmentation/thống kê chuẩn hóa rò sang validation/test và ngăn cùng người nói xuất hiện hai phía.",
+        "scope": "Mọi fit chỉ trên train split."
+      },
+      {
+        "stage": "5. Xử lý mất cân bằng",
+        "action": "Ưu tiên balanced class weight tính từ train split; augmentation là lớp thứ hai nếu còn thiếu nghiêm trọng.",
+        "reason": "Ít can thiệp nhất vào phân phối thật và không nhân bản mẫu hiếm thành dữ liệu giả trong validation/test.",
+        "scope": "Cấm oversampling validation/test. Nếu oversample, chỉ oversample trong train sau khi chia."
+      },
+      {
+        "stage": "6. Xử lý chất lượng",
+        "action": "Không xóa hàng loạt theo Haar, độ mờ, RMS hay nền nhiễu; chỉ gắn cờ chất lượng để phân tích và augmentation.",
+        "reason": "Các ngưỡng hiện tại mang tính tương đối và có thiên lệch theo nguồn/lớp.",
+        "scope": "Chỉ loại khi file không đọc được, nhãn không hợp lệ hoặc trùng exact hash."
+      },
+      {
+        "stage": "7. Chống domain shift",
+        "action": "Đồng nhất biểu diễn ảnh/âm thanh ở tiền xử lý; augmentation độ mờ, kích thước, nhiễu/gain cho train.",
+        "reason": "Train/test khác nguồn có hệ thống, nên mô hình cần bất biến với điều kiện trình bày.",
+        "scope": "Không dùng test để chọn ngưỡng chuẩn hóa hay tune augmentation."
+      },
+      {
+        "stage": "8. Đánh giá",
+        "action": "Báo cáo macro-F1, balanced accuracy, per-class precision/recall/F1 và confusion matrix cho validation lẫn test độc lập.",
+        "reason": "Accuracy tổng bị chi phối bởi lớp lớn và khác phân phối test.",
+        "scope": "Test chỉ dùng để đánh giá cuối theo protocol đã chốt, không dùng để fit."
+      }
+    ],
+    "3_5_preprocessing_spec": [
+      {
+        "modality": "Ảnh",
+        "stage": "Đọc và chuẩn hóa kênh",
+        "setting": "Đọc đúng header; bỏ alpha trên nền trắng; chuyển mọi ảnh về RGB 3 kênh (grayscale lặp thành 3 kênh khi dùng backbone ảnh màu).",
+        "reason": "FER+ grayscale trong khi RAF-DB RGB; thống nhất đầu vào cho cùng model.",
+        "fit_scope": "Không có tham số fit; áp dụng giống nhau train/validation/test."
+      },
+      {
+        "modality": "Ảnh",
+        "stage": "Crop khuôn mặt nhất quán",
+        "setting": "Nếu Haar phát hiện mặt lớn nhất, crop hộp mặt mở rộng 20% mỗi phía và clip trong ảnh; nếu không phát hiện, giữ nguyên ảnh/center-crop.",
+        "reason": "Tận dụng vị trí mặt mà vẫn giữ mẫu Haar bỏ sót, tránh thiên lệch lọc mẫu.",
+        "fit_scope": "Thuật toán cố định, không học từ test."
+      },
+      {
+        "modality": "Ảnh",
+        "stage": "Resize và scale",
+        "setting": "Resize về 224×224 bằng bilinear/inter-area tùy vai trò: augmentation train dùng bilinear; validation/test dùng antialias nhất quán.",
+        "reason": "Khớp đầu vào phổ biến của backbone thị giác và giảm khác biệt độ phân giải gốc.",
+        "fit_scope": "Không fit; thống kê normalization tính riêng bên dưới."
+      },
+      {
+        "modality": "Ảnh",
+        "stage": "Chuẩn hóa pixel",
+        "setting": "Chia 255; nếu dùng pretrained ImageNet backbone thì dùng mean/std ImageNet, nếu train CNN từ đầu thì tính mean/std chỉ từ train split.",
+        "reason": "Tránh rò rỉ thống kê validation/test vào huấn luyện.",
+        "fit_scope": "Fit chỉ trên train; áp dụng nguyên vẹn cho validation/test."
+      },
+      {
+        "modality": "Ảnh",
+        "stage": "Augmentation",
+        "setting": "Chỉ train: horizontal flip p=0.5; rotate ±10°; dịch ±5%; zoom 0,9–1,1; brightness/contrast ±10%; nhiễu Gaussian nhẹ; blur nhẹ với xác suất thấp; random erasing diện tích nhỏ.",
+        "reason": "Tăng bất biến với góc chụp, sáng và độ nét khác nhau giữa FER+/RAF-DB; không đổi nhãn cảm xúc.",
+        "fit_scope": "Không augmentation validation/test."
+      },
+      {
+        "modality": "Âm thanh",
+        "stage": "Đọc và downmix",
+        "setting": "Đọc bằng soundfile theo container thật; mọi file chuyển mono bằng trung bình kênh.",
+        "reason": "Xử lý 3 file stereo ở RAVDESS và 2 file AIFF ở TESS.",
+        "fit_scope": "Không có tham số fit."
+      },
+      {
+        "modality": "Âm thanh",
+        "stage": "Resample",
+        "setting": "Resample mọi file về 16 kHz, PCM float32 trong bộ nhớ trước khi tính đặc trưng.",
+        "reason": "Xóa khác biệt 48 kHz/24,4 kHz/96 kHz và giảm chi phí tính toán.",
+        "fit_scope": "Không fit; dùng cùng bộ lọc resample cho mọi split."
+      },
+      {
+        "modality": "Âm thanh",
+        "stage": "Cắt khoảng lặng biên",
+        "setting": "Tính RMS khung 20 ms; cắt đoạn đầu/cuối dưới -40 dBFS nhưng giữ đệm 100 ms hai phía; không cắt khoảng lặng giữa câu.",
+        "reason": "RAVDESS median khoảng lặng 74,2% sẽ làm đặc trưng bị chi phối bởi độ trễ bắt đầu.",
+        "fit_scope": "Ngưỡng cố định từ EDA, không tune trên test."
+      },
+      {
+        "modality": "Âm thanh",
+        "stage": "Chuẩn hóa năng lượng",
+        "setting": "Sau trim, chuẩn hóa RMS về -20 dBFS; nếu peak vượt -1 dBFS thì scale lại để peak=-1 dBFS.",
+        "reason": "Thu hẹp chênh lệch RMS median -38,6 dBFS (train) và -30,0 dBFS (test) mà không tạo clipping.",
+        "fit_scope": "Từng utterance, không cần fit dataset."
+      },
+      {
+        "modality": "Âm thanh",
+        "stage": "Cố định thời lượng",
+        "setting": "Sau trim, center-crop hoặc zero-pad đối xứng về đúng 3,0 giây (48.000 mẫu ở 16 kHz).",
+        "reason": "Đưa các câu 1,25–5,27 giây về tensor cố định cho CNN/CRNN.",
+        "fit_scope": "Không fit; validation/test chỉ crop/pad xác định, không chọn đoạn bằng nhãn."
+      },
+      {
+        "modality": "Âm thanh",
+        "stage": "Đặc trưng đầu vào",
+        "setting": "Log-mel spectrogram: n_fft=1024, hop=256, n_mels=64, fmin=50 Hz, fmax=8000 Hz; chuyển log10 và chuẩn hóa.",
+        "reason": "Giữ thông tin phổ/thời gian cho mô hình âm thanh; MFCC 13 hệ số dùng làm baseline cổ điển/phụ.",
+        "fit_scope": "Nếu chuẩn hóa theo dataset, mean/std chỉ tính trên train; nếu per-utterance thì không fit."
+      },
+      {
+        "modality": "Âm thanh",
+        "stage": "Augmentation",
+        "setting": "Chỉ train: gain ±6 dB trước chuẩn hóa, dịch thời gian ±100 ms, cộng nhiễu nền SNR 20–30 dB, SpecAugment tần số/thời gian nhẹ.",
+        "reason": "Tăng độ bền với nền nhiễu và âm lượng khác biệt giữa RAVDESS/TESS.",
+        "fit_scope": "Không augmentation validation/test; không pitch-shift mạnh vì làm đổi đặc trưng cảm xúc/giọng."
+      },
+      {
+        "modality": "Cả hai",
+        "stage": "Class weight",
+        "setting": "Tính weight = N_train/(7 × N_class) trên train split đã chia; đưa vào loss hoặc sampler chỉ phía train.",
+        "reason": "Đặc biệt cần cho disgust ở face_train và neutral ở audio_train.",
+        "fit_scope": "Fit chỉ từ train split, không dùng phân phối test."
+      }
+    ],
+    "3_6_split": {
+      "policy": {
+        "train_validation": "80% train và 20% validation được lấy từ bộ Train tương ứng.",
+        "test": "Giữ nguyên 100% face_test và audio_test; không trộn vào train/validation.",
+        "fit_scope": "Mọi thống kê chuẩn hóa, ngưỡng và augmentation chỉ fit/áp dụng trên train theo manifest.",
+        "seed": "deterministic-sha256-v1",
+        "audio_exception": "RAVDESS dùng actor-disjoint nên validation là 5/24 actor (20,8%), không chia file trong cùng actor.",
+        "face_group_limit": "FER+ không có subject ID trong cấu trúc hiện tại; chống trùng bằng SHA-256 từng file."
+      },
+      "datasets": {
+        "face_train": {
+          "total": 33662,
+          "train": 26929,
+          "validation": 6733,
+          "test": 0,
+          "train_pct": 80.0,
+          "validation_pct": 20.0,
+          "test_pct": 0.0,
+          "method": "Stratified theo nhãn, 80/20 theo từng lớp; thứ tự xác định bằng SHA-256(dataset|label|hash).",
+          "per_label": {
+            "angry": {
+              "total": 2973,
+              "train": 2378,
+              "validation": 595,
+              "test": 0
+            },
+            "disgust": {
+              "total": 223,
+              "train": 178,
+              "validation": 45,
+              "test": 0
+            },
+            "fear": {
+              "total": 770,
+              "train": 616,
+              "validation": 154,
+              "test": 0
+            },
+            "happy": {
+              "total": 9128,
+              "train": 7302,
+              "validation": 1826,
+              "test": 0
+            },
+            "sad": {
+              "total": 12701,
+              "train": 10161,
+              "validation": 2540,
+              "test": 0
+            },
+            "surprise": {
+              "total": 4165,
+              "train": 3332,
+              "validation": 833,
+              "test": 0
+            },
+            "neutral": {
+              "total": 3702,
+              "train": 2962,
+              "validation": 740,
+              "test": 0
+            }
+          },
+          "groups_train": 26929,
+          "groups_validation": 6733,
+          "groups_test": 0
+        },
+        "face_test": {
+          "total": 20468,
+          "train": 0,
+          "validation": 0,
+          "test": 20468,
+          "train_pct": 0.0,
+          "validation_pct": 0.0,
+          "test_pct": 100.0,
+          "method": "Giữ nguyên 100% làm test độc lập; không lấy mẫu cho train/validation.",
+          "per_label": {
+            "angry": {
+              "total": 4069,
+              "train": 0,
+              "validation": 0,
+              "test": 4069
+            },
+            "disgust": {
+              "total": 877,
+              "train": 0,
+              "validation": 0,
+              "test": 877
+            },
+            "fear": {
+              "total": 355,
+              "train": 0,
+              "validation": 0,
+              "test": 355
+            },
+            "happy": {
+              "total": 5956,
+              "train": 0,
+              "validation": 0,
+              "test": 5956
+            },
+            "sad": {
+              "total": 2460,
+              "train": 0,
+              "validation": 0,
+              "test": 2460
+            },
+            "surprise": {
+              "total": 1619,
+              "train": 0,
+              "validation": 0,
+              "test": 1619
+            },
+            "neutral": {
+              "total": 5132,
+              "train": 0,
+              "validation": 0,
+              "test": 5132
+            }
+          },
+          "groups_train": 0,
+          "groups_validation": 0,
+          "groups_test": 20468
+        },
+        "audio_train": {
+          "total": 1247,
+          "train": 988,
+          "validation": 259,
+          "test": 0,
+          "train_pct": 79.23,
+          "validation_pct": 20.77,
+          "test_pct": 0.0,
+          "method": "Actor-disjoint: 5/24 actor cho validation để đạt mục tiêu khoảng 20%, không tách file cùng actor.",
+          "per_label": {
+            "angry": {
+              "total": 192,
+              "train": 152,
+              "validation": 40,
+              "test": 0
+            },
+            "disgust": {
+              "total": 192,
+              "train": 152,
+              "validation": 40,
+              "test": 0
+            },
+            "fear": {
+              "total": 192,
+              "train": 152,
+              "validation": 40,
+              "test": 0
+            },
+            "happy": {
+              "total": 191,
+              "train": 152,
+              "validation": 39,
+              "test": 0
+            },
+            "sad": {
+              "total": 192,
+              "train": 152,
+              "validation": 40,
+              "test": 0
+            },
+            "surprise": {
+              "total": 192,
+              "train": 152,
+              "validation": 40,
+              "test": 0
+            },
+            "neutral": {
+              "total": 96,
+              "train": 76,
+              "validation": 20,
+              "test": 0
+            }
+          },
+          "groups_train": 19,
+          "groups_validation": 5,
+          "groups_test": 0
+        },
+        "audio_test": {
+          "total": 2800,
+          "train": 0,
+          "validation": 0,
+          "test": 2800,
+          "train_pct": 0.0,
+          "validation_pct": 0.0,
+          "test_pct": 100.0,
+          "method": "Giữ nguyên 100% làm test độc lập; không lấy mẫu cho train/validation.",
+          "per_label": {
+            "angry": {
+              "total": 400,
+              "train": 0,
+              "validation": 0,
+              "test": 400
+            },
+            "disgust": {
+              "total": 400,
+              "train": 0,
+              "validation": 0,
+              "test": 400
+            },
+            "fear": {
+              "total": 400,
+              "train": 0,
+              "validation": 0,
+              "test": 400
+            },
+            "happy": {
+              "total": 400,
+              "train": 0,
+              "validation": 0,
+              "test": 400
+            },
+            "sad": {
+              "total": 400,
+              "train": 0,
+              "validation": 0,
+              "test": 400
+            },
+            "surprise": {
+              "total": 400,
+              "train": 0,
+              "validation": 0,
+              "test": 400
+            },
+            "neutral": {
+              "total": 400,
+              "train": 0,
+              "validation": 0,
+              "test": 400
+            }
+          },
+          "groups_train": 0,
+          "groups_validation": 0,
+          "groups_test": 2
+        }
+      },
+      "audits": {
+        "face_train_val_hash_overlap": 0,
+        "face_train_test_hash_overlap": 0,
+        "face_val_test_hash_overlap": 0,
+        "audio_train_val_hash_overlap": 0,
+        "audio_train_test_hash_overlap": 0,
+        "audio_val_test_hash_overlap": 0,
+        "audio_train_val_actor_overlap": 0,
+        "audio_validation_actors": [
+          "actor_02",
+          "actor_07",
+          "actor_15",
+          "actor_19",
+          "actor_24"
+        ],
+        "audio_validation_actor_count": 5,
+        "all_hash_overlaps_zero": true,
+        "all_checks_pass": true
+      },
+      "manifest_files": [
+        "results/eda/splits/face_train_manifest.csv",
+        "results/eda/splits/face_test_manifest.csv",
+        "results/eda/splits/audio_train_manifest.csv",
+        "results/eda/splits/audio_test_manifest.csv"
+      ]
+    },
+    "3_7_readiness": {
+      "per_dataset": {
+        "face_train": {
+          "verdict": "Có điều kiện — dùng làm tập huấn luyện ảnh",
+          "integrity": "Đạt",
+          "label_coverage": "Đủ 7 lớp",
+          "balance": "nghiêm trọng (Gini 0.4697; max/min 56.96×)",
+          "quality_gate": "Giữ mẫu và tiền xử lý mềm; không lọc bằng Haar.",
+          "metadata_note": "subject ID không có; chỉ chống trùng bằng hash",
+          "conditions": [
+            "Dùng manifest split đã tạo, không chia lại ngẫu nhiên sau này.",
+            "Chỉ fit chuẩn hóa/augmentation/class-weight trên train.",
+            "Đánh giá macro-F1 và từng lớp, không chỉ accuracy."
+          ]
+        },
+        "face_test": {
+          "verdict": "Dùng được làm test độc lập",
+          "integrity": "Đạt",
+          "label_coverage": "Đủ 7 lớp",
+          "balance": "trung bình (Gini 0.3875; max/min 16.78×)",
+          "quality_gate": "Giữ mẫu và tiền xử lý mềm; không lọc bằng Haar.",
+          "metadata_note": "không fine-tune/chuẩn hóa theo test",
+          "conditions": [
+            "Dùng manifest split đã tạo, không chia lại ngẫu nhiên sau này.",
+            "Chỉ fit chuẩn hóa/augmentation/class-weight trên train.",
+            "Đánh giá macro-F1 và từng lớp, không chỉ accuracy."
+          ]
+        },
+        "audio_train": {
+          "verdict": "Có điều kiện — dùng làm tập huấn luyện âm thanh",
+          "integrity": "Đạt",
+          "label_coverage": "Đủ 7 lớp",
+          "balance": "thấp (Gini 0.0664; max/min 2.0×)",
+          "quality_gate": "Giữ mẫu; trim và chuẩn hóa năng lượng.",
+          "metadata_note": "actor suy được từ tên file; dùng actor-disjoint validation",
+          "conditions": [
+            "Dùng manifest split đã tạo, không chia lại ngẫu nhiên sau này.",
+            "Chỉ fit chuẩn hóa/augmentation/class-weight trên train.",
+            "Đánh giá macro-F1 và từng lớp, không chỉ accuracy."
+          ]
+        },
+        "audio_test": {
+          "verdict": "Dùng được làm test độc lập trong một nguồn hẹp",
+          "integrity": "Đạt",
+          "label_coverage": "Đủ 7 lớp",
+          "balance": "thấp (Gini 0.0; max/min 1.0×)",
+          "quality_gate": "Giữ mẫu; trim và chuẩn hóa năng lượng.",
+          "metadata_note": "chỉ 2 speaker nữ; kết quả không suy rộng cho mọi người nói",
+          "conditions": [
+            "Dùng manifest split đã tạo, không chia lại ngẫu nhiên sau này.",
+            "Chỉ fit chuẩn hóa/augmentation/class-weight trên train.",
+            "Đánh giá macro-F1 và từng lớp, không chỉ accuracy."
+          ]
+        }
+      },
+      "overall_verdict": "DỮ LIỆU DÙNG ĐƯỢC ĐỂ HUẤN LUYỆN CÓ ĐIỀU KIỆN (unimodal), CHƯA ĐỦ ĐỂ KẾT LUẬN HIỆU NĂNG CHUNG DO DOMAIN SHIFT",
+      "conclusions": [
+        "Về toàn vẹn, cả 4 bộ đều đọc được, đủ 7 lớp, không có exact duplicate nội bộ hoặc liên bộ theo SHA-256.",
+        "Về huấn luyện, face_train và audio_train dùng được sau khi chia split, tiền xử lý đồng nhất và xử lý mất cân bằng/gain/độ dài.",
+        "Về đánh giá, face_test và audio_test phải giữ nguyên độc lập; kết quả trên chúng là cross-domain test chứ không tương đương validation nội bộ.",
+        "Về fusion, bốn nguồn độc lập không có cặp ảnh–giọng cùng người nên không thể late-fusion theo danh tính. Fusion chỉ hợp lệ nếu bài toán đầu ra được định nghĩa là hợp nhất dự đoán cảm xúc từ hai đầu vào độc lập trên cùng một tình huống thử nghiệm mới.",
+        "Điều kiện tối thiểu trước khi huấn luyện chính thức: chạy baseline trên train/validation theo manifest, kiểm tra không còn overlap hash/actor, rồi mới đánh giá một lần trên test và báo cáo macro-F1/per-class."
+      ],
+      "training_gates": [
+        "Manifest audit pass: 0 hash overlap và 0 actor overlap giữa train/validation của audio_train.",
+        "Pipeline tiền xử lý xác định và áp dụng nhất quán cho train/validation/test.",
+        "Không có thống kê/tham số nào fit trên validation hoặc test.",
+        "Báo cáo gồm macro-F1, balanced accuracy, confusion matrix và kết quả từng lớp.",
+        "Kết quả validation nội bộ và test độc lập được trình bày tách bạch để không nhầm domain generalization với overfit validation."
+      ]
+    },
+    "domain_shift": {
+      "image": {
+        "width_median_px": {
+          "train": 48.0,
+          "test": 100.0,
+          "difference_test_minus_train": 52.0,
+          "ratio_test_over_train": 2.0833
+        },
+        "unique_resolutions": {
+          "train": 1,
+          "test": 124
+        },
+        "grayscale_pct": {
+          "train": 100.0,
+          "test": 0.0,
+          "difference_test_minus_train": -100.0,
+          "ratio_test_over_train": 0.0
+        },
+        "laplacian_var_median": {
+          "train": 2020.8385,
+          "test": 375.4865,
+          "difference_test_minus_train": -1645.352,
+          "ratio_test_over_train": 0.1858
+        },
+        "brightness_median": {
+          "train": 128.752,
+          "test": 119.97,
+          "difference_test_minus_train": -8.782,
+          "ratio_test_over_train": 0.9318
+        },
+        "contrast_median": {
+          "train": 53.5945,
+          "test": 51.202,
+          "difference_test_minus_train": -2.3925,
+          "ratio_test_over_train": 0.9554
+        },
+        "face_area_median": {
+          "train": 0.7119,
+          "test": 0.5654,
+          "difference_test_minus_train": -0.1465,
+          "ratio_test_over_train": 0.7942
+        },
+        "haar_detection_rate_pct": {
+          "train": 59.6,
+          "test": 49.36,
+          "difference_test_minus_train": -10.24,
+          "ratio_test_over_train": 0.8282
+        }
+      },
+      "audio": {
+        "duration_median_sec": {
+          "train": 3.637,
+          "test": 2.0479,
+          "difference_test_minus_train": -1.5891,
+          "ratio_test_over_train": 0.5631
+        },
+        "rms_median_dbfs": {
+          "train": -38.587,
+          "test": -30.0135,
+          "difference_test_minus_train": 8.5735,
+          "ratio_test_over_train": 0.7778
+        },
+        "noise_floor_median_dbfs": {
+          "train": -92.344,
+          "test": -44.52,
+          "difference_test_minus_train": 47.824,
+          "ratio_test_over_train": 0.4821
+        },
+        "silence_median": {
+          "train": 0.7419,
+          "test": 0.2962,
+          "difference_test_minus_train": -0.4457,
+          "ratio_test_over_train": 0.3992
+        },
+        "spectral_centroid_median_hz": {
+          "train": 5533.384,
+          "test": 2701.7435,
+          "difference_test_minus_train": -2831.6405,
+          "ratio_test_over_train": 0.4883
+        },
+        "pitch_median_hz": {
+          "train": 166.153,
+          "test": 211.1545,
+          "difference_test_minus_train": 45.0015,
+          "ratio_test_over_train": 1.2708
+        },
+        "zcr_median": {
+          "train": 0.0683,
+          "test": 0.1282,
+          "difference_test_minus_train": 0.0599,
+          "ratio_test_over_train": 1.877
+        },
+        "sample_rates": {
+          "train": {
+            "48000": 1247
+          },
+          "test": {
+            "24414": 2799,
+            "96000": 1
+          }
+        }
+      },
+      "face_label_percentage_point_difference_test_minus_train": {
+        "angry": 11.05,
+        "disgust": 3.62,
+        "fear": -0.56,
+        "happy": 1.98,
+        "sad": -25.71,
+        "surprise": -4.46,
+        "neutral": 14.07
+      },
+      "audio_label_percentage_point_difference_test_minus_train": {
+        "angry": -1.11,
+        "disgust": -1.11,
+        "fear": -1.11,
+        "happy": -1.03,
+        "sad": -1.11,
+        "surprise": -1.11,
+        "neutral": 6.59
+      },
+      "conclusion": "Train và Test khác nguồn nên khác đồng thời độ phân giải/màu, điều kiện thu âm, độ dài, âm lượng, nền nhiễu và phân phối nhãn. Đây là domain shift có hệ thống, không phải lỗi file."
+    }
+  },
+  "conclusions": [
+    "face_train: 33,662 mẫu, 7 lớp, 0 file lỗi, 0 bản trùng nội bộ; mất cân bằng nghiêm trọng (Gini 0.470, lớp nhiều nhất sad, ít nhất disgust, tỷ lệ 56.96×).",
+    "face_test: 20,468 mẫu, 7 lớp, 0 file lỗi, 0 bản trùng nội bộ; mất cân bằng trung bình (Gini 0.388, lớp nhiều nhất happy, ít nhất fear, tỷ lệ 16.78×).",
+    "audio_train: 1,247 mẫu, 7 lớp, 0 file lỗi, 0 bản trùng nội bộ; mất cân bằng thấp (Gini 0.066, lớp nhiều nhất angry, ít nhất neutral, tỷ lệ 2.0×).",
+    "audio_test: 2,800 mẫu, 7 lớp, 0 file lỗi, 0 bản trùng nội bộ; mất cân bằng thấp (Gini 0.000, lớp nhiều nhất angry, ít nhất angry, tỷ lệ 1.0×).",
+    "face_train (ảnh): 1 độ phân giải, 11.66% ảnh có ít nhất một vấn đề chất lượng (mờ 0.01%, nhiễu 7.86%, thiếu sáng 1.97%); Haar Cascade phát hiện khuôn mặt 59.6% ảnh.",
+    "face_test (ảnh): 124 độ phân giải, 10.64% ảnh có ít nhất một vấn đề chất lượng (mờ 4.79%, nhiễu 1.69%, thiếu sáng 3.07%); Haar Cascade phát hiện khuôn mặt 49.36% ảnh.",
+    "audio_train (âm thanh): thời lượng median 3.637 s (min 2.9696 s, max 5.2719 s), RMS median -38.587 dBFS, nền nhiễu median -92.344 dBFS, tỷ lệ khoảng lặng median 0.7419, clipping 0 file, nhiễu nền cao 8 file.",
+    "audio_test (âm thanh): thời lượng median 2.0479 s (min 1.2541 s, max 2.9848 s), RMS median -30.0135 dBFS, nền nhiễu median -44.52 dBFS, tỷ lệ khoảng lặng median 0.2962, clipping 1 file, nhiễu nền cao 2795 file.",
+    "Rò rỉ liên bộ: 0 file trùng SHA-256 giữa các cặp cùng modality — 4 bộ dữ liệu độc lập về nội dung."
+  ],
+  "recommendations": [
+    "Chuẩn hóa độ phân giải ảnh về cùng kích thước (ví dụ 112×112 hoặc 224×224) và chuyển sang RGB/gray đồng nhất; cân nhắc CLAHE cho ảnh thiếu sáng, lọc trung vị nhẹ cho ảnh nhiễu, giữ lại ảnh mờ vừa phải để tránh mất mẫu lớp hiếm.",
+    "Với ảnh không phát hiện được khuôn mặt bằng Haar Cascade, không xóa ngay: dùng crop theo vị trí trung tâm hoặc kiểm tra trực quan vì Haar Cascade thường nhạy với ảnh 48×48 và góc nghiêng; chỉ loại ảnh hỏng/thực sự không có mặt.",
+    "Xử lý mất cân bằng nhãn ở face_train (disgust rất ít) bằng class-weighted loss hoặc strategic oversampling trong tập train; không áp dụng oversampling cho tập validation/test.",
+    "Đồng nhất sample rate về 16 kHz hoặc 22.05 kHz, mono, chuẩn hóa RMS/peak (ví dụ peak normalization hoặc loudness -20 dBFS), cắt/pad về thời lượng cố định; tính log-mel spectrogram hoặc MFCC làm đặc trưng đầu vào.",
+    "Giữ khoảng lặng đầu/cuối ở mức hợp lý (trim chỉ đoạn im lặng quá dài) để không làm mất thông tin ngữ điệu cảm xúc.",
+    "Dùng StratifiedGroupKFold theo actor/speaker cho phần train/validation của RAVDESS (24 actor) để tránh rò rỉ danh tính; với FER+/RAF-DB tách theo hash ảnh.",
+    "Không dùng late fusion ảnh+giọng nói theo cặp cùng người vì 4 bộ nguồn độc lập không có cặp đôi danh tính; nếu cần fusion, chỉ fusion ở mức dự đoán cảm xúc trên cùng một mẫu thử độc lập."
+  ],
+  "plots": [
+    "01_label_distribution.png",
+    "01b_audio_label_percentages.png",
+    "02_imbalance.png",
+    "03_image_resolution.png",
+    "04_image_quality.png",
+    "05_face_detection.png",
+    "06_image_samples.png",
+    "07_audio_duration.png",
+    "08_audio_quality.png",
+    "09_audio_features.png",
+    "10_mfcc_heatmap.png",
+    "11_audio_visualization.png",
+    "12_split_distribution.png",
+    "13_domain_shift.png"
+  ]
 }
