@@ -14,10 +14,25 @@ import numpy as np
 
 
 def augment_image(img: np.ndarray, rng: random.Random) -> np.ndarray:
+    """Biến đổi ảnh cho bản sao cân bằng vật lý và augmentation khi train.
+
+    Các phép biến đổi: lật ngang, cắt ngẫu nhiên rồi phóng lại về kích thước
+    gốc, xoay/dịch chuyển/phóng to thu nhỏ kèm shear nhẹ, thay đổi độ sáng và
+    tương phản, làm mờ, thêm nhiễu và random erasing. Đầu ra giữ nguyên shape.
+    """
     h, w = img.shape[:2]
     out = img
+    # Lật ngang.
     if rng.random() < 0.5:
         out = cv2.flip(out, 1)
+    # Cắt một cửa sổ ngẫu nhiên (85-100% chiều rộng/cao) rồi phóng về kích
+    # thước gốc: mô phỏng khuôn mặt lệch vị trí và khác tỷ lệ trong khung.
+    if rng.random() < 0.7 and h > 4 and w > 4:
+        crop_w = max(4, int(w * rng.uniform(0.85, 1.0)))
+        crop_h = max(4, int(h * rng.uniform(0.85, 1.0)))
+        x0 = rng.randint(0, w - crop_w)
+        y0 = rng.randint(0, h - crop_h)
+        out = cv2.resize(out[y0:y0 + crop_h, x0:x0 + crop_w], (w, h), interpolation=cv2.INTER_LINEAR)
     # Affine mạnh hơn bản cũ (±12° -> ±18°, thêm shear nhẹ) để mô hình không
     # ghi nhớ vị trí/góc khuôn mặt cố định trong FER+.
     angle = rng.uniform(-18, 18)

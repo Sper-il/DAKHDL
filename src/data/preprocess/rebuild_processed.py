@@ -7,12 +7,17 @@ Chạy: python -m src.data.preprocess.rebuild_processed --workers 8
   - Output: data/processed/{dataset}/{split}/{label}/... (không tạo thư mục khác).
   - Ảnh: RGB, crop Haar (có sẵn trong repo) mở rộng 20% nếu phát hiện mặt, resize 224x224, PNG.
   - Âm thanh: mono 16 kHz, trim khoảng lặng biên, chuẩn hóa RMS -20 dBFS, đúng 3 giây, WAV.
-  - Cân bằng VẬT LÝ trước khi train, chỉ ở Train:
-      face_train train  -> đúng 5000 ảnh/lớp (lớp nhiều hơn: lấy mẫu xác định 5000;
-                           lớp ít hơn: bổ sung bản augmentation tới 5000).
-      audio_train train -> đúng 152 mẫu/lớp (bằng lớp nhiều nhất hiện có;
-                           neutral 76 -> bổ sung 76 bản augmentation sóng âm thành WAV).
-  - Validation/Test: chỉ tiền xử lý, giữ nguyên số mẫu.
+  - Cân bằng VẬT LÝ trên đĩa, KHÔNG trộn split (manifest đã chia train/validation
+    trước khi xử lý; bản augment của split nào chỉ sinh từ ảnh gốc của split đó):
+      face_train train      -> đúng 5000 ảnh/lớp (lớp nhiều hơn 5000: lấy mẫu xác
+                               định 5000 ảnh gốc, không augment; lớp ít hơn: giữ
+                               toàn bộ ảnh gốc rồi bổ sung bản augment tới 5000).
+      face_train validation -> đúng 300 ảnh/lớp theo đúng quy tắc trên
+                               (lớp nhiều hơn 300: lấy mẫu xác định 300 ảnh gốc;
+                               lớp ít hơn: bổ sung bản augment tới 300).
+      audio_train train     -> đúng 152 mẫu/lớp (bằng lớp nhiều nhất hiện có;
+                               neutral 76 -> bổ sung 76 bản augmentation sóng âm thành WAV).
+  - face_test/audio_test và audio validation: chỉ tiền xử lý, giữ nguyên số mẫu gốc.
   - Gốc data/processed giữ: 4 *_index.csv, preprocess_stats.json, balancing.json, balanced_summary.json.
 """
 
@@ -46,6 +51,7 @@ RAW_DIR = ROOT / "data" / "raw"
 SPLITS_DIR = ROOT / "results" / "eda" / "splits"
 OUT_DIR = ROOT / "data" / "processed"
 FACE_TRAIN_TARGET = 5000
+FACE_VALIDATION_TARGET = 300
 AUDIO_TRAIN_TARGET = 152
 SEED = 2027
 
@@ -166,37 +172,78 @@ def audio_job(job: dict[str, Any]) -> dict[str, Any]:
     return row
 
 
+def _balanced_face_split_jobs(
+    *,
+    out_dir: Path,
+    dataset: str,
+    split: str,
+    srows: list[dict[str, str]],
+    target: int,
+) -> list[dict[str, Any]]:
+    """Sinh job cân bằng vật lý cho một split Face đã được manifest tách sẵn.
+
+    Mỗi lớp luôn có đúng ``target`` đầu ra:
+    - Lớp có ít nhất ``target`` ảnh gốc: chọn xác định ``target`` ảnh gốc, không augment.
+    - Lớp có ít hơn ``target`` ảnh gốc: giữ toàn bộ ảnh gốc, rồi augment vòng tròn
+      từ chính các ảnh gốc của split đó cho tới đủ ``target``.
+
+    Việc sắp xếp mẫu bằng hash riêng cho từng split giúp lựa chọn/lao động
+    augment không trộn lẫn giữa train và validation.
+    """
+    jobs: list[dict[str, Any]] = []
+    by_label: dict[str, list[dict[str, str]]] = defaultdict(list)
+    for r in srows:
+        by_label[r["label"]].append(r)
+
+    for label in EMOTIONS:
+        pool = sorted(
+            by_label.get(label, []),
+            key=lambda r: _rank(f"face-{split}-select", label, r["sha256"]),
+        )
+        if not pool:
+            raise ValueError(f"Split {split} thiếu toàn bộ lớp {label}; không thể cân bằng vật lý.")
+
+        chosen = pool[:target]
+        for r in chosen:
+            jobs.append({
+                "dataset": dataset, "split": split, "label": label, "kind": "original",
+                "src": str(RAW_DIR / dataset / r["relative_path"]),
+                "source_path": r["relative_path"], "augmented": False, "seed": 0,
+                "dst": str(out_dir / dataset / split / label / (Path(r["relative_path"]).stem + ".png")),
+            })
+
+        # Chỉ augment khi số ảnh gốc thực tế thấp hơn mục tiêu. Khi pool lớn hơn
+        # target thì chosen đã đủ target nên vòng này tự nhiên không chạy.
+        for copy_idx in range(target - len(chosen)):
+            r = pool[copy_idx % len(pool)]
+            seed = int(_rank("face-aug", dataset, split, label, r["sha256"], str(copy_idx))[:8], 16)
+            jobs.append({
+                "dataset": dataset, "split": split, "label": label, "kind": "augmented-copy",
+                "src": str(RAW_DIR / dataset / r["relative_path"]),
+                "source_path": r["relative_path"], "augmented": True, "seed": seed,
+                "dst": str(out_dir / dataset / split / label /
+                           f'{Path(r["relative_path"]).stem}__aug{copy_idx:04d}.png'),
+            })
+    return jobs
+
+
 def build_face_jobs(out_dir: Path) -> list[dict[str, Any]]:
     jobs: list[dict[str, Any]] = []
+    # Manifest đã chia split trước khi tiền xử lý. Train và validation được cân
+    # bằng độc lập với mục tiêu khác nhau; face_test không bao giờ bị đụng tới.
+    targets = {"train": FACE_TRAIN_TARGET, "validation": FACE_VALIDATION_TARGET}
     for dataset in ["face_train", "face_test"]:
         rows = _read_manifest(dataset)
         for split in sorted({r["split"] for r in rows}):
             srows = [r for r in rows if r["split"] == split]
-            if dataset == "face_train" and split == "train":
-                by_label: dict[str, list[dict[str, str]]] = defaultdict(list)
-                for r in srows:
-                    by_label[r["label"]].append(r)
-                for label in EMOTIONS:
-                    pool = sorted(by_label.get(label, []),
-                                  key=lambda r: _rank("face-train-select", label, r["sha256"]))
-                    chosen = pool[:FACE_TRAIN_TARGET]
-                    for r in chosen:
-                        jobs.append({
-                            "dataset": dataset, "split": split, "label": label, "kind": "original",
-                            "src": str(RAW_DIR / dataset / r["relative_path"]),
-                            "source_path": r["relative_path"], "augmented": False, "seed": 0,
-                            "dst": str(out_dir / dataset / split / label / (Path(r["relative_path"]).stem + ".png")),
-                        })
-                    for copy_idx in range(FACE_TRAIN_TARGET - len(chosen)):
-                        r = pool[copy_idx % len(pool)]
-                        seed = int(_rank("face-aug", dataset, label, r["sha256"], str(copy_idx))[:8], 16)
-                        jobs.append({
-                            "dataset": dataset, "split": split, "label": label, "kind": "augmented-copy",
-                            "src": str(RAW_DIR / dataset / r["relative_path"]),
-                            "source_path": r["relative_path"], "augmented": True, "seed": seed,
-                            "dst": str(out_dir / dataset / split / label /
-                                       f'{Path(r["relative_path"]).stem}__aug{copy_idx:04d}.png'),
-                        })
+            if dataset == "face_train" and split in targets:
+                jobs.extend(_balanced_face_split_jobs(
+                    out_dir=out_dir,
+                    dataset=dataset,
+                    split=split,
+                    srows=srows,
+                    target=targets[split],
+                ))
             else:
                 for r in srows:
                     jobs.append({
@@ -357,13 +404,25 @@ def main() -> None:
         summaries[dataset] = summarize(rows, audio_fields)
 
     balancing = {
-        "spec": "Cân bằng vật lý Train trước khi train; Validation/Test giữ nguyên.",
+        "spec": (
+            "Manifest đã chia train/validation trước tiền xử lý; mỗi split được cân bằng "
+            "vật lý độc lập bằng ảnh gốc của chính split đó. Face train=5000 ảnh/lớp, "
+            "face validation=300 ảnh/lớp; Audio train=152 mẫu/lớp. Test giữ nguyên."
+        ),
         "face_train": class_weight_block("face_train", FACE_TRAIN_TARGET),
+        "face_validation": {
+            "fit_scope": "chỉ từ split validation trong manifest (trước cân bằng vật lý)",
+            "target_per_class": FACE_VALIDATION_TARGET,
+            "rule": (
+                "Lớp nhiều hơn 300 ảnh gốc: chọn xác định 300 ảnh gốc, không augment; "
+                "lớp ít hơn 300: giữ toàn bộ ảnh gốc rồi augment tới đủ 300."
+            ),
+        },
         "audio_train": class_weight_block("audio_train", AUDIO_TRAIN_TARGET),
-        "note": "Train đã cân bằng trên đĩa nên không dùng thêm class weight/balanced sampler khi train.",
+        "note": "Train/face-validation đã cân bằng trên đĩa nên không dùng thêm class weight/balanced sampler khi train.",
     }
     stats = {
-        "spec_version": "rebuild-raw-to-processed-v1",
+        "spec_version": "rebuild-raw-to-processed-v2-face-val-balanced",
         "input_dir": "data/raw",
         "output_dir": "data/processed",
         "datasets": summaries,
