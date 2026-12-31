@@ -1,20 +1,26 @@
 """CLI huấn luyện Bước 6: baseline + train cho từng nhánh.
 
-Mặc định Colab T4: 60 epoch/nhánh, dừng sớm sau 15 epoch không cải thiện,
-augmentation chỉ áp dụng cho split train. Chạy đầy đủ (máy có GPU / Colab):
-    python -m src.training.train_cli --branch both --epochs 60 --early-stopping-patience 15
+Mặc định đã áp dụng các cải thiện chống overfitting:
+- Face: 60 epoch tối đa, patience 15, đóng băng backbone 2 epoch đầu,
+  LR backbone 3e-5 so với LR head 3e-4, Mixup/CutMix, EMA 0,995.
+- Audio: 60 epoch tối đa, patience 15, SpecAugment trên log-mel,
+  EMA 0,995, checkpoint chọn theo F1 đã làm mượt với min_delta=0,002.
+Augmentation chỉ áp dụng cho split train. Chạy đầy đủ (máy có GPU / Colab):
+    python -m src.training.train_cli --branch both
 
 Chỉ làm baseline (đa số lớp + model chưa train ở epoch 0), không train:
     python -m src.training.train_cli --branch both --baseline-only
 
-Kiểm tra nhanh bằng smoke run (chỉ vài batch/epoch, KHÔNG phải 100 epoch đầy đủ;
+Kiểm tra nhanh bằng smoke run (chỉ vài batch/epoch;
 limit nên là bội số của 7 để mẫu phân tầng cân bằng đều các lớp):
     python -m src.training.train_cli --branch audio --epochs 1 \
         --train-limit 70 --val-limit 70 --out-dir results/training/smoke_step6
 
-Mặc định mỗi nhánh train đúng số epoch truyền vào (mặc định 100), ghi
-history.csv + biểu đồ training_curves.png + checkpoint best.pt/last.pt
-vào <out-dir>/<branch>/. Checkpoint chọn theo macro-F1 Validation, không dùng Test.
+Mặc định mỗi nhánh train tối đa 60 epoch (hoặc override bằng
+--epochs/--face-epochs/--audio-epochs), ghi history.csv + biểu đồ
+training_curves.png + checkpoint best.pt/best_ema.pt/last.pt vào
+<out-dir>/<branch>/. Checkpoint chọn theo macro-F1 Validation đã làm mượt,
+xét cả trọng số thô và EMA; không dùng Test.
 """
 
 from __future__ import annotations
@@ -146,12 +152,16 @@ def _branch_baseline(
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Train Bước 6 (mặc định 60 epoch/nhánh) kèm baseline.")
+    parser = argparse.ArgumentParser(description="Train Bước 6 với cấu hình chống overfitting theo từng nhánh, kèm baseline.")
     parser.add_argument("--branch", choices=["face", "audio", "both"], default="both")
-    parser.add_argument("--epochs", type=int, default=60, help="Số epoch TỐI ĐA cho MỖI nhánh (mặc định 60)")
+    parser.add_argument("--epochs", type=int, default=None, help="Số epoch tối đa dùng chung khi không đặt Face/Audio riêng (mặc định: cả hai nhánh 60)")
+    parser.add_argument("--face-epochs", type=int, default=None, help="Số epoch tối đa riêng cho Face")
+    parser.add_argument("--audio-epochs", type=int, default=None, help="Số epoch tối đa riêng cho Audio")
     parser.add_argument("--baseline-only", action="store_true", help="Chỉ tính baseline, không train")
     parser.add_argument("--no-pretrained", action="store_true", help="Face ResNet18 train từ đầu (mặc định: pretrained ImageNet)")
     parser.add_argument("--face-lr", type=float, default=None)
+    parser.add_argument("--face-backbone-lr", type=float, default=3e-5, help="Learning rate của backbone Face sau giai đoạn đóng băng")
+    parser.add_argument("--face-freeze-epochs", type=int, default=2, help="Số epoch đầu chỉ train head Face (0 = không đóng băng)")
     parser.add_argument("--audio-lr", type=float, default=5e-4)
     parser.add_argument("--weight-decay", type=float, default=1e-4)
     parser.add_argument("--audio-weight-decay", type=float, default=5e-4, help="Weight decay riêng cho nhánh tiếng (tập nhỏ, chống overfitting)")
@@ -163,10 +173,41 @@ def main() -> None:
     parser.add_argument("--out-dir", type=Path, default=None)
     parser.add_argument("--train-limit", type=int, default=0, help="Chỉ dùng cho smoke run (>0 = giới hạn mẫu train)")
     parser.add_argument("--val-limit", type=int, default=0, help="Chỉ dùng cho smoke run (>0 = giới hạn mẫu validation)")
-    parser.add_argument("--no-augment", action="store_true", help="Tắt augmentation cho split train (mặc định: bật, chỉ train)")
-    parser.add_argument("--early-stopping-patience", type=int, default=15, help="Dừng sớm sau N epoch val macro-F1 không cải thiện (mặc định 15; 0 = tắt)")
+    parser.add_argument("--no-augment", action="store_true", help="Tắt augmentation và SpecAugment cho split train (mặc định: bật, chỉ train)")
+    parser.add_argument("--no-spec-augment", action="store_true", help="Chỉ tắt SpecAugment của Audio, giữ các augmentation sóng âm khác")
+    parser.add_argument("--no-mixup", action="store_true", help="Tắt Mixup/CutMix của Face")
+    parser.add_argument("--mixup-alpha", type=float, default=0.2, help="Tham số Beta cho Mixup của Face")
+    parser.add_argument("--cutmix-alpha", type=float, default=1.0, help="Tham số Beta cho CutMix của Face")
+    parser.add_argument("--mixup-prob", type=float, default=1.0, help="Xác suất áp dụng Mixup/CutMix cho mỗi batch Face")
+    parser.add_argument("--ema-decay", type=float, default=0.995, help="Hệ số EMA trọng số; đặt 0.995 mặc định, dùng --no-ema để tắt")
+    parser.add_argument("--no-ema", action="store_true", help="Tắt EMA trọng số")
+    parser.add_argument("--min-delta", type=float, default=0.002, help="Mức cải thiện tối thiểu của điểm F1 đã làm mượt để tính là best mới")
+    parser.add_argument("--smooth-window", type=int, default=3, help="Số epoch trong cửa sổ làm mượt điểm chọn checkpoint")
+    parser.add_argument("--early-stopping-patience", type=int, default=None, help="Patience dùng chung khi không đặt Face/Audio riêng (mặc định: cả hai nhánh 15; 0 = tắt)")
+    parser.add_argument("--face-patience", type=int, default=None, help="Patience riêng cho Face (0 = tắt)")
+    parser.add_argument("--audio-patience", type=int, default=None, help="Patience riêng cho Audio (0 = tắt)")
     parser.add_argument("--log-file", type=Path, default=None, help="Ghi đồng thời toàn bộ log train ra file này (vẫn hiện trên console)")
     args = parser.parse_args()
+
+    # Kiểm tra miền giá trị sớm để không tốn một lần chạy Colab vì lỗi cấu hình.
+    if args.epochs is not None and args.epochs < 1:
+        parser.error("--epochs phải >= 1")
+    if args.face_epochs is not None and args.face_epochs < 1:
+        parser.error("--face-epochs phải >= 1")
+    if args.audio_epochs is not None and args.audio_epochs < 1:
+        parser.error("--audio-epochs phải >= 1")
+    if args.smooth_window < 1:
+        parser.error("--smooth-window phải >= 1")
+    if args.min_delta < 0:
+        parser.error("--min-delta phải >= 0")
+    if args.face_freeze_epochs < 0:
+        parser.error("--face-freeze-epochs phải >= 0")
+    if not args.no_ema and not (0.0 <= args.ema_decay < 1.0):
+        parser.error("--ema-decay phải nằm trong [0, 1)")
+    if not (0.0 <= args.mixup_prob <= 1.0):
+        parser.error("--mixup-prob phải nằm trong [0, 1]")
+    if args.mixup_alpha < 0 or args.cutmix_alpha < 0:
+        parser.error("--mixup-alpha và --cutmix-alpha phải >= 0")
 
     log_handle = None
     if args.log_file is not None:
@@ -213,7 +254,7 @@ def main() -> None:
                 torch.set_num_interop_threads(threads)
         except RuntimeError:
             pass  # interop threads chỉ đặt được trước khi có phép toán song song
-        print(f"[device] CPU, torch threads={threads}. LƯU Ý: 100 epoch ResNet18 trên 35.000 ảnh bằng CPU sẽ rất lâu; nên chạy trên GPU/Colab.", flush=True)
+        print(f"[device] CPU, torch threads={threads}. LƯU Ý: 60 epoch ResNet18 trên 35.000 ảnh bằng CPU sẽ rất lâu; nên chạy trên GPU/Colab.", flush=True)
     else:
         print(f"[device] {device} ({torch.cuda.get_device_name(0)})", flush=True)
 
@@ -223,9 +264,29 @@ def main() -> None:
     branches = ["face", "audio"] if args.branch == "both" else [args.branch]
     summaries: dict[str, Any] = {}
 
+    def _branch_epochs(branch_name: str) -> int:
+        specific = args.face_epochs if branch_name == "face" else args.audio_epochs
+        if specific is not None:
+            return int(specific)
+        if args.epochs is not None:
+            return int(args.epochs)
+        return 60
+
+    def _branch_patience(branch_name: str) -> int | None:
+        specific = args.face_patience if branch_name == "face" else args.audio_patience
+        if specific is None:
+            specific = args.early_stopping_patience
+        if specific is None:
+            specific = 15
+        return int(specific) or None
+
+    ema_decay = None if args.no_ema else float(args.ema_decay)
+
     for branch in branches:
         branch_dir = out_root / branch
         branch_dir.mkdir(parents=True, exist_ok=True)
+        branch_epochs = _branch_epochs(branch)
+        pretrained = False
         if branch == "face":
             pretrained = not args.no_pretrained
             normalization = "imagenet" if pretrained else "dataset"
@@ -239,18 +300,38 @@ def main() -> None:
             val_loader = _maybe_limit(val_loader, args.val_limit, args.seed)
             model = build_face_model(pretrained=pretrained)
             lr = face_lr
-            extra = {"pretrained": pretrained, "face_normalization": normalization}
+            extra = {
+                "pretrained": pretrained,
+                "face_normalization": normalization,
+                "backbone_learning_rate": float(args.face_backbone_lr) if pretrained else None,
+                "freeze_epochs": int(args.face_freeze_epochs) if pretrained else 0,
+                "mixup_alpha": 0.0 if args.no_mixup else float(args.mixup_alpha),
+                "cutmix_alpha": 0.0 if args.no_mixup else float(args.cutmix_alpha),
+                "mixup_prob": float(args.mixup_prob),
+            }
         else:
+            use_spec_augment = not args.no_augment and not args.no_spec_augment
             train_loader = audio_loader(
                 "audio_train", "train", args.audio_batch_size, args.num_workers,
                 augment=not args.no_augment,
+                spec_augment=use_spec_augment,
             )
             val_loader = audio_loader("audio_train", "validation", args.audio_batch_size, args.num_workers)
             train_loader = _maybe_limit(train_loader, args.train_limit, args.seed)
             val_loader = _maybe_limit(val_loader, args.val_limit, args.seed)
             model = build_audio_model()
             lr = args.audio_lr
-            extra = {"pretrained": False, "audio_weight_decay": args.audio_weight_decay}
+            extra = {
+                "pretrained": False,
+                "audio_weight_decay": args.audio_weight_decay,
+                "spec_augment_train": use_spec_augment,
+                "audio_architecture": {
+                    "channels": list(model.channels),
+                    "pooled_size": list(model.pooled_size),
+                    "hidden_dim": int(model.hidden_dim),
+                    "trainable_params": int(sum(p.numel() for p in model.parameters() if p.requires_grad)),
+                },
+            }
 
         # ---- Baseline trước khi train (bắt buộc) ----
         # Truyền nguyên dataset của loader (kể cả khi bị bọc Subset lúc smoke)
@@ -268,26 +349,47 @@ def main() -> None:
             continue
 
         branch_weight_decay = args.audio_weight_decay if branch == "audio" else args.weight_decay
+        is_face = branch == "face"
         summary = train_branch(
             branch_name=branch,
             model=model,
             train_loader=train_loader,
             val_loader=val_loader,
-            epochs=args.epochs,
+            epochs=branch_epochs,
+            scheduler_epochs=branch_epochs,
             learning_rate=lr,
             weight_decay=branch_weight_decay,
             device=device,
             out_dir=branch_dir,
             seed=args.seed,
-            early_stopping_patience=(args.early_stopping_patience or None),
+            early_stopping_patience=_branch_patience(branch),
+            min_delta=float(args.min_delta),
+            smooth_window=int(args.smooth_window),
+            ema_decay=ema_decay,
+            backbone_lr=float(args.face_backbone_lr) if is_face and pretrained else None,
+            freeze_epochs=int(args.face_freeze_epochs) if is_face and pretrained else 0,
+            mixup_alpha=float(args.mixup_alpha) if is_face and not args.no_mixup else 0.0,
+            cutmix_alpha=float(args.cutmix_alpha) if is_face and not args.no_mixup else 0.0,
+            mixup_prob=float(args.mixup_prob),
         )
-        extra = {**extra, "weight_decay": branch_weight_decay, "augment_train": not args.no_augment}
+        extra = {
+            **extra,
+            "weight_decay": branch_weight_decay,
+            "augment_train": not args.no_augment,
+            "ema_decay": ema_decay,
+            "min_delta": float(args.min_delta),
+            "smooth_window": int(args.smooth_window),
+            "early_stopping_patience": _branch_patience(branch),
+        }
         summaries[branch] = {**summary, **extra}
 
     combined = {
         "step": "Bước 6 - huấn luyện từng nhánh",
         "branches": branches,
-        "epochs_per_branch_requested": args.epochs,
+        "epochs_per_branch_requested": {
+            branch: summaries.get(branch, {}).get("epochs_requested", _branch_epochs(branch))
+            for branch in branches
+        },
         "baseline_only": bool(args.baseline_only),
         "device": str(device),
         "label_order": EMOTIONS,

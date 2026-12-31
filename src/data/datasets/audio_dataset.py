@@ -34,6 +34,7 @@ class AudioDataset(Dataset):
         stats: dict[str, Any] | None = None,
         normalize: bool = True,
         augment: bool = False,
+        spec_augment: bool = False,
     ) -> None:
         if dataset_name not in DATASET_SPLITS:
             raise ValueError(f"Dataset không hợp lệ: {dataset_name!r}")
@@ -48,6 +49,7 @@ class AudioDataset(Dataset):
         self.processed_dir = Path(processed_dir)
         self.normalize = normalize
         self.augment = bool(augment and split == "train")
+        self.spec_augment = bool(spec_augment and split == "train")
         self.stats = stats if stats is not None else load_preprocess_stats(self.processed_dir / "preprocess_stats.json")
         mean, std = audio_normalization(self.stats)
         self.mel_mean = np.asarray(mean, dtype=np.float32).reshape(-1, 1)
@@ -91,6 +93,11 @@ class AudioDataset(Dataset):
         mel = log_mel(waveform)
         if self.normalize:
             mel = (mel - self.mel_mean) / self.mel_std
+        if self.spec_augment:
+            from ..preprocess.augmentations import spec_augment
+
+            rng = random.Random(random.randrange(1 << 63))
+            mel = spec_augment(mel, rng)
         tensor = torch.from_numpy(np.ascontiguousarray(mel, dtype=np.float32)).unsqueeze(0)
         label = torch.tensor(LABEL_TO_INDEX[record["label"]], dtype=torch.long)
         return tensor, label

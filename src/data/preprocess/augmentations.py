@@ -18,32 +18,78 @@ def augment_image(img: np.ndarray, rng: random.Random) -> np.ndarray:
     out = img
     if rng.random() < 0.5:
         out = cv2.flip(out, 1)
-    angle = rng.uniform(-12, 12)
-    scale = rng.uniform(0.92, 1.08)
-    tx = rng.uniform(-0.06, 0.06) * w
-    ty = rng.uniform(-0.06, 0.06) * h
+    # Affine mạnh hơn bản cũ (±12° -> ±18°, thêm shear nhẹ) để mô hình không
+    # ghi nhớ vị trí/góc khuôn mặt cố định trong FER+.
+    angle = rng.uniform(-18, 18)
+    scale = rng.uniform(0.88, 1.12)
+    tx = rng.uniform(-0.08, 0.08) * w
+    ty = rng.uniform(-0.08, 0.08) * h
     m = cv2.getRotationMatrix2D((w / 2, h / 2), angle, scale)
     m[0, 2] += tx
     m[1, 2] += ty
+    m[0, 1] += rng.uniform(-0.08, 0.08)  # shear ngang nhẹ
     out = cv2.warpAffine(out, m, (w, h), flags=cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE)
-    alpha = rng.uniform(0.85, 1.15)   # tương phản
-    beta = rng.uniform(-12, 12)       # độ sáng
+    alpha = rng.uniform(0.80, 1.20)   # tương phản
+    beta = rng.uniform(-16, 16)       # độ sáng
     out = np.clip(out.astype(np.float32) * alpha + beta, 0, 255).astype(np.uint8)
-    if rng.random() < 0.25:
+    if rng.random() < 0.30:
         out = cv2.GaussianBlur(out, (3, 3), 0)
-    if rng.random() < 0.25:
-        noise = rng.gauss(0, 1)  # placeholder số học cho seed ổn định
-        noise_arr = np.random.default_rng(rng.randrange(1 << 30)).normal(0, 4.0, out.shape)
+    if rng.random() < 0.30:
+        noise_arr = np.random.default_rng(rng.randrange(1 << 30)).normal(0, 5.0, out.shape)
         out = np.clip(out.astype(np.float32) + noise_arr, 0, 255).astype(np.uint8)
-    if rng.random() < 0.20:
-        ew, eh = rng.randint(w // 12, w // 6), rng.randint(h // 12, h // 6)
+    # Random erasing mạnh và thường xuyên hơn: buộc model dùng toàn bộ khuôn mặt.
+    if rng.random() < 0.35:
+        ew, eh = rng.randint(w // 10, w // 4), rng.randint(h // 10, h // 4)
         ex, ey = rng.randint(0, max(0, w - ew - 1)), rng.randint(0, max(0, h - eh - 1))
-        out[ey:ey + eh, ex:ex + ew] = int(0.5 * (out[ey:ey + eh, ex:ex + ew].mean(axis=(0, 1, 2)) if out.ndim == 3 else out[ey:ey + eh, ex:ex + ew].mean()))
+        fill = out[ey:ey + eh, ex:ex + ew].mean(axis=(0, 1)) if out.ndim == 3 else out[ey:ey + eh, ex:ex + ew].mean()
+        out[ey:ey + eh, ex:ex + ew] = fill
     return np.ascontiguousarray(out)
+
+
+def spec_augment(
+    mel: np.ndarray,
+    rng: random.Random,
+    max_freq_mask: int = 8,
+    max_time_mask: int = 20,
+    num_freq_masks: int = 2,
+    num_time_masks: int = 2,
+    fill: float = 0.0,
+) -> np.ndarray:
+    """SpecAugment trên log-mel đã chuẩn hoá: che dải tần và đoạn thời gian.
+
+    ``fill=0.0`` tương ứng giá trị trung bình sau khi chuẩn hoá theo từng bin,
+    nên vùng bị che không tạo tín hiệu giả cực đoan. Chỉ áp dụng cho train.
+    """
+    out = np.array(mel, dtype=np.float32, copy=True)
+    if out.ndim != 2:
+        return out
+    n_freq, n_time = out.shape
+    for _ in range(num_freq_masks):
+        width = rng.randint(1, max_freq_mask) if max_freq_mask > 0 else 0
+        if width > 0 and n_freq > 0:
+            start = rng.randint(0, max(0, n_freq - width))
+            out[start:start + width, :] = fill
+    for _ in range(num_time_masks):
+        width = rng.randint(1, max_time_mask) if max_time_mask > 0 else 0
+        if width > 0 and n_time > 0:
+            start = rng.randint(0, max(0, n_time - width))
+            out[:, start:start + width] = fill
+    return out
 
 
 def augment_waveform(y: np.ndarray, sr: int, rng: random.Random) -> np.ndarray:
     out = y.astype(np.float32).copy()
+    # Speed perturbation ±10%: mô phỏng người nói nhanh/chậm khác nhau.
+    # Đây là khác biệt domain quan trọng giữa RAVDESS (train) và TESS (test).
+    if rng.random() < 0.5 and len(out) > 1:
+        factor = rng.uniform(0.9, 1.1)
+        new_len = max(1, int(round(len(out) / factor)))
+        positions = np.linspace(0, len(out) - 1, new_len)
+        resampled = np.interp(positions, np.arange(len(out)), out).astype(np.float32)
+        if new_len >= len(out):
+            out = resampled[:len(out)]
+        else:
+            out = np.concatenate([resampled, np.zeros(len(out) - new_len, dtype=np.float32)])
     gain_db = rng.uniform(-4.0, 4.0)
     out *= 10 ** (gain_db / 20.0)
     shift = rng.randint(-1600, 1600)

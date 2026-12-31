@@ -58,8 +58,9 @@ def audio_loader(
     stats: dict[str, Any] | None = None,
     seed: int = 42,
     augment: bool = False,
+    spec_augment: bool = False,
 ) -> DataLoader:
-    dataset = AudioDataset(dataset_name, split, processed_dir, stats=stats, augment=augment)
+    dataset = AudioDataset(dataset_name, split, processed_dir, stats=stats, augment=augment, spec_augment=spec_augment)
     generator = torch.Generator().manual_seed(seed)
     return DataLoader(
         dataset,
@@ -80,6 +81,7 @@ def load_all_loaders(
     processed_dir: Path = PROCESSED_DIR,
     seed: int = 42,
     augment_train: bool = False,
+    spec_augment_train: bool = False,
 ) -> dict[str, DataLoader]:
     """Tạo đủ 6 loader: face/audio × train/validation/test."""
     stats = load_preprocess_stats(processed_dir / "preprocess_stats.json")
@@ -111,5 +113,6 @@ def load_all_loaders(
             seed=seed,
             **({"normalization": normalization} if fn is face_loader else {}),
             **({"augment": augment_train} if split_name == "train" else {}),
+            **({"spec_augment": spec_augment_train} if fn is audio_loader and split_name == "train" else {}),
         )
     return loaders
