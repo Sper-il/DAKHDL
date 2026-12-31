@@ -9,6 +9,7 @@ ghi trong preprocess_stats.json, tránh leakage từ validation/test.
 from __future__ import annotations
 
 import csv
+import random
 from collections import Counter
 from pathlib import Path
 from typing import Any
@@ -32,6 +33,7 @@ class AudioDataset(Dataset):
         processed_dir: Path = PROCESSED_DIR,
         stats: dict[str, Any] | None = None,
         normalize: bool = True,
+        augment: bool = False,
     ) -> None:
         if dataset_name not in DATASET_SPLITS:
             raise ValueError(f"Dataset không hợp lệ: {dataset_name!r}")
@@ -45,6 +47,7 @@ class AudioDataset(Dataset):
         self.split = split
         self.processed_dir = Path(processed_dir)
         self.normalize = normalize
+        self.augment = bool(augment and split == "train")
         self.stats = stats if stats is not None else load_preprocess_stats(self.processed_dir / "preprocess_stats.json")
         mean, std = audio_normalization(self.stats)
         self.mel_mean = np.asarray(mean, dtype=np.float32).reshape(-1, 1)
@@ -79,7 +82,13 @@ class AudioDataset(Dataset):
             waveform = waveform.mean(axis=1)
         if len(waveform) != AUDIO_N_SAMPLES:
             raise ValueError(f"{path} có {len(waveform)} mẫu, kỳ vọng {AUDIO_N_SAMPLES}.")
-        mel = log_mel(waveform.astype(np.float32))
+        waveform = waveform.astype(np.float32)
+        if self.augment:
+            from ..preprocess.augmentations import augment_waveform
+
+            rng = random.Random(random.randrange(1 << 63))
+            waveform = augment_waveform(waveform, AUDIO_SAMPLE_RATE, rng)
+        mel = log_mel(waveform)
         if self.normalize:
             mel = (mel - self.mel_mean) / self.mel_std
         tensor = torch.from_numpy(np.ascontiguousarray(mel, dtype=np.float32)).unsqueeze(0)

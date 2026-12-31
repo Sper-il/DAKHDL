@@ -9,9 +9,12 @@ có thể đổi sang 'imagenet' khi dùng backbone pretrained ở các bước 
 from __future__ import annotations
 
 import csv
+import random
 from collections import Counter
 from pathlib import Path
 from typing import Any, Callable
+
+import numpy as np
 
 import torch
 from PIL import Image
@@ -32,6 +35,7 @@ class FaceDataset(Dataset):
         normalization: str = "dataset",
         transform: Callable | None = None,
         stats: dict[str, Any] | None = None,
+        augment: bool = False,
     ) -> None:
         if dataset_name not in DATASET_SPLITS:
             raise ValueError(f"Dataset không hợp lệ: {dataset_name!r}")
@@ -45,6 +49,7 @@ class FaceDataset(Dataset):
         self.split = split
         self.processed_dir = Path(processed_dir)
         self.transform = transform
+        self.augment = bool(augment and split == "train")
         self.stats = stats if stats is not None else load_preprocess_stats(self.processed_dir / "preprocess_stats.json")
         mean, std = image_normalization(self.stats, normalization)
         self.normalization_mode = normalization
@@ -81,6 +86,12 @@ class FaceDataset(Dataset):
             image = img.convert("RGB")
             if self.transform is not None:
                 image = self.transform(image)
+            if self.augment:
+                from ..preprocess.augmentations import augment_image
+
+                rng = random.Random(random.randrange(1 << 63))
+                arr = augment_image(np.asarray(image), rng)
+                image = Image.fromarray(arr)
             tensor = self.to_tensor(image)
         label = torch.tensor(LABEL_TO_INDEX[record["label"]], dtype=torch.long)
         return tensor, label

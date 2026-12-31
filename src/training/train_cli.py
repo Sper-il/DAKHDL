@@ -1,7 +1,8 @@
-"""CLI huấn luyện Bước 6: baseline + train 100 epoch cho từng nhánh.
+"""CLI huấn luyện Bước 6: baseline + train cho từng nhánh.
 
-Chạy đầy đủ (máy có GPU / Colab):
-    python -m src.training.train_cli --branch both --epochs 100
+Mặc định Colab T4: 60 epoch/nhánh, dừng sớm sau 15 epoch không cải thiện,
+augmentation chỉ áp dụng cho split train. Chạy đầy đủ (máy có GPU / Colab):
+    python -m src.training.train_cli --branch both --epochs 60 --early-stopping-patience 15
 
 Chỉ làm baseline (đa số lớp + model chưa train ở epoch 0), không train:
     python -m src.training.train_cli --branch both --baseline-only
@@ -145,14 +146,15 @@ def _branch_baseline(
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Train Bước 6 (100 epoch/nhánh) kèm baseline.")
+    parser = argparse.ArgumentParser(description="Train Bước 6 (mặc định 60 epoch/nhánh) kèm baseline.")
     parser.add_argument("--branch", choices=["face", "audio", "both"], default="both")
-    parser.add_argument("--epochs", type=int, default=100, help="Số epoch cho MỖI nhánh (mặc định 100)")
+    parser.add_argument("--epochs", type=int, default=60, help="Số epoch TỐI ĐA cho MỖI nhánh (mặc định 60)")
     parser.add_argument("--baseline-only", action="store_true", help="Chỉ tính baseline, không train")
     parser.add_argument("--no-pretrained", action="store_true", help="Face ResNet18 train từ đầu (mặc định: pretrained ImageNet)")
     parser.add_argument("--face-lr", type=float, default=None)
-    parser.add_argument("--audio-lr", type=float, default=1e-3)
+    parser.add_argument("--audio-lr", type=float, default=5e-4)
     parser.add_argument("--weight-decay", type=float, default=1e-4)
+    parser.add_argument("--audio-weight-decay", type=float, default=5e-4, help="Weight decay riêng cho nhánh tiếng (tập nhỏ, chống overfitting)")
     parser.add_argument("--face-batch-size", type=int, default=32)
     parser.add_argument("--audio-batch-size", type=int, default=32)
     parser.add_argument("--num-workers", type=int, default=0)
@@ -161,7 +163,8 @@ def main() -> None:
     parser.add_argument("--out-dir", type=Path, default=None)
     parser.add_argument("--train-limit", type=int, default=0, help="Chỉ dùng cho smoke run (>0 = giới hạn mẫu train)")
     parser.add_argument("--val-limit", type=int, default=0, help="Chỉ dùng cho smoke run (>0 = giới hạn mẫu validation)")
-    parser.add_argument("--early-stopping-patience", type=int, default=None)
+    parser.add_argument("--no-augment", action="store_true", help="Tắt augmentation cho split train (mặc định: bật, chỉ train)")
+    parser.add_argument("--early-stopping-patience", type=int, default=15, help="Dừng sớm sau N epoch val macro-F1 không cải thiện (mặc định 15; 0 = tắt)")
     parser.add_argument("--log-file", type=Path, default=None, help="Ghi đồng thời toàn bộ log train ra file này (vẫn hiện trên console)")
     args = parser.parse_args()
 
@@ -227,7 +230,10 @@ def main() -> None:
             pretrained = not args.no_pretrained
             normalization = "imagenet" if pretrained else "dataset"
             face_lr = args.face_lr if args.face_lr is not None else (3e-4 if pretrained else 1e-3)
-            train_loader = face_loader("face_train", "train", args.face_batch_size, args.num_workers, normalization)
+            train_loader = face_loader(
+                "face_train", "train", args.face_batch_size, args.num_workers, normalization,
+                augment=not args.no_augment,
+            )
             val_loader = face_loader("face_train", "validation", args.face_batch_size, args.num_workers, normalization)
             train_loader = _maybe_limit(train_loader, args.train_limit, args.seed)
             val_loader = _maybe_limit(val_loader, args.val_limit, args.seed)
@@ -235,13 +241,16 @@ def main() -> None:
             lr = face_lr
             extra = {"pretrained": pretrained, "face_normalization": normalization}
         else:
-            train_loader = audio_loader("audio_train", "train", args.audio_batch_size, args.num_workers)
+            train_loader = audio_loader(
+                "audio_train", "train", args.audio_batch_size, args.num_workers,
+                augment=not args.no_augment,
+            )
             val_loader = audio_loader("audio_train", "validation", args.audio_batch_size, args.num_workers)
             train_loader = _maybe_limit(train_loader, args.train_limit, args.seed)
             val_loader = _maybe_limit(val_loader, args.val_limit, args.seed)
             model = build_audio_model()
             lr = args.audio_lr
-            extra = {"pretrained": False}
+            extra = {"pretrained": False, "audio_weight_decay": args.audio_weight_decay}
 
         # ---- Baseline trước khi train (bắt buộc) ----
         # Truyền nguyên dataset của loader (kể cả khi bị bọc Subset lúc smoke)
@@ -258,6 +267,7 @@ def main() -> None:
             summaries[branch] = {"baseline_only": True, **extra}
             continue
 
+        branch_weight_decay = args.audio_weight_decay if branch == "audio" else args.weight_decay
         summary = train_branch(
             branch_name=branch,
             model=model,
@@ -265,12 +275,13 @@ def main() -> None:
             val_loader=val_loader,
             epochs=args.epochs,
             learning_rate=lr,
-            weight_decay=args.weight_decay,
+            weight_decay=branch_weight_decay,
             device=device,
             out_dir=branch_dir,
             seed=args.seed,
-            early_stopping_patience=args.early_stopping_patience,
+            early_stopping_patience=(args.early_stopping_patience or None),
         )
+        extra = {**extra, "weight_decay": branch_weight_decay, "augment_train": not args.no_augment}
         summaries[branch] = {**summary, **extra}
 
     combined = {
