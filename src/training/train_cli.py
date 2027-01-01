@@ -46,6 +46,17 @@ from .metrics import majority_baseline_metrics
 from .trainer import evaluate_loader, train_branch
 
 
+def sampler_len(loader: DataLoader) -> int:
+    """Số mẫu mỗi epoch theo sampler hiện tại (bao gồm sampler cân bằng)."""
+    sampler = getattr(loader, "sampler", None)
+    if sampler is not None:
+        try:
+            return int(len(sampler))
+        except TypeError:
+            pass
+    return int(len(loader.dataset))
+
+
 def _maybe_limit(loader: DataLoader, limit: int, seed: int) -> DataLoader:
     """Giới hạn số mẫu cho smoke run; limit<=0 giữ nguyên loader đầy đủ.
 
@@ -84,7 +95,9 @@ def _maybe_limit(loader: DataLoader, limit: int, seed: int) -> DataLoader:
         order = torch.randperm(len(indices_all), generator=generator).tolist()
         picked = [indices_all[i] for i in order[:limit]]
     subset = Subset(base_dataset, picked[:limit])
-    shuffle = isinstance(loader.sampler, torch.utils.data.RandomSampler)
+    shuffle = isinstance(loader.sampler, torch.utils.data.RandomSampler) or hasattr(
+        loader.sampler, "class_targets"
+    )
     return DataLoader(
         subset,
         batch_size=loader.batch_size or 32,
@@ -175,6 +188,14 @@ def main() -> None:
     parser.add_argument("--val-limit", type=int, default=0, help="Chỉ dùng cho smoke run (>0 = giới hạn mẫu validation)")
     parser.add_argument("--no-augment", action="store_true", help="Tắt augmentation và SpecAugment cho split train (mặc định: bật, chỉ train)")
     parser.add_argument("--no-spec-augment", action="store_true", help="Chỉ tắt SpecAugment của Audio, giữ các augmentation sóng âm khác")
+    parser.add_argument("--balanced-sampler", action="store_true", default=True, help="Bật sampler cân bằng lớp có giới hạn lặp (mặc định bật)")
+    parser.add_argument("--no-balanced-sampler", dest="balanced_sampler", action="store_false", help="Tắt sampler cân bằng lớp")
+    parser.add_argument("--max-repeat", type=int, default=4, help="Số lần lặp tối đa của mỗi mẫu gốc/khớp mỗi epoch khi dùng sampler cân bằng (mặc định 4)")
+    parser.add_argument("--original-only", action="store_true", default=True, help="Chỉ dùng mẫu gốc khi train (mặc định bật); tắt bằng --no-original-only")
+    parser.add_argument("--no-original-only", dest="original_only", action="store_false")
+    parser.add_argument("--audio-normalization", choices=["dataset", "cmvn"], default="cmvn", help="Chuẩn hóa log-mel audio: cmvn theo từng file (mặc định) hoặc dataset")
+    parser.add_argument("--no-domain-augment", action="store_true", help="Tắt domain randomization cho audio train")
+    parser.add_argument("--no-domain-randomization", dest="no_domain_augment", action="store_true", help="Alias của --no-domain-augment")
     parser.add_argument("--no-mixup", action="store_true", help="Tắt Mixup/CutMix của Face")
     parser.add_argument("--mixup-alpha", type=float, default=0.2, help="Tham số Beta cho Mixup của Face")
     parser.add_argument("--cutmix-alpha", type=float, default=1.0, help="Tham số Beta cho CutMix của Face")
@@ -208,6 +229,8 @@ def main() -> None:
         parser.error("--mixup-prob phải nằm trong [0, 1]")
     if args.mixup_alpha < 0 or args.cutmix_alpha < 0:
         parser.error("--mixup-alpha và --cutmix-alpha phải >= 0")
+    if args.max_repeat < 1:
+        parser.error("--max-repeat phải >= 1")
 
     log_handle = None
     if args.log_file is not None:
@@ -294,8 +317,12 @@ def main() -> None:
             train_loader = face_loader(
                 "face_train", "train", args.face_batch_size, args.num_workers, normalization,
                 augment=not args.no_augment,
+                original_only=args.original_only,
+                balanced_sampler=args.balanced_sampler,
+                max_repeat=args.max_repeat,
+                seed=args.seed,
             )
-            val_loader = face_loader("face_train", "validation", args.face_batch_size, args.num_workers, normalization)
+            val_loader = face_loader("face_train", "validation", args.face_batch_size, args.num_workers, normalization, original_only=True, seed=args.seed)
             train_loader = _maybe_limit(train_loader, args.train_limit, args.seed)
             val_loader = _maybe_limit(val_loader, args.val_limit, args.seed)
             model = build_face_model(pretrained=pretrained)
@@ -308,15 +335,27 @@ def main() -> None:
                 "mixup_alpha": 0.0 if args.no_mixup else float(args.mixup_alpha),
                 "cutmix_alpha": 0.0 if args.no_mixup else float(args.cutmix_alpha),
                 "mixup_prob": float(args.mixup_prob),
+                "balanced_sampler": bool(args.balanced_sampler),
+                "max_repeat": int(args.max_repeat),
+                "original_only": bool(args.original_only),
+                "train_sampler_num_samples": sampler_len(train_loader),
+                "train_sampler_class_targets": getattr(train_loader.sampler, "class_targets", None),
             }
         else:
             use_spec_augment = not args.no_augment and not args.no_spec_augment
+            domain_augment = not args.no_augment and not args.no_domain_augment
             train_loader = audio_loader(
                 "audio_train", "train", args.audio_batch_size, args.num_workers,
                 augment=not args.no_augment,
                 spec_augment=use_spec_augment,
+                normalization=args.audio_normalization,
+                domain_augment=domain_augment,
+                original_only=args.original_only,
+                balanced_sampler=args.balanced_sampler,
+                max_repeat=args.max_repeat,
+                seed=args.seed,
             )
-            val_loader = audio_loader("audio_train", "validation", args.audio_batch_size, args.num_workers)
+            val_loader = audio_loader("audio_train", "validation", args.audio_batch_size, args.num_workers, normalization=args.audio_normalization, domain_augment=False, original_only=True, seed=args.seed)
             train_loader = _maybe_limit(train_loader, args.train_limit, args.seed)
             val_loader = _maybe_limit(val_loader, args.val_limit, args.seed)
             model = build_audio_model()
@@ -325,6 +364,13 @@ def main() -> None:
                 "pretrained": False,
                 "audio_weight_decay": args.audio_weight_decay,
                 "spec_augment_train": use_spec_augment,
+                "audio_normalization": args.audio_normalization,
+                "domain_augment_train": bool(domain_augment),
+                "balanced_sampler": bool(args.balanced_sampler),
+                "max_repeat": int(args.max_repeat),
+                "original_only": bool(args.original_only),
+                "train_sampler_num_samples": sampler_len(train_loader),
+                "train_sampler_class_targets": getattr(train_loader.sampler, "class_targets", None),
                 "audio_architecture": {
                     "channels": list(model.channels),
                     "pooled_size": list(model.pooled_size),
@@ -381,6 +427,9 @@ def main() -> None:
             "smooth_window": int(args.smooth_window),
             "early_stopping_patience": _branch_patience(branch),
         }
+        # Lưu vào cả train_summary.json theo nhánh để evaluate_test đọc được
+        # đúng chế độ chuẩn hóa của nhánh Face.
+        _write_json(branch_dir / "train_summary.json", {**summary, **extra})
         summaries[branch] = {**summary, **extra}
 
     combined = {

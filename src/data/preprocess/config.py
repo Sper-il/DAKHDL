@@ -22,7 +22,9 @@ LABEL_TO_INDEX = {name: i for i, name in enumerate(EMOTIONS)}
 
 # --- Ảnh ---
 IMAGE_SIZE = 224                     # resize về 224x224 sau khi crop khuôn mặt
-FACE_EXPAND_RATIO = 0.20             # mở rộng hộp mặt thêm 20% mỗi phía
+FACE_EXPAND_RATIO = 0.20             # (đã thay bằng khung vuông bên dưới; giữ lại để tương thích ngược)
+FACE_SQUARE_FACTOR = 1.4             # cạnh khung vuông = 1,4 x cạnh lớn nhất của hộp mặt phát hiện được
+FALLBACK_CENTER_RATIO = 0.90         # khi Haar trượt: center-crop vuông cạnh bằng 90% cạnh ngắn nhất
 HAAR_MIN_FACE = (20, 20)             # minSize cho ảnh 48x48 của FER+ vẫn phát hiện được
 RGB_MEAN_255 = (0.0, 0.0, 0.0)       # placeholder, giá trị thật tính trên train split khi chạy
 
@@ -47,7 +49,7 @@ MEL_FMAX = 8000.0
 IMAGENET_MEAN_01 = (0.485, 0.456, 0.406)
 IMAGENET_STD_01 = (0.229, 0.224, 0.225)
 
-PREPROCESS_SPEC_VERSION = "eda-3.5-v1"
+PREPROCESS_SPEC_VERSION = "eda-3.5-v2-square-crop"
 
 
 def manifest_path(dataset: str, splits_dir: Path = SPLITS_DIR) -> Path:

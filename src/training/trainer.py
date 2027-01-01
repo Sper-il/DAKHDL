@@ -52,9 +52,14 @@ class _Ema:
     @torch.no_grad()
     def update(self, model: nn.Module) -> None:
         alpha = 1.0 - self.decay
+        # Chỉ EMA các tham số học được (float). Buffer của BatchNorm
+        # (running_mean/running_var/num_batches_tracked) phải lấy bản mới nhất
+        # của model; nếu EMA luôn buffer thì thống kê BN bị trễ hàng nghìn bước
+        # và trọng số EMA gần như không dùng được (nhánh audio ít batch/epoch).
+        param_keys = {name for name, _ in model.named_parameters()}
         for key, value in model.state_dict().items():
             target = self.shadow[key]
-            if value.dtype.is_floating_point:
+            if key in param_keys and value.dtype.is_floating_point:
                 target.mul_(self.decay).add_(value.detach(), alpha=alpha)
             else:
                 target.copy_(value)

@@ -25,18 +25,19 @@ def augment_image(img: np.ndarray, rng: random.Random) -> np.ndarray:
     # Lật ngang.
     if rng.random() < 0.5:
         out = cv2.flip(out, 1)
-    # Cắt một cửa sổ ngẫu nhiên (85-100% chiều rộng/cao) rồi phóng về kích
-    # thước gốc: mô phỏng khuôn mặt lệch vị trí và khác tỷ lệ trong khung.
+    # Cắt một cửa sổ ngẫu nhiên (60-100% chiều rộng/cao) rồi phóng về kích
+    # thước gốc: mô phỏng khuôn mặt lệch vị trí và khác tỷ lệ trong khung,
+    # kể cả trường hợp mặt nhỏ do rơi xuống fallback center-crop.
     if rng.random() < 0.7 and h > 4 and w > 4:
-        crop_w = max(4, int(w * rng.uniform(0.85, 1.0)))
-        crop_h = max(4, int(h * rng.uniform(0.85, 1.0)))
+        crop_w = max(4, int(w * rng.uniform(0.60, 1.0)))
+        crop_h = max(4, int(h * rng.uniform(0.60, 1.0)))
         x0 = rng.randint(0, w - crop_w)
         y0 = rng.randint(0, h - crop_h)
         out = cv2.resize(out[y0:y0 + crop_h, x0:x0 + crop_w], (w, h), interpolation=cv2.INTER_LINEAR)
     # Affine mạnh hơn bản cũ (±12° -> ±18°, thêm shear nhẹ) để mô hình không
     # ghi nhớ vị trí/góc khuôn mặt cố định trong FER+.
     angle = rng.uniform(-18, 18)
-    scale = rng.uniform(0.88, 1.12)
+    scale = rng.uniform(0.80, 1.20)
     tx = rng.uniform(-0.08, 0.08) * w
     ty = rng.uniform(-0.08, 0.08) * h
     m = cv2.getRotationMatrix2D((w / 2, h / 2), angle, scale)
@@ -119,6 +120,89 @@ def augment_waveform(y: np.ndarray, sr: int, rng: random.Random) -> np.ndarray:
             noise_std = rms / (10 ** (snr_db / 20.0))
             noise_rng = np.random.default_rng(rng.randrange(1 << 30))
             out += noise_rng.normal(0.0, noise_std, out.shape).astype(np.float32)
+    if rng.random() < 0.4:
+        seg = rng.randint(int(0.05 * sr), int(0.25 * sr))
+        start = rng.randint(0, max(0, len(out) - seg))
+        out[start:start + seg] = 0.0
+    peak = float(np.max(np.abs(out))) if len(out) else 0.0
+    cap = 10 ** (-1.0 / 20.0)
+    if peak > cap:
+        out *= cap / peak
+    return out.astype(np.float32)
+
+
+def augment_waveform_domain(y: np.ndarray, sr: int, rng: random.Random) -> np.ndarray:
+    """Domain randomization mô phỏng miền ghi khác (RAVDESS -> TESS).
+
+    Các phép biến đổi mạnh hơn ``augment_waveform`` thông thường, chỉ áp dụng
+    cho split train lúc huấn luyện audio:
+    - Nhiễu trắng hoặc nhiễu hồng ở SNR 8-30 dB (mô phỏng sàn nhiễu cao hơn).
+    - Lọc band-pass bằng FFT với tần số cắt thấp/ngưỡng ngẫu nhiên (microphone khác).
+    - Nghiêng phổ (spectral tilt) ngẫu nhiên qua FFT.
+    - Speed perturbation 0,85-1,20 (giọng nói nhanh/chậm khác nhau).
+    - Cộng tiếng vọng trễ (reverb đơn giản) mô phỏng phòng ghi khác.
+    - Dịch thời gian, đổi gain và che đoạn ngắn.
+    Đầu ra giữ nguyên độ dài ``len(y)`` và peak không vượt -1 dBFS.
+    """
+    out = y.astype(np.float32).copy()
+    n = len(out)
+    if n == 0:
+        return out
+    # 1) Speed perturbation: nội suy tuyến tính rồi cắt/đệm về độ dài gốc.
+    if rng.random() < 0.7:
+        factor = rng.uniform(0.85, 1.20)
+        new_len = max(1, int(round(n / factor)))
+        positions = np.linspace(0, n - 1, new_len)
+        resampled = np.interp(positions, np.arange(n), out).astype(np.float32)
+        if new_len >= n:
+            out = resampled[:n]
+        else:
+            out = np.concatenate([resampled, np.zeros(n - new_len, dtype=np.float32)])
+    # 2) Band-pass + spectral tilt bằng FFT.
+    if rng.random() < 0.6:
+        spectrum = np.fft.rfft(out.astype(np.float64))
+        freqs = np.fft.rfftfreq(n, d=1.0 / float(sr))
+        low_cut = rng.uniform(80.0, 500.0)
+        high_cut = rng.uniform(3000.0, 7900.0)
+        mask = ((freqs >= low_cut) & (freqs <= high_cut)).astype(np.float64)
+        # Làm mềm biên tần số để tránh ringing mạnh.
+        soft = 200.0
+        mask *= 0.5 + 0.5 * np.tanh((freqs - low_cut) / soft)
+        mask *= 0.5 + 0.5 * np.tanh((high_cut - freqs) / soft)
+        tilt_alpha = rng.uniform(-0.5, 0.5)
+        ref = 1000.0
+        tilt = np.power(np.maximum(freqs, 1.0) / ref, tilt_alpha)
+        tilt = tilt / max(float(np.median(tilt)), 1e-12)
+        out = np.fft.irfft(spectrum * mask * tilt, n=n).astype(np.float32)
+    # 3) Nhiễu nền: trắng hoặc hồng (lọc 1/f đơn giản), SNR 8-30 dB theo RMS sau lọc.
+    if rng.random() < 0.8:
+        rms = float(np.sqrt(np.mean(out.astype(np.float64) ** 2))) if len(out) else 0.0
+        if rms > 0:
+            noise_rng = np.random.default_rng(rng.randrange(1 << 30))
+            noise = noise_rng.normal(0.0, 1.0, n)
+            if rng.random() < 0.5:
+                nf = np.fft.rfft(noise)
+                f = np.maximum(np.fft.rfftfreq(n, d=1.0 / float(sr)), 20.0)
+                noise = np.fft.irfft(nf / np.sqrt(f / 100.0), n=n)
+            noise_rms = float(np.sqrt(np.mean(noise.astype(np.float64) ** 2))) or 1.0
+            snr_db = rng.uniform(8.0, 30.0)
+            noise_std = rms / (10 ** (snr_db / 20.0)) * noise_rms
+            out = (out + noise * (noise_std / noise_rms)).astype(np.float32)
+    # 4) Reverb đơn giản: cộng bản trễ đã suy giảm.
+    if rng.random() < 0.4:
+        delay = rng.randint(int(0.05 * sr), int(0.25 * sr))
+        decay = rng.uniform(0.08, 0.30)
+        echo = np.zeros_like(out)
+        if 0 < delay < n:
+            echo[delay:] = out[:-delay] * decay
+        out = (out + echo).astype(np.float32)
+    # 5) Gain, dịch chuyển, che đoạn ngắn như bản thường.
+    out *= float(10 ** (rng.uniform(-4.0, 4.0) / 20.0))
+    shift = rng.randint(-2400, 2400)
+    if shift > 0:
+        out = np.concatenate([np.zeros(shift, dtype=np.float32), out])[:n]
+    elif shift < 0:
+        out = np.concatenate([out[-shift:], np.zeros(-shift, dtype=np.float32)])
     if rng.random() < 0.4:
         seg = rng.randint(int(0.05 * sr), int(0.25 * sr))
         start = rng.randint(0, max(0, len(out) - seg))

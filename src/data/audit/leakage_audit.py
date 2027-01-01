@@ -78,15 +78,16 @@ def audit_one_image(args: tuple[str, str, str, str]) -> dict[str, Any]:
     return res
 
 
-def audit_one_audio(args: tuple[str, str, str, str, str]) -> dict[str, Any]:
-    """args = (dataset, split, label, wav_path, npy_path)."""
-    dataset, split, label, wav, npy = args
+def audit_one_audio(args: tuple[str, str, str, str, str, str]) -> dict[str, Any]:
+    """args = (dataset, split, label, kind, wav_path, npy_path) — npy_path có thể rỗng."""
+    dataset, split, label, kind, wav, npy = args
     res: dict[str, Any] = {
-        "dataset": dataset, "split": split, "label": label, "wav": wav, "npy": npy,
-        "wav_sha256": _sha256_file(wav), "npy_sha256": _sha256_file(npy),
+        "dataset": dataset, "split": split, "label": label, "kind": kind, "wav": wav, "npy": npy,
+        "wav_sha256": _sha256_file(wav),
+        "npy_sha256": _sha256_file(npy) if npy and os.path.isfile(npy) else None,
         "bin_sum": None, "bin_sumsq": None, "bin_frames": 0,
     }
-    if dataset == "audio_train" and split == "train":
+    if dataset == "audio_train" and split == "train" and npy and os.path.isfile(npy):
         arr = np.load(npy).astype(np.float64)
         res["bin_sum"] = arr.sum(axis=1).tolist()
         res["bin_sumsq"] = (arr ** 2).sum(axis=1).tolist()
@@ -180,14 +181,17 @@ def main() -> None:
         idx = indexes[ds]
         idx_keys = {(r["source_path"], r["split"], r["label"]) for r in idx}
         outputs = [r["output_path"] for r in idx]
+        # Cân bằng vật lý: lớp nhiều hơn mục tiêu bị lấy mẫu xuống, lớp ít hơn có thêm
+        # bản augmented-copy sinh từ chính split đó. Vì vậy tập nguồn trong index là
+        # tập con của manifest và mọi dòng phải khớp đúng (nguồn, split, nhãn) trong manifest.
         check(
             f"{ds}: index tiền xử lý khớp manifest, 100% ok, đầu ra duy nhất",
-            man == idx_keys
+            idx_keys.issubset(man)
             and all(r["status"] == "ok" for r in idx)
             and len(outputs) == len(set(outputs))
             and all((ROOT / o).exists() if not Path(o).is_absolute() else Path(o).exists() for o in outputs),
             {"index_rows": len(idx), "manifest_rows": len(manifests[ds]),
-             "unique_outputs": len(set(outputs))},
+             "unique_sources_used": len(idx_keys), "unique_outputs": len(set(outputs))},
         )
 
     workers = min(8, max(1, (os.cpu_count() or 4) - 2))
@@ -248,30 +252,38 @@ def main() -> None:
     )
 
     # 5b. Hash âm thanh đã tiền xử lý
-    audio_jobs: list[tuple[str, str, str, str, str]] = []
+    audio_jobs: list[tuple[str, str, str, str, str, str]] = []
     for ds in AUDIO_DATASETS:
         for r in indexes[ds]:
             wav = r["output_path"]
+            # data/processed hiện chỉ lưu WAV (không lưu .npy log-mel cạnh file).
             npy = r.get("mel_path", "")
             wav_abs = str(Path(wav) if Path(wav).is_absolute() else ROOT / wav)
-            npy_abs = str(Path(npy) if Path(npy).is_absolute() else ROOT / npy)
-            audio_jobs.append((ds, r["split"], r["label"], wav_abs, npy_abs))
-    print(f"[AUDIT] Đang hash {len(audio_jobs):,} file WAV + log-mel đã tiền xử lý ...", flush=True)
+            npy_abs = str(Path(npy) if (npy and Path(npy).is_absolute()) else (ROOT / npy if npy else ""))
+            audio_jobs.append((ds, r["split"], r["label"], r.get("kind", ""), wav_abs, npy_abs))
+    print(f"[AUDIT] Đang hash {len(audio_jobs):,} file WAV đã tiền xử lý ...", flush=True)
     with ProcessPoolExecutor(max_workers=workers) as pool:
         audio_res = list(pool.map(audit_one_audio, audio_jobs, chunksize=32))
 
     wav_hash = boundary_collisions(audio_res, "wav_sha256")
     npy_hash = boundary_collisions(audio_res, "npy_sha256")
     check("File WAV đã tiền xử lý không va chạm giữa các split/bộ", all(v == 0 for v in wav_hash.values()), wav_hash)
-    check("File log-mel .npy không va chạm giữa các split/bộ", all(v == 0 for v in npy_hash.values()), npy_hash)
+    if any(r.get("npy_sha256") for r in audio_res):
+        check("File log-mel .npy không va chạm giữa các split/bộ", all(v == 0 for v in npy_hash.values()), npy_hash)
 
     # 7b. Tính lại thống kê log-mel từ audio_train train và so với stats.json
-    atr = [r for r in audio_res if r["dataset"] == "audio_train" and r["split"] == "train"]
-    frames = sum(r["bin_frames"] for r in atr)
-    if atr and atr[0]["bin_sum"] is not None and len(atr[0]["bin_sum"]) == 64:
-        bin_sum = np.zeros(64); bin_sumsq = np.zeros(64)
+    # Trích log-mel trực tiếp từ WAV bằng đúng hàm dùng khi train.
+    from ..preprocess.audio_preprocess import log_mel
+    import soundfile as sf
+
+    atr = [r for r in audio_res if r["dataset"] == "audio_train" and r["split"] == "train"
+           and r.get("kind") == "original"]
+    if atr:
+        bin_sum = np.zeros(64); bin_sumsq = np.zeros(64); frames = 0
         for r in atr:
-            bin_sum += np.array(r["bin_sum"]); bin_sumsq += np.array(r["bin_sumsq"])
+            y, sr = sf.read(r["wav"], dtype="float32", always_2d=False)
+            mel = log_mel(y).astype(np.float64)
+            bin_sum += mel.sum(axis=1); bin_sumsq += (mel ** 2).sum(axis=1); frames += mel.shape[1]
         mean_b = bin_sum / max(frames, 1)
         std_b = np.sqrt(np.maximum(bin_sumsq / max(frames, 1) - mean_b ** 2, 0.0))
         exp_mean = np.array(stats["audio_normalization"]["mean_per_bin"], dtype=np.float64)
@@ -282,19 +294,20 @@ def main() -> None:
             "Chuẩn hóa log-mel trong stats.json khớp khi tính lại chỉ từ audio_train train split",
             mean_diff < 0.05 and std_diff < 0.05,
             {"max_mean_diff": round(mean_diff, 4), "max_std_diff": round(std_diff, 4),
-             "train_files_used": len(atr), "frames_per_file": atr[0]["bin_frames"]},
+             "train_files_used": len(atr), "frames_per_file": 188},
         )
     else:
         check("Chuẩn hóa log-mel trong stats.json khớp khi tính lại chỉ từ audio_train train split", False,
               {"error": "không đủ dữ liệu bin_sum trong audit"})
 
-    # 7c. Class weight khớp đếm train trong manifest
+    # 7c. Class weight khớp đếm train trong manifest (khoá mới: original_train_counts)
     for ds, stats_key in [("face_train", "face_train_class_weights"), ("audio_train", "audio_train_class_weights")]:
         counts = Counter(r["label"] for r in manifests[ds] if r["split"] == "train")
-        expected = stats.get(stats_key, {}).get("train_counts", {})
+        block = stats.get("balancing", {}).get(ds, {})
+        expected = block.get("original_train_counts") or stats.get(stats_key, {}).get("train_counts", {})
         check(
             f"Class weight của {ds} tính từ train split trong manifest",
-            all(int(expected.get(k, -1)) == int(counts.get(k, 0)) for k in expected) and len(counts) == 7,
+            bool(expected) and all(int(expected.get(k, -1)) == int(counts.get(k, 0)) for k in expected) and len(counts) == 7,
             {"manifest_train_counts": dict(counts), "stats_train_counts": expected},
         )
 

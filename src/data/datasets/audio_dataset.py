@@ -33,8 +33,11 @@ class AudioDataset(Dataset):
         processed_dir: Path = PROCESSED_DIR,
         stats: dict[str, Any] | None = None,
         normalize: bool = True,
+        normalization: str = "dataset",
         augment: bool = False,
         spec_augment: bool = False,
+        domain_augment: bool = True,
+        original_only: bool = False,
     ) -> None:
         if dataset_name not in DATASET_SPLITS:
             raise ValueError(f"Dataset không hợp lệ: {dataset_name!r}")
@@ -48,8 +51,12 @@ class AudioDataset(Dataset):
         self.split = split
         self.processed_dir = Path(processed_dir)
         self.normalize = normalize
+        if normalization not in ("dataset", "cmvn"):
+            raise ValueError(f"Chế độ chuẩn hóa audio không hợp lệ: {normalization!r} (dataset|cmvn)")
+        self.normalization_mode = normalization
         self.augment = bool(augment and split == "train")
         self.spec_augment = bool(spec_augment and split == "train")
+        self.domain_augment = bool(domain_augment and augment and split == "train")
         self.stats = stats if stats is not None else load_preprocess_stats(self.processed_dir / "preprocess_stats.json")
         mean, std = audio_normalization(self.stats)
         self.mel_mean = np.asarray(mean, dtype=np.float32).reshape(-1, 1)
@@ -58,8 +65,12 @@ class AudioDataset(Dataset):
         index_file = self.processed_dir / f"{dataset_name}_index.csv"
         with index_file.open(encoding="utf-8", newline="") as f:
             rows = list(csv.DictReader(f))
+        self.original_only = bool(original_only)
         self.records = [
-            r for r in rows if r["split"] == split and r.get("status", "ok") == "ok"
+            r for r in rows
+            if r["split"] == split
+            and r.get("status", "ok") == "ok"
+            and (not original_only or r.get("kind") == "original")
         ]
         if not self.records:
             raise ValueError(f"Không có mẫu hợp lệ cho {dataset_name}/{split} trong {index_file}")
@@ -85,14 +96,31 @@ class AudioDataset(Dataset):
         if len(waveform) != AUDIO_N_SAMPLES:
             raise ValueError(f"{path} có {len(waveform)} mẫu, kỳ vọng {AUDIO_N_SAMPLES}.")
         waveform = waveform.astype(np.float32)
-        if self.augment:
+        if self.domain_augment:
+            # Domain randomization là tập siêu của augmentation thường (gồm
+            # speed perturbation, nhiễu nền, band-pass, tilt phổ, reverb...),
+            # nên chỉ áp dụng phép biến đổi mạnh này khi train.
+            from ..preprocess.augmentations import augment_waveform_domain
+
+            rng = random.Random(random.randrange(1 << 63))
+            waveform = augment_waveform_domain(waveform, AUDIO_SAMPLE_RATE, rng)
+        elif self.augment:
             from ..preprocess.augmentations import augment_waveform
 
             rng = random.Random(random.randrange(1 << 63))
             waveform = augment_waveform(waveform, AUDIO_SAMPLE_RATE, rng)
         mel = log_mel(waveform)
         if self.normalize:
-            mel = (mel - self.mel_mean) / self.mel_std
+            if self.normalization_mode == "cmvn":
+                # Chuẩn hóa theo từng utterance: trừ trung bình và chia độ lệch
+                # chuẩn của chính file đó theo từng mel bin (nhỏ hơn 1e-5 bị chặn).
+                # Cách này khử phần lớn khác biệt kênh ghi/người nói giữa
+                # RAVDESS và TESS, thay vì dùng thống kê nặng mùi RAVDESS.
+                mean_t = mel.mean(axis=1, keepdims=True)
+                std_t = np.maximum(mel.std(axis=1, keepdims=True), 1e-5)
+                mel = ((mel - mean_t) / std_t).astype(np.float32)
+            else:
+                mel = (mel - self.mel_mean) / self.mel_std
         if self.spec_augment:
             from ..preprocess.augmentations import spec_augment
 

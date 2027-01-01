@@ -36,6 +36,7 @@ class FaceDataset(Dataset):
         transform: Callable | None = None,
         stats: dict[str, Any] | None = None,
         augment: bool = False,
+        original_only: bool = False,
     ) -> None:
         if dataset_name not in DATASET_SPLITS:
             raise ValueError(f"Dataset không hợp lệ: {dataset_name!r}")
@@ -63,8 +64,12 @@ class FaceDataset(Dataset):
         index_file = self.processed_dir / f"{dataset_name}_index.csv"
         with index_file.open(encoding="utf-8", newline="") as f:
             rows = list(csv.DictReader(f))
+        self.original_only = bool(original_only)
         self.records = [
-            r for r in rows if r["split"] == split and r.get("status", "ok") == "ok"
+            r for r in rows
+            if r["split"] == split
+            and r.get("status", "ok") == "ok"
+            and (not original_only or r.get("kind") == "original")
         ]
         if not self.records:
             raise ValueError(f"Không có mẫu hợp lệ cho {dataset_name}/{split} trong {index_file}")

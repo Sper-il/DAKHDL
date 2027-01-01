@@ -114,6 +114,16 @@ def main() -> None:
     if face_summary_path.exists():
         face_summary = json.loads(face_summary_path.read_text(encoding="utf-8"))
         face_normalization = str(face_summary.get("face_normalization") or "imagenet")
+        if face_summary.get("face_normalization") is None:
+            # train_summary.json theo nhánh không lưu face_normalization (chỉ lưu ở
+            # train_summary.json gốc), nên đọc bổ sung từ file gốc nếu có.
+            root_summary = run_dir / "train_summary.json"
+            if root_summary.exists():
+                root = json.loads(root_summary.read_text(encoding="utf-8"))
+                face_normalization = str(
+                    root.get("summaries", {}).get("face", {}).get("face_normalization")
+                    or face_normalization
+                )
         validation_reference["face"] = {
             "best_epoch": face_summary.get("best_epoch"),
             "best_checkpoint_kind": face_summary.get("best_checkpoint_kind"),
@@ -121,13 +131,24 @@ def main() -> None:
             "best_val_accuracy": face_summary.get("best_val_accuracy"),
         }
     audio_summary_path = run_dir / "audio" / "train_summary.json"
+    audio_normalization = "dataset"
     if audio_summary_path.exists():
         audio_summary = json.loads(audio_summary_path.read_text(encoding="utf-8"))
+        audio_normalization = str(audio_summary.get("audio_normalization") or "dataset")
+        if audio_summary.get("audio_normalization") is None:
+            root_summary = run_dir / "train_summary.json"
+            if root_summary.exists():
+                root = json.loads(root_summary.read_text(encoding="utf-8"))
+                audio_normalization = str(
+                    root.get("summaries", {}).get("audio", {}).get("audio_normalization")
+                    or audio_normalization
+                )
         validation_reference["audio"] = {
             "best_epoch": audio_summary.get("best_epoch"),
             "best_checkpoint_kind": audio_summary.get("best_checkpoint_kind"),
             "best_val_macro_f1": audio_summary.get("best_val_macro_f1"),
             "best_val_accuracy": audio_summary.get("best_val_accuracy"),
+            "audio_normalization": audio_normalization,
         }
 
     results: dict[str, Any] = {
@@ -147,6 +168,7 @@ def main() -> None:
             args.face_batch_size,
             num_workers=0,
             normalization=face_normalization,
+            original_only=True,
         )
         model = build_face_model(pretrained=False)
         summary = _summarize_branch(
@@ -171,6 +193,9 @@ def main() -> None:
             "test",
             args.audio_batch_size,
             num_workers=0,
+            normalization=audio_normalization,
+            domain_augment=False,
+            original_only=True,
         )
         model = build_audio_model()
         summary = _summarize_branch(

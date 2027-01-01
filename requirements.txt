@@ -8,3 +8,4 @@ tensorboard>=2.12
 librosa>=0.10          # chuẩn Mel-spectrogram canonical (src/data/mel.py) — BẮT BUỘC
 scipy>=1.10            # librosa phụ thuộc scipy
 soundfile>=0.12        # librosa phụ thuộc soundfile để đọc/ghi WAV
+opencv-python>=4.8     # cv2 dùng cho tiền xử lý ảnh (Haar, resize, augmentation)

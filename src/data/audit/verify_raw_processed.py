@@ -124,8 +124,8 @@ def verify_processed_provenance(
                 problems.append(f"{ds}: thư mục nhãn sai {r['output_path']}")
             if not Path(r["output_path"]).exists():
                 problems.append(f"{ds}: thiếu file đầu ra {r['output_path']}")
-            if r["kind"] != "original" and r["split"] != "train":
-                problems.append(f"{ds}: augmented ngoài train {r['output_path']}")
+            if r["kind"] != "original" and r["split"] not in ("train", "validation"):
+                problems.append(f"{ds}: augmented ngoài train/validation {r['output_path']}")
         report[ds] = {"index_rows": len(rows), "original": sum(r["kind"] == "original" for r in rows)}
         print(f"[provenance] {ds}: {len(rows)} dòng đã đối chiếu", flush=True)
     report["_problems"] = problems[:50]
@@ -247,7 +247,7 @@ def make_charts(manifests, raw_image_sizes, proc_image_sizes, raw_audio, proc_au
     fig_rows = []
     for ds in ["face_train", "face_test"]:
         rows = read_csv(PROC / f"{ds}_index.csv")
-        cands = [r for r in rows if r["kind"] == "original" and r.get("crop_mode") == "face"]
+        cands = [r for r in rows if r["kind"] == "original" and r.get("crop_mode") == "square-face-1.4x"]
         r = cands[len(cands) // 2] if cands else rows[0]
         fig_rows.append((ds, r))
     fig, axes = plt.subplots(len(fig_rows), 2, figsize=(8, 8))

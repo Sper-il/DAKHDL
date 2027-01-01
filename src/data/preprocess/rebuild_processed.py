@@ -5,7 +5,8 @@ Chạy: python -m src.data.preprocess.rebuild_processed --workers 8
 Đặc tả đã chốt với người dùng:
   - Input: data/raw (theo manifest splits ở results/eda/splits, đã gồm cách ly 39 ảnh gần trùng).
   - Output: data/processed/{dataset}/{split}/{label}/... (không tạo thư mục khác).
-  - Ảnh: RGB, crop Haar (có sẵn trong repo) mở rộng 20% nếu phát hiện mặt, resize 224x224, PNG.
+  - Ảnh: RGB, khung vuông thống nhất (căn giữa mặt khi Haar phát hiện, center-crop
+    vuông 90% cạnh ngắn nhất khi trượt), resize 224x224, PNG.
   - Âm thanh: mono 16 kHz, trim khoảng lặng biên, chuẩn hóa RMS -20 dBFS, đúng 3 giây, WAV.
   - Cân bằng VẬT LÝ trên đĩa, KHÔNG trộn split (manifest đã chia train/validation
     trước khi xử lý; bản augment của split nào chỉ sinh từ ảnh gốc của split đó):
@@ -422,7 +423,7 @@ def main() -> None:
         "note": "Train/face-validation đã cân bằng trên đĩa nên không dùng thêm class weight/balanced sampler khi train.",
     }
     stats = {
-        "spec_version": "rebuild-raw-to-processed-v2-face-val-balanced",
+        "spec_version": "rebuild-raw-to-processed-v3-square-crop-face-val-balanced",
         "input_dir": "data/raw",
         "output_dir": "data/processed",
         "datasets": summaries,
