@@ -56,16 +56,21 @@ def _branch_setup(run_dir: Path, branch: str, calibration: dict[str, Any]):
             "test": audio_loader("audio_test", "test", 64, 0, normalization=norm, domain_augment=False, original_only=True),
         }
         builder = build_audio_model
-    return summary, loaders, builder, run_dir / branch / ckpt_name, bias, chosen_kind
+    tta_flip = bool(summary.get("face_tta_flip", False)) if branch == "face" else False
+    return summary, loaders, builder, run_dir / branch / ckpt_name, bias, chosen_kind, tta_flip
 
 
-def _predict(model: nn.Module, loader, bias: np.ndarray, device: torch.device):
+def _predict(model: nn.Module, loader, bias: np.ndarray, device: torch.device, tta_flip: bool = False):
     model.eval()
     y_true, y_pred = [], []
     with torch.no_grad():
         for x, y in loader:
+            xb = x.to(device, non_blocking=True)
             with torch.autocast(device_type=device.type, enabled=device.type == "cuda"):
-                logits = model(x.to(device, non_blocking=True)).float().cpu().numpy()
+                logits = model(xb)
+                if tta_flip and xb.ndim == 4:
+                    logits = 0.5 * (logits + model(torch.flip(xb, dims=[3])))
+                logits = logits.float().cpu().numpy()
             y_pred.extend(np.argmax(logits + bias, axis=1).tolist())
             y_true.extend(y.tolist())
     return y_true, y_pred
@@ -137,7 +142,7 @@ def main() -> None:
     results: dict[str, Any] = {"run_dir": run_dir.as_posix(), "device": str(device),
                                 "label_order": EMOTIONS, "branches": {}}
     for branch in (["face", "audio"] if args.branch == "both" else [args.branch]):
-        _, loaders, builder, ckpt, bias, chosen_kind = _branch_setup(run_dir, branch, calibration)
+        _, loaders, builder, ckpt, bias, chosen_kind, tta_flip = _branch_setup(run_dir, branch, calibration)
         if not ckpt.exists():
             raise FileNotFoundError(f"Không tìm thấy checkpoint: {ckpt}")
         ck = torch.load(ckpt, map_location=device, weights_only=False)
@@ -147,7 +152,7 @@ def main() -> None:
                 "logit_bias_applied": bias.tolist() if float(np.abs(bias).sum()) > 0 else None}
         results["branches"][branch] = {"checkpoint": info}
         for split, loader in loaders.items():
-            y_true, y_pred = _predict(model, loader, bias, device)
+            y_true, y_pred = _predict(model, loader, bias, device, tta_flip=tta_flip)
             records = list(getattr(loader.dataset, "records", []))
             metrics = compute_metrics(y_true, y_pred, num_classes=7)
             matrix = _cm(y_true, y_pred)

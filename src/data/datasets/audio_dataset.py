@@ -52,8 +52,13 @@ class AudioDataset(Dataset):
         self.split = split
         self.processed_dir = Path(processed_dir)
         self.normalize = normalize
-        if normalization not in ("dataset", "cmvn"):
-            raise ValueError(f"Chế độ chuẩn hóa audio không hợp lệ: {normalization!r} (dataset|cmvn)")
+        if normalization not in ("dataset", "cmvn", "mean_only", "cmvn_mean"):
+            raise ValueError(f"Chế độ chuẩn hóa audio không hợp lệ: {normalization!r} (dataset|cmvn|mean_only|cmvn_mean)")
+        # cmvn_mean va mean_only la cung mot che do: chi tru trung binh theo
+        # tung file, giu nguyen do bien thien nang luong. Notebook dung ten
+        # cmvn_mean, code cu dung mean_only nen chap nhan ca hai.
+        if normalization == "cmvn_mean":
+            normalization = "mean_only"
         self.normalization_mode = normalization
         self.augment = bool(augment and split == "train")
         self.spec_augment = bool(spec_augment and split == "train")
@@ -123,6 +128,13 @@ class AudioDataset(Dataset):
                 mean_t = mel.mean(axis=1, keepdims=True)
                 std_t = np.maximum(mel.std(axis=1, keepdims=True), 1e-5)
                 mel = ((mel - mean_t) / std_t).astype(np.float32)
+            elif self.normalization_mode == "mean_only":
+                # Chi tru trung binh pho theo tung file, GIU nguyen do bien
+                # thien nang luong theo thoi gian: khac CMVN (chia ca std,
+                # bop tin hieu happy/sad) va khac dataset (thong ke toan tap
+                # chet vi khac nguoi noi/micro). Day la diem can bang cho
+                # domain-shift RAVDESS -> TESS o lan chay cuoi.
+                mel = (mel - mel.mean(axis=1, keepdims=True)).astype(np.float32)
             else:
                 mel = (mel - self.mel_mean) / self.mel_std
         if self.spec_augment:

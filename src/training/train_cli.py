@@ -193,7 +193,7 @@ def main() -> None:
     parser.add_argument("--max-repeat", type=int, default=4, help="Số lần lặp tối đa của mỗi mẫu gốc/khớp mỗi epoch khi dùng sampler cân bằng (mặc định 4)")
     parser.add_argument("--original-only", action="store_true", default=True, help="Chỉ dùng mẫu gốc khi train (mặc định bật); tắt bằng --no-original-only")
     parser.add_argument("--no-original-only", dest="original_only", action="store_false")
-    parser.add_argument("--audio-normalization", choices=["dataset", "cmvn"], default="cmvn", help="Chuẩn hóa log-mel audio: cmvn theo từng file (mặc định) hoặc dataset")
+    parser.add_argument("--audio-normalization", choices=["dataset", "cmvn", "mean_only", "cmvn_mean"], default="cmvn", help="Chuẩn hóa log-mel audio: cmvn theo từng file (mặc định), dataset theo toàn tập, mean_only/cmvn_mean chỉ trừ trung bình theo từng file")
     parser.add_argument("--no-domain-augment", action="store_true", help="Tắt domain randomization cho audio train")
     parser.add_argument("--no-domain-randomization", dest="no_domain_augment", action="store_true", help="Alias của --no-domain-augment")
     parser.add_argument("--no-mixup", action="store_true", help="Tắt Mixup/CutMix của Face")
@@ -215,7 +215,8 @@ def main() -> None:
     parser.add_argument("--face-label-smoothing", type=float, default=0.05, help="Label smoothing riêng cho Face (khuyến nghị 0,10 theo docs/cach_khac_phuc.md mục 8)")
     parser.add_argument("--audio-label-smoothing", type=float, default=0.05, help="Label smoothing riêng cho Audio (mặc định 0,05)")
     parser.add_argument("--class-max-repeat", type=str, default="", help="Giới hạn lặp riêng theo lớp, ví dụ 'disgust=8,fear=6'; lớp không liệt kê dùng --max-repeat")
-    parser.add_argument("--selection-min-recall-weight", type=float, default=0.5, help="Trọng số recall lớp yếu nhất trong điểm chọn checkpoint (0=tắt, chỉ macro-F1)")
+    parser.add_argument("--selection-min-recall-weight", type=float, default=0.3, help="Trọng số recall lớp yếu nhất trong điểm chọn checkpoint (0=tắt, chỉ macro-F1)")
+    parser.add_argument("--tta-flip", action="store_true", help="Face: TTA lat ngang khi danh gia validation (trung binh logit goc + lat); chi ap cho nhanh mat")
     parser.add_argument("--loss-weight-power", type=float, default=0.0, help="Số mũ trọng số lớp cho CrossEntropyLoss: 0=tắt, 0.5=căn bậc hai tần suất ngược, 1.0=tỉ lệ nghịch đầy đủ (tính từ số mẫu gốc của Train)")
     args = parser.parse_args()
 
@@ -376,6 +377,7 @@ def main() -> None:
                 "max_repeat": int(args.max_repeat),
                 "class_max_repeat": class_max_repeat,
                 "grayscale": bool(args.face_grayscale),
+                "face_tta_flip": bool(args.tta_flip),
                 "face_augment_profile": args.face_augment_profile,
                 "label_smoothing": float(args.face_label_smoothing),
                 "original_only": bool(args.original_only),
@@ -483,6 +485,7 @@ def main() -> None:
             label_smoothing=float(args.face_label_smoothing) if is_face else float(args.audio_label_smoothing),
             class_weights=_class_weights,
             selection_min_recall_weight=float(args.selection_min_recall_weight),
+            tta_flip=bool(args.tta_flip) if is_face else False,
         )
         extra = {
             **extra,

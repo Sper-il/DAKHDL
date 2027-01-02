@@ -180,6 +180,7 @@ def evaluate_loader(
     loader: DataLoader,
     criterion: nn.Module,
     device: torch.device,
+    tta_flip: bool = False,
 ) -> dict[str, Any]:
     model.eval()
     loss_sum = 0.0
@@ -192,6 +193,8 @@ def evaluate_loader(
             y_batch = y_batch.to(device, non_blocking=True)
             with torch.autocast(device_type=device.type, enabled=device.type == "cuda"):
                 logits = model(x_batch)
+                if tta_flip and x_batch.ndim == 4:
+                    logits = 0.5 * (logits + model(torch.flip(x_batch, dims=[3])))
                 loss = criterion(logits, y_batch)
             y_pred.extend(logits.argmax(dim=1).cpu().tolist())
             y_true.extend(y_batch.cpu().tolist())
@@ -207,12 +210,13 @@ def _evaluate_with_state(
     val_loader: DataLoader,
     criterion: nn.Module,
     device: torch.device,
+    tta_flip: bool = False,
 ) -> dict[str, Any]:
     """Đánh giá bằng một state_dict cho trước rồi khôi phục trọng số hiện tại."""
     backup = {k: v.detach().clone() for k, v in model.state_dict().items()}
     try:
         model.load_state_dict(state)
-        return evaluate_loader(model, val_loader, criterion, device)
+        return evaluate_loader(model, val_loader, criterion, device, tta_flip=tta_flip)
     finally:
         model.load_state_dict(backup)
 
@@ -250,7 +254,8 @@ def train_branch(
     mixup_prob: float = 1.0,
     label_smoothing: float = 0.05,
     class_weights: list[float] | None = None,
-    selection_min_recall_weight: float = 0.5,
+    selection_min_recall_weight: float = 0.3,
+    tta_flip: bool = False,
 ) -> dict[str, Any]:
     """Train 1 nhánh; checkpoint chọn theo macro-F1 Validation đã làm mượt.
 
@@ -345,7 +350,7 @@ def train_branch(
                 mixup_prob=mixup_prob, rng=rng,
             )
             scheduler.step()
-            val = evaluate_loader(model, val_loader, criterion, device)
+            val = evaluate_loader(model, val_loader, criterion, device, tta_flip=tta_flip)
             raw_f1 = float(val["macro_f1"])
             raw_min_rec = float(val.get("min_class_recall", 0.0))
             raw_f1_history.append(raw_f1)
@@ -359,7 +364,7 @@ def train_branch(
             smooth_ema = float("-inf")
             smooth_ema_minrec = float("-inf")
             if ema is not None:
-                ema_metrics = _evaluate_with_state(model, ema.shadow, val_loader, criterion, device)
+                ema_metrics = _evaluate_with_state(model, ema.shadow, val_loader, criterion, device, tta_flip=tta_flip)
                 ema_f1 = float(ema_metrics["macro_f1"])
                 ema_min_rec = float(ema_metrics.get("min_class_recall", 0.0))
                 ema_val_loss = float(ema_metrics["loss"])
@@ -462,6 +467,7 @@ def train_branch(
         "best_val_accuracy": best_val_accuracy,
         "best_val_min_class_recall": best_min_class_recall,
         "selection_min_recall_weight": float(selection_min_recall_weight),
+        "tta_flip": bool(tta_flip),
         "device": str(device),
         "learning_rate": learning_rate,
         "backbone_learning_rate": float(backbone_lr) if differential_lr and backbone_lr is not None else None,

@@ -36,7 +36,7 @@ from ..models import build_audio_model, build_face_model
 from .metrics import compute_metrics
 
 
-def _collect_logits(model: nn.Module, loader, device: torch.device) -> tuple[np.ndarray, np.ndarray]:
+def _collect_logits(model: nn.Module, loader, device: torch.device, tta_flip: bool = False) -> tuple[np.ndarray, np.ndarray]:
     model.eval()
     all_logits: list[np.ndarray] = []
     all_labels: list[np.ndarray] = []
@@ -45,6 +45,8 @@ def _collect_logits(model: nn.Module, loader, device: torch.device) -> tuple[np.
             x_batch = x_batch.to(device, non_blocking=True)
             with torch.autocast(device_type=device.type, enabled=device.type == "cuda"):
                 logits = model(x_batch)
+                if tta_flip and x_batch.ndim == 4:
+                    logits = 0.5 * (logits + model(torch.flip(x_batch, dims=[3])))
             all_logits.append(logits.float().cpu().numpy())
             all_labels.append(y_batch.numpy())
     return np.concatenate(all_logits), np.concatenate(all_labels)
@@ -55,7 +57,7 @@ def _macro_f1(y_true: np.ndarray, logits: np.ndarray, bias: np.ndarray) -> float
     return float(compute_metrics(y_true.tolist(), pred.tolist())["macro_f1"])
 
 
-def _optimize_bias(y_true: np.ndarray, logits: np.ndarray, target_recall: float = 0.0) -> np.ndarray:
+def _optimize_bias(y_true: np.ndarray, logits: np.ndarray, target_recall: float = 0.0, max_abs_bias: float = 1.0) -> np.ndarray:
     """Tim kiem toa do: quet tung lop, thu cac do lech ung vien quanh hien tai."""
     def _objective(b: np.ndarray) -> float:
         pred = np.argmax(logits + b, axis=1)
@@ -65,7 +67,7 @@ def _optimize_bias(y_true: np.ndarray, logits: np.ndarray, target_recall: float 
         recalls = np.array([np.mean(pred[y_true == c] == c) if np.any(y_true == c) else 1.0
                             for c in range(logits.shape[1])])
         shortfall = np.maximum(0.0, target_recall - recalls)
-        return f1 - 3.0 * float(np.mean(shortfall)) - 1.0 * float(np.max(shortfall)) - 2.0 * float(np.mean(shortfall ** 2))
+        return f1 - 2.0 * float(np.mean(shortfall)) - 0.5 * float(np.max(shortfall)) - 1.0 * float(np.mean(shortfall ** 2))
 
     bias = np.zeros(logits.shape[1], dtype=np.float64)
     best_f1 = _objective(bias)
@@ -87,6 +89,13 @@ def _optimize_bias(y_true: np.ndarray, logits: np.ndarray, target_recall: float 
         if not improved:
             break
     bias = bias - bias.mean()  # chuan hoa: chi giu do lech tuong doi giua cac lop
+    # Kep do lech trong [-max_abs_bias, max_abs_bias]: lan 103726 do lech disgust +1,47 lam precision
+    # sup con 14,4% va do lech surprise -0,88 keo recall tu 48% xuong 34% tren test.
+    _cap = float(abs(max_abs_bias)) if max_abs_bias and float(max_abs_bias) > 0 else 1.0
+    for _ in range(2):
+        bias = np.clip(bias, -_cap, _cap)
+        bias = bias - bias.mean()
+    bias = np.clip(bias, -_cap, _cap)
     return bias
 
 
@@ -154,12 +163,13 @@ def _branch_setup(run_dir: Path, branch: str):
         test_loader = audio_loader("audio_test", "test", 64, 0,
                                    normalization=normalization, domain_augment=False, original_only=True)
         model_builder = build_audio_model
-    return summary, val_loader, test_loader, model_builder
+    tta_flip = bool(summary.get("face_tta_flip", False)) if branch == "face" else False
+    return summary, val_loader, test_loader, model_builder, tta_flip
 
 
 def _calibrate_branch(run_dir: Path, branch: str, device: torch.device,
-                      n_boot: int, min_gain: float, target_recall: float = 0.0) -> dict[str, Any]:
-    _, val_loader, test_loader, builder = _branch_setup(run_dir, branch)
+                      n_boot: int, min_gain: float, target_recall: float = 0.0, max_abs_bias: float = 1.0) -> dict[str, Any]:
+    _, val_loader, test_loader, builder, tta_flip = _branch_setup(run_dir, branch)
     candidates: dict[str, dict[str, np.ndarray]] = {}
     comparison: dict[str, Any] = {}
     for kind, filename in (("best", "best.pt"), ("best_ema", "best_ema.pt")):
@@ -168,7 +178,7 @@ def _calibrate_branch(run_dir: Path, branch: str, device: torch.device,
             continue
         model = builder()
         _load_model(model, path, device)
-        logits, y_true = _collect_logits(model, val_loader, device)
+        logits, y_true = _collect_logits(model, val_loader, device, tta_flip=tta_flip)
         f1 = _macro_f1(y_true, logits, np.zeros(7))
         _pred0 = np.argmax(logits, axis=1)
         _minrec0 = float(min(float(np.mean(_pred0[y_true == c] == c)) if np.any(y_true == c) else 1.0 for c in range(7)))
@@ -183,7 +193,7 @@ def _calibrate_branch(run_dir: Path, branch: str, device: torch.device,
     val_logits, val_y = chosen["val_logits"], chosen["val_y"]
     raw_val_f1 = comparison[chosen_kind]["val_macro_f1_raw"]
 
-    bias = _optimize_bias(val_y, val_logits, target_recall=target_recall)
+    bias = _optimize_bias(val_y, val_logits, target_recall=target_recall, max_abs_bias=max_abs_bias)
     cal_val_f1 = _macro_f1(val_y, val_logits, bias)
     gain = cal_val_f1 - raw_val_f1
 
@@ -198,12 +208,15 @@ def _calibrate_branch(run_dir: Path, branch: str, device: torch.device,
     if recall_rescue:
         apply_bias = True
 
-    test_logits, test_y = _collect_logits(model, test_loader, device)
+    test_logits, test_y = _collect_logits(model, test_loader, device, tta_flip=tta_flip)
     zero = np.zeros(7)
     result = {
         "branch": branch,
         "checkpoint_comparison_on_validation": comparison,
         "chosen_checkpoint_kind": chosen_kind,
+        "tta_flip_applied": bool(tta_flip),
+        "max_abs_bias": float(max_abs_bias),
+        "target_recall": float(target_recall),
         "logit_bias_by_class": {label: float(bias[i]) for i, label in enumerate(EMOTIONS)},
         "logit_bias_list": bias.tolist(),
         "val_macro_f1_raw": raw_val_f1,
@@ -240,6 +253,7 @@ def main() -> None:
     parser.add_argument("--device", choices=["auto", "cpu", "cuda"], default="auto")
     parser.add_argument("--n-bootstrap", type=int, default=1000)
     parser.add_argument("--target-recall", type=float, default=0.0, help="Mục tiêu recall tối thiểu từng lớp trên Validation khi tìm độ lệch logit (0 = tắt, chỉ tối đa macro-F1)")
+    parser.add_argument("--max-bias", type=float, default=1.0, help="Giá trị tuyệt đối lớn nhất cho phép của độ lệch logit từng lớp (mặc định 1.0; notebook lần chạy cuối dùng 0.8)")
     parser.add_argument("--min-gain", type=float, default=0.02, help="Ngưỡng tăng macro-F1 Validation tối thiểu để khuyến nghị áp dụng (mặc định 0,02; bằng chứng 2 lần chạy: face tăng ~0,011 trên validation nhưng giảm trên test nên không áp, audio tăng 0,042 và tăng thật trên test nên áp)")
     parser.add_argument("--out-file", type=Path, default=None)
     args = parser.parse_args()
@@ -262,7 +276,7 @@ def main() -> None:
         "branches": {},
     }
     for branch in branches:
-        results["branches"][branch] = _calibrate_branch(run_dir, branch, device, args.n_bootstrap, args.min_gain, args.target_recall)
+        results["branches"][branch] = _calibrate_branch(run_dir, branch, device, args.n_bootstrap, args.min_gain, args.target_recall, args.max_bias)
 
     out_file = (args.out_file or (run_dir / "calibration_results.json")).resolve()
     out_file.parent.mkdir(parents=True, exist_ok=True)

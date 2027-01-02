@@ -62,7 +62,8 @@ def _branch_setup(run_dir: Path, branch: str, calibration: dict[str, Any]):
             "test": audio_loader("audio_test", "test", 64, 0, normalization=norm, domain_augment=False, original_only=True),
         }
         builder = build_audio_model
-    return loaders, builder, run_dir / branch / ckpt_name, bias
+    tta_flip = bool(summary.get("face_tta_flip", False)) if branch == "face" else False
+    return loaders, builder, run_dir / branch / ckpt_name, bias, tta_flip
 
 
 def _softmax(x: np.ndarray) -> np.ndarray:
@@ -71,12 +72,16 @@ def _softmax(x: np.ndarray) -> np.ndarray:
     return e / np.maximum(e.sum(axis=1, keepdims=True), 1e-12)
 
 
-def _collect_probs(model: nn.Module, loader, bias: np.ndarray, device: torch.device):
+def _collect_probs(model: nn.Module, loader, bias: np.ndarray, device: torch.device, tta_flip: bool = False):
     model.eval(); probs, labels = [], []
     with torch.no_grad():
         for x, y in loader:
+            xb = x.to(device, non_blocking=True)
             with torch.autocast(device_type=device.type, enabled=device.type == "cuda"):
-                logits = model(x.to(device, non_blocking=True)).float().cpu().numpy()
+                logits = model(xb)
+                if tta_flip and xb.ndim == 4:
+                    logits = 0.5 * (logits + model(torch.flip(xb, dims=[3])))
+                logits = logits.float().cpu().numpy()
             probs.append(_softmax(logits + bias)); labels.append(y.numpy())
     return np.concatenate(probs), np.concatenate(labels)
 
@@ -170,7 +175,7 @@ def main() -> None:
     collected: dict[str, dict[str, tuple[np.ndarray, np.ndarray]]] = {}
     ckpt_info: dict[str, Any] = {}
     for branch in ("face", "audio"):
-        loaders, builder, ckpt, bias = _branch_setup(run_dir, branch, calibration)
+        loaders, builder, ckpt, bias, tta_flip = _branch_setup(run_dir, branch, calibration)
         if not ckpt.exists():
             raise FileNotFoundError(f"Không tìm thấy checkpoint: {ckpt}")
         ck = torch.load(ckpt, map_location=device, weights_only=False)
@@ -179,7 +184,7 @@ def main() -> None:
                              "bias_applied": bool(float(np.abs(bias).sum()) > 0)}
         collected[branch] = {}
         for split, loader in loaders.items():
-            collected[branch][split] = _collect_probs(model, loader, bias, device)
+            collected[branch][split] = _collect_probs(model, loader, bias, device, tta_flip=tta_flip)
             print(f"[{branch}/{split}] probs={collected[branch][split][0].shape}", flush=True)
 
     paired: dict[str, dict[str, Any]] = {}
