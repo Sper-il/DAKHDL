@@ -215,6 +215,7 @@ def main() -> None:
     parser.add_argument("--face-label-smoothing", type=float, default=0.05, help="Label smoothing riêng cho Face (khuyến nghị 0,10 theo docs/cach_khac_phuc.md mục 8)")
     parser.add_argument("--audio-label-smoothing", type=float, default=0.05, help="Label smoothing riêng cho Audio (mặc định 0,05)")
     parser.add_argument("--class-max-repeat", type=str, default="", help="Giới hạn lặp riêng theo lớp, ví dụ 'disgust=8,fear=6'; lớp không liệt kê dùng --max-repeat")
+    parser.add_argument("--selection-min-recall-weight", type=float, default=0.5, help="Trọng số recall lớp yếu nhất trong điểm chọn checkpoint (0=tắt, chỉ macro-F1)")
     parser.add_argument("--loss-weight-power", type=float, default=0.0, help="Số mũ trọng số lớp cho CrossEntropyLoss: 0=tắt, 0.5=căn bậc hai tần suất ngược, 1.0=tỉ lệ nghịch đầy đủ (tính từ số mẫu gốc của Train)")
     args = parser.parse_args()
 
@@ -481,6 +482,7 @@ def main() -> None:
             mixup_prob=float(args.mixup_prob),
             label_smoothing=float(args.face_label_smoothing) if is_face else float(args.audio_label_smoothing),
             class_weights=_class_weights,
+            selection_min_recall_weight=float(args.selection_min_recall_weight),
         )
         extra = {
             **extra,

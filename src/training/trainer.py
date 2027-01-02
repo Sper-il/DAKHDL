@@ -34,7 +34,7 @@ from .plots import plot_training_history
 
 HISTORY_FIELDS = [
     "epoch", "lr", "train_loss", "train_accuracy", "train_macro_f1",
-    "val_loss", "val_accuracy", "val_macro_f1", "val_macro_f1_smooth",
+    "val_loss", "val_accuracy", "val_macro_f1", "val_macro_f1_smooth", "val_min_class_recall", "val_min_class_recall_ema",
     "val_macro_f1_ema", "val_loss_ema", "selection_score", "is_best_checkpoint",
     "seconds",
 ]
@@ -250,6 +250,7 @@ def train_branch(
     mixup_prob: float = 1.0,
     label_smoothing: float = 0.05,
     class_weights: list[float] | None = None,
+    selection_min_recall_weight: float = 0.5,
 ) -> dict[str, Any]:
     """Train 1 nhánh; checkpoint chọn theo macro-F1 Validation đã làm mượt.
 
@@ -323,6 +324,9 @@ def train_branch(
     history: list[dict[str, Any]] = []
     raw_f1_history: list[float] = []
     ema_f1_history: list[float] = []
+    raw_minrec_history: list[float] = []
+    ema_minrec_history: list[float] = []
+    best_min_class_recall = 0.0
 
     with history_csv.open("w", encoding="utf-8", newline="") as f:
         writer = csv.DictWriter(f, fieldnames=HISTORY_FIELDS)
@@ -343,25 +347,38 @@ def train_branch(
             scheduler.step()
             val = evaluate_loader(model, val_loader, criterion, device)
             raw_f1 = float(val["macro_f1"])
+            raw_min_rec = float(val.get("min_class_recall", 0.0))
             raw_f1_history.append(raw_f1)
+            raw_minrec_history.append(raw_min_rec)
             smooth_raw = _smooth(raw_f1_history, smooth_window)
+            smooth_raw_minrec = _smooth(raw_minrec_history, smooth_window)
 
             ema_val_loss = ""
             ema_f1 = ""
+            ema_min_rec = ""
             smooth_ema = float("-inf")
+            smooth_ema_minrec = float("-inf")
             if ema is not None:
                 ema_metrics = _evaluate_with_state(model, ema.shadow, val_loader, criterion, device)
                 ema_f1 = float(ema_metrics["macro_f1"])
+                ema_min_rec = float(ema_metrics.get("min_class_recall", 0.0))
                 ema_val_loss = float(ema_metrics["loss"])
                 ema_f1_history.append(ema_f1)
+                ema_minrec_history.append(float(ema_min_rec))
                 smooth_ema = _smooth(ema_f1_history, smooth_window)
+                smooth_ema_minrec = _smooth(ema_minrec_history, smooth_window)
 
-            use_ema = ema is not None and smooth_ema >= smooth_raw
-            selection_score = smooth_ema if use_ema else smooth_raw
+            # Điểm chọn checkpoint gồm cả recall lớp yếu nhất để lớp hiếm
+            # (disgust/fear) không bị hy sinh vì macro-F1 trung bình.
+            raw_score = smooth_raw + float(selection_min_recall_weight) * smooth_raw_minrec
+            ema_score = (smooth_ema + float(selection_min_recall_weight) * smooth_ema_minrec) if ema is not None else float("-inf")
+            use_ema = ema is not None and ema_score >= raw_score
+            selection_score = ema_score if use_ema else raw_score
             chosen_kind = "ema" if use_ema else "raw"
             chosen_f1 = ema_f1 if use_ema else raw_f1
             chosen_acc = float(val["accuracy"]) if not use_ema else float(ema_metrics["accuracy"])  # type: ignore[possibly-undefined]
             chosen_smooth = smooth_ema if use_ema else smooth_raw
+            chosen_min_rec = float(ema_min_rec) if (use_ema and ema_min_rec != "") else raw_min_rec
 
             is_best = best_epoch == 0 or selection_score > best_score + min_delta
             seconds = time.time() - started
@@ -375,6 +392,8 @@ def train_branch(
                 "val_accuracy": round(float(val["accuracy"]), 6),
                 "val_macro_f1": round(raw_f1, 6),
                 "val_macro_f1_smooth": round(smooth_raw, 6),
+                "val_min_class_recall": round(raw_min_rec, 6),
+                "val_min_class_recall_ema": round(float(ema_min_rec), 6) if ema_min_rec != "" else "", 
                 "val_macro_f1_ema": round(float(ema_f1), 6) if ema_f1 != "" else "",
                 "val_loss_ema": round(float(ema_val_loss), 6) if ema_val_loss != "" else "",
                 "selection_score": round(float(selection_score), 6),
@@ -410,6 +429,7 @@ def train_branch(
                 best_raw_f1 = float(chosen_f1)
                 best_smooth = float(chosen_smooth)
                 best_val_accuracy = float(chosen_acc)
+                best_min_class_recall = float(chosen_min_rec)
                 epochs_without_improvement = 0
                 chosen_state = ema.state_dict() if use_ema else model.state_dict()
                 torch.save(
@@ -440,6 +460,8 @@ def train_branch(
         "best_val_macro_f1_smooth": best_smooth,
         "best_selection_score": best_score if best_epoch else None,
         "best_val_accuracy": best_val_accuracy,
+        "best_val_min_class_recall": best_min_class_recall,
+        "selection_min_recall_weight": float(selection_min_recall_weight),
         "device": str(device),
         "learning_rate": learning_rate,
         "backbone_learning_rate": float(backbone_lr) if differential_lr and backbone_lr is not None else None,
@@ -451,7 +473,7 @@ def train_branch(
         "optimizer": "AdamW",
         "scheduler": f"CosineAnnealingLR(T_max={t_max})",
         "checkpoint_selection": (
-            f"macro-F1 Validation làm mượt (cửa sổ {smooth_window}) tốt nhất, "
+            f"Điểm tổng hợp = macro-F1 Validation làm mượt + {float(selection_min_recall_weight)}*recall lớp yếu nhất làm mượt (cửa sổ {smooth_window}) tốt nhất, "
             f"cải thiện tối thiểu min_delta={min_delta}, xét cả trọng số thô và EMA (không dùng Test)"
         ),
         "ema_decay": ema_decay,

@@ -65,7 +65,7 @@ def _optimize_bias(y_true: np.ndarray, logits: np.ndarray, target_recall: float 
         recalls = np.array([np.mean(pred[y_true == c] == c) if np.any(y_true == c) else 1.0
                             for c in range(logits.shape[1])])
         shortfall = np.maximum(0.0, target_recall - recalls)
-        return f1 - 2.0 * float(np.mean(shortfall)) - 0.5 * float(np.max(shortfall))
+        return f1 - 3.0 * float(np.mean(shortfall)) - 1.0 * float(np.max(shortfall)) - 2.0 * float(np.mean(shortfall ** 2))
 
     bias = np.zeros(logits.shape[1], dtype=np.float64)
     best_f1 = _objective(bias)
@@ -170,11 +170,14 @@ def _calibrate_branch(run_dir: Path, branch: str, device: torch.device,
         _load_model(model, path, device)
         logits, y_true = _collect_logits(model, val_loader, device)
         f1 = _macro_f1(y_true, logits, np.zeros(7))
-        comparison[kind] = {"path": path.as_posix(), "val_macro_f1_raw": f1, "n_val": int(len(y_true))}
+        _pred0 = np.argmax(logits, axis=1)
+        _minrec0 = float(min(float(np.mean(_pred0[y_true == c] == c)) if np.any(y_true == c) else 1.0 for c in range(7)))
+        comparison[kind] = {"path": path.as_posix(), "val_macro_f1_raw": f1, "val_min_class_recall_raw": _minrec0,
+                            "val_selection_score_raw": f1 + 0.5 * _minrec0, "n_val": int(len(y_true))}
         candidates[kind] = {"val_logits": logits, "val_y": y_true, "model": model}
     if not candidates:
         raise FileNotFoundError(f"Không tìm thấy best.pt/best_ema.pt cho nhánh {branch} trong {run_dir}")
-    chosen_kind = max(comparison, key=lambda k: comparison[k]["val_macro_f1_raw"])
+    chosen_kind = max(comparison, key=lambda k: comparison[k].get("val_selection_score_raw", comparison[k]["val_macro_f1_raw"]))
     chosen = candidates[chosen_kind]
     model = chosen["model"]
     val_logits, val_y = chosen["val_logits"], chosen["val_y"]

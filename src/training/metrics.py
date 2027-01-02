@@ -38,6 +38,9 @@ def compute_metrics(y_true: list[int], y_pred: list[int], num_classes: int = 7) 
         "macro_recall": float(np.mean(recalls)) if recalls else 0.0,
         "macro_f1": float(np.mean(per_class_f1)) if per_class_f1 else 0.0,
         "per_class_f1": per_class_f1,
+        "per_class_precision": precisions,
+        "per_class_recall": recalls,
+        "min_class_recall": float(min(recalls)) if recalls else 0.0,
         "support": support,
     }
 

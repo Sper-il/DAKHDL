@@ -37,7 +37,7 @@ def combine_probabilities_geometric(
     p_face: torch.Tensor,
     p_audio: torch.Tensor,
     face_weight: float = 0.5,
-    eps: float = 1e-12,
+    eps: float = 1e-3,
 ) -> torch.Tensor:
     """Late fusion hình học: p ∝ p_face^w * p_audio^(1-w), chuẩn hoá lại.
 

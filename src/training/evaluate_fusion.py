@@ -109,7 +109,7 @@ def pair_by_label_indices(y_face: np.ndarray, y_audio: np.ndarray, seed: int = 4
 
 
 def geometric_fuse(p_face: np.ndarray, p_audio: np.ndarray, w_face: float) -> np.ndarray:
-    eps = 1e-12
+    eps = 1e-3  # sàn xác suất: không để một nhánh triệt tiêu lớp mà nhánh kia bắt đúng
     log_fused = w_face * np.log(np.maximum(p_face, eps)) + (1.0 - w_face) * np.log(np.maximum(p_audio, eps))
     fused = np.exp(log_fused - log_fused.max(axis=1, keepdims=True))
     return fused / np.maximum(fused.sum(axis=1, keepdims=True), eps)
