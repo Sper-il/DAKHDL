@@ -56,9 +56,11 @@ def _summarize_branch(
     loader,
     checkpoint_path: Path,
     device: torch.device,
+    tta_flip: bool = False,
 ) -> dict[str, Any]:
     checkpoint_info = _load_checkpoint(model, checkpoint_path, device)
-    result = evaluate_loader(model, loader, nn.CrossEntropyLoss(), device)
+    checkpoint_info["tta_flip_applied"] = bool(tta_flip)
+    result = evaluate_loader(model, loader, nn.CrossEntropyLoss(), device, tta_flip=tta_flip)
     y_true = [int(v) for v in result.pop("y_true")]
     y_pred = [int(v) for v in result.pop("y_pred")]
     metrics = compute_metrics(y_true, y_pred, num_classes=len(EMOTIONS))
@@ -111,6 +113,7 @@ def main() -> None:
     face_summary_path = run_dir / "face" / "train_summary.json"
     face_normalization = "imagenet"
     face_grayscale = False
+    face_tta_flip = False
     validation_reference: dict[str, Any] = {}
     if face_summary_path.exists():
         face_summary = json.loads(face_summary_path.read_text(encoding="utf-8"))
@@ -126,6 +129,7 @@ def main() -> None:
                     or face_normalization
                 )
         face_grayscale = bool(face_summary.get("grayscale", False))
+        face_tta_flip = bool(face_summary.get("face_tta_flip", face_summary.get("tta_flip", False)))
         validation_reference["face"] = {
             "best_epoch": face_summary.get("best_epoch"),
             "best_checkpoint_kind": face_summary.get("best_checkpoint_kind"),
@@ -187,6 +191,7 @@ def main() -> None:
             loader=loader,
             checkpoint_path=checkpoint,
             device=device,
+            tta_flip=face_tta_flip,
         )
         results["branches"]["face"] = summary
         print(

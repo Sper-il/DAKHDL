@@ -130,11 +130,15 @@ class AudioDataset(Dataset):
                 mel = ((mel - mean_t) / std_t).astype(np.float32)
             elif self.normalization_mode == "mean_only":
                 # Chi tru trung binh pho theo tung file, GIU nguyen do bien
-                # thien nang luong theo thoi gian: khac CMVN (chia ca std,
-                # bop tin hieu happy/sad) va khac dataset (thong ke toan tap
-                # chet vi khac nguoi noi/micro). Day la diem can bang cho
-                # domain-shift RAVDESS -> TESS o lan chay cuoi.
-                mel = (mel - mel.mean(axis=1, keepdims=True)).astype(np.float32)
+                # thien nang luong theo thoi gian: khac CMVN (chia theo std
+                # cua chinh file, bop tin hieu happy/sad) va khac dataset
+                # (tru ca mean toan tap, chet vi khac nguoi noi/micro).
+                # Van chia cho std theo bin cua tap train de dua thang do
+                # log-mel (do lech chuan theo thoi gian co the ~39) ve
+                # khoang hoat dong binh thuong cho VGG; day la hang so co
+                # dinh theo bin nen khong xoa khac biet nang luong giua
+                # cac utterance nhu CMVN.
+                mel = ((mel - mel.mean(axis=1, keepdims=True)) / self.mel_std).astype(np.float32)
             else:
                 mel = (mel - self.mel_mean) / self.mel_std
         if self.spec_augment:

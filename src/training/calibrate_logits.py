@@ -59,7 +59,15 @@ def _macro_f1(y_true: np.ndarray, logits: np.ndarray, bias: np.ndarray) -> float
 
 def _optimize_bias(y_true: np.ndarray, logits: np.ndarray, target_recall: float = 0.0, max_abs_bias: float = 1.0) -> np.ndarray:
     """Tim kiem toa do: quet tung lop, thu cac do lech ung vien quanh hien tai."""
+    _cap = float(abs(max_abs_bias)) if max_abs_bias and float(max_abs_bias) > 0 else 1.0
+
+    def _project(b: np.ndarray) -> np.ndarray:
+        # Chieu b ve tap hop le NGAY trong luc tim kiem (tru trung binh roi kep),
+        # tranh toi uu ra do lech lon roi cat sau lam ket qua khac xa diem da chon.
+        return np.clip(b - b.mean(), -_cap, _cap)
+
     def _objective(b: np.ndarray) -> float:
+        b = _project(np.asarray(b, dtype=np.float64))
         pred = np.argmax(logits + b, axis=1)
         f1 = _macro_f1(y_true, logits, b)
         if target_recall <= 0:
@@ -88,15 +96,9 @@ def _optimize_bias(y_true: np.ndarray, logits: np.ndarray, target_recall: float 
                     improved = True
         if not improved:
             break
-    bias = bias - bias.mean()  # chuan hoa: chi giu do lech tuong doi giua cac lop
-    # Kep do lech trong [-max_abs_bias, max_abs_bias]: lan 103726 do lech disgust +1,47 lam precision
-    # sup con 14,4% va do lech surprise -0,88 keo recall tu 48% xuong 34% tren test.
-    _cap = float(abs(max_abs_bias)) if max_abs_bias and float(max_abs_bias) > 0 else 1.0
-    for _ in range(2):
-        bias = np.clip(bias, -_cap, _cap)
-        bias = bias - bias.mean()
-    bias = np.clip(bias, -_cap, _cap)
-    return bias
+    # Chieu lan cuoi ve tap hop le: moi diem da danh gia deu qua _project nen
+    # day chi la chuan hoa trung binh, khong doi ket qua da chon.
+    return _project(bias)
 
 
 def _bootstrap_ci(y_true: np.ndarray, logits: np.ndarray, bias: np.ndarray,
