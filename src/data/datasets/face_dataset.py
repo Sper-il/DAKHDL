@@ -37,6 +37,8 @@ class FaceDataset(Dataset):
         stats: dict[str, Any] | None = None,
         augment: bool = False,
         original_only: bool = False,
+        grayscale: bool = False,
+        augment_profile: str = "strong",
     ) -> None:
         if dataset_name not in DATASET_SPLITS:
             raise ValueError(f"Dataset không hợp lệ: {dataset_name!r}")
@@ -50,6 +52,10 @@ class FaceDataset(Dataset):
         self.split = split
         self.processed_dir = Path(processed_dir)
         self.transform = transform
+        if augment_profile not in ("strong", "moderate"):
+            raise ValueError(f"augment_profile không hợp lệ: {augment_profile!r} (strong|moderate)")
+        self.grayscale = bool(grayscale)
+        self.augment_profile = str(augment_profile)
         self.augment = bool(augment and split == "train")
         self.stats = stats if stats is not None else load_preprocess_stats(self.processed_dir / "preprocess_stats.json")
         mean, std = image_normalization(self.stats, normalization)
@@ -88,15 +94,21 @@ class FaceDataset(Dataset):
         record = self.records[index]
         path = ROOT / record["output_path"]
         with Image.open(path) as img:
-            image = img.convert("RGB")
+            image = img.convert("L" if self.grayscale else "RGB")
             if self.transform is not None:
                 image = self.transform(image)
             if self.augment:
                 from ..preprocess.augmentations import augment_image
 
                 rng = random.Random(random.randrange(1 << 63))
-                arr = augment_image(np.asarray(image), rng)
+                arr = augment_image(
+                    np.asarray(image.convert("RGB") if self.grayscale else image),
+                    rng, profile=self.augment_profile,
+                )
                 image = Image.fromarray(arr)
+            elif self.grayscale:
+                arr = np.asarray(image)
+                image = Image.fromarray(np.stack([arr, arr, arr], axis=-1))
             tensor = self.to_tensor(image)
         label = torch.tensor(LABEL_TO_INDEX[record["label"]], dtype=torch.long)
         return tensor, label

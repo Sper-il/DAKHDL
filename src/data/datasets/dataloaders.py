@@ -59,6 +59,7 @@ class CappedBalancedSampler(Sampler[int]):
         max_repeat: int = 4,
         seed: int = 42,
         replacement: bool = False,
+        class_max_repeat: dict[str, int] | None = None,
     ) -> None:
         if max_repeat < 1:
             raise ValueError(f"max_repeat phải >= 1, nhận {max_repeat}")
@@ -74,8 +75,12 @@ class CappedBalancedSampler(Sampler[int]):
         self.class_counts = dict(sorted(counts.items()))
         max_count = max(counts.values())
         num_classes = len(counts)
+        overrides = {str(k): int(v) for k, v in (class_max_repeat or {}).items()}
+        if any(v < 1 for v in overrides.values()):
+            raise ValueError(f"class_max_repeat phải >= 1, nhận {overrides}")
+        self.class_max_repeat = overrides
         self.class_targets: dict[str, int] = {
-            label: int(min(max_count, self.max_repeat * c))
+            label: int(min(max_count, overrides.get(label, self.max_repeat) * c))
             for label, c in counts.items()
         }
         self.num_samples = int(sum(self.class_targets.values()))
@@ -145,10 +150,14 @@ def face_loader(
     original_only: bool = False,
     balanced_sampler: bool = False,
     max_repeat: int = 4,
+    grayscale: bool = False,
+    augment_profile: str = "strong",
+    class_max_repeat: dict[str, int] | None = None,
 ) -> DataLoader:
     dataset = FaceDataset(
         dataset_name, split, processed_dir, normalization,
         stats=stats, augment=augment, original_only=original_only,
+        grayscale=grayscale, augment_profile=augment_profile,
     )
     generator = torch.Generator().manual_seed(seed)
     sampler = None
@@ -156,6 +165,7 @@ def face_loader(
     if balanced_sampler and split == "train":
         sampler = CappedBalancedSampler(
             _records_labels(dataset), max_repeat=max_repeat, seed=seed,
+            class_max_repeat=class_max_repeat,
         )
         shuffle = False
     return DataLoader(
@@ -185,12 +195,14 @@ def audio_loader(
     original_only: bool = False,
     balanced_sampler: bool = False,
     max_repeat: int = 4,
+    domain_level: str = "strong",
+    class_max_repeat: dict[str, int] | None = None,
 ) -> DataLoader:
     dataset = AudioDataset(
         dataset_name, split, processed_dir, stats=stats,
         normalization=normalization, augment=augment,
         spec_augment=spec_augment, domain_augment=domain_augment,
-        original_only=original_only,
+        original_only=original_only, domain_level=domain_level,
     )
     generator = torch.Generator().manual_seed(seed)
     sampler = None
@@ -198,6 +210,7 @@ def audio_loader(
     if balanced_sampler and split == "train":
         sampler = CappedBalancedSampler(
             _records_labels(dataset), max_repeat=max_repeat, seed=seed,
+            class_max_repeat=class_max_repeat,
         )
         shuffle = False
     return DataLoader(
@@ -226,6 +239,10 @@ def load_all_loaders(
     original_only: bool = False,
     balanced_sampler: bool = False,
     max_repeat: int = 4,
+    grayscale: bool = False,
+    face_augment_profile: str = "strong",
+    domain_level: str = "strong",
+    class_max_repeat: dict[str, int] | None = None,
 ) -> dict[str, DataLoader]:
     """Tạo đủ 6 loader: face/audio × train/validation/test."""
     stats = load_preprocess_stats(processed_dir / "preprocess_stats.json")
@@ -261,6 +278,9 @@ def load_all_loaders(
                 original_only=orig_only,
                 balanced_sampler=balanced_sampler if is_train else False,
                 max_repeat=max_repeat,
+                grayscale=grayscale,
+                augment_profile=face_augment_profile,
+                class_max_repeat=class_max_repeat,
             )
         else:
             loaders[key] = fn(
@@ -274,5 +294,7 @@ def load_all_loaders(
                 original_only=orig_only,
                 balanced_sampler=balanced_sampler if is_train else False,
                 max_repeat=max_repeat,
+                domain_level=domain_level,
+                class_max_repeat=class_max_repeat,
             )
     return loaders

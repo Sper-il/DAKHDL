@@ -208,6 +208,13 @@ def main() -> None:
     parser.add_argument("--face-patience", type=int, default=None, help="Patience riêng cho Face (0 = tắt)")
     parser.add_argument("--audio-patience", type=int, default=None, help="Patience riêng cho Audio (0 = tắt)")
     parser.add_argument("--log-file", type=Path, default=None, help="Ghi đồng thời toàn bộ log train ra file này (vẫn hiện trên console)")
+    # --- Cấu hình khắc phục (docs/cach_khac_phuc.md) ---
+    parser.add_argument("--face-grayscale", action="store_true", help="Face: chuyển ảnh về xám rồi lặp 3 kênh cho train/val/test (ablation lệch miền FER+ -> RAF-DB)")
+    parser.add_argument("--face-augment-profile", choices=["strong", "moderate"], default="strong", help="Cường độ augmentation Face: moderate = crop 75-100%%, scale 0,90-1,10, erasing 0,15 (mặc định strong như cũ)")
+    parser.add_argument("--domain-level", choices=["strong", "light"], default="strong", help="Audio domain randomization: light = SNR 20-35 dB, speed 0,90-1,10, không band-pass/reverb")
+    parser.add_argument("--face-label-smoothing", type=float, default=0.05, help="Label smoothing riêng cho Face (khuyến nghị 0,10 theo docs/cach_khac_phuc.md mục 8)")
+    parser.add_argument("--audio-label-smoothing", type=float, default=0.05, help="Label smoothing riêng cho Audio (mặc định 0,05)")
+    parser.add_argument("--class-max-repeat", type=str, default="", help="Giới hạn lặp riêng theo lớp, ví dụ 'disgust=8,fear=6'; lớp không liệt kê dùng --max-repeat")
     args = parser.parse_args()
 
     # Kiểm tra miền giá trị sớm để không tốn một lần chạy Colab vì lỗi cấu hình.
@@ -231,6 +238,29 @@ def main() -> None:
         parser.error("--mixup-alpha và --cutmix-alpha phải >= 0")
     if args.max_repeat < 1:
         parser.error("--max-repeat phải >= 1")
+    if not (0.0 <= args.face_label_smoothing < 1.0):
+        parser.error("--face-label-smoothing phải nằm trong [0, 1)")
+    if not (0.0 <= args.audio_label_smoothing < 1.0):
+        parser.error("--audio-label-smoothing phải nằm trong [0, 1)")
+    class_max_repeat: dict[str, int] = {}
+    if args.class_max_repeat.strip():
+        for part in args.class_max_repeat.split(","):
+            part = part.strip()
+            if not part:
+                continue
+            if "=" not in part:
+                parser.error(f"--class-max-repeat sai định dạng: {part!r} (ví dụ disgust=8,fear=6)")
+            name, _, value = part.partition("=")
+            name = name.strip()
+            if name not in EMOTIONS:
+                parser.error(f"--class-max-repeat: lớp không hợp lệ {name!r}; hợp lệ: {EMOTIONS}")
+            try:
+                repeat_value = int(value.strip())
+            except ValueError:
+                parser.error(f"--class-max-repeat: giá trị lặp không phải số nguyên: {part!r}")
+            if repeat_value < 1:
+                parser.error("--class-max-repeat phải >= 1 cho mọi lớp")
+            class_max_repeat[name] = repeat_value
 
     log_handle = None
     if args.log_file is not None:
@@ -320,9 +350,12 @@ def main() -> None:
                 original_only=args.original_only,
                 balanced_sampler=args.balanced_sampler,
                 max_repeat=args.max_repeat,
+                grayscale=args.face_grayscale,
+                augment_profile=args.face_augment_profile,
+                class_max_repeat=class_max_repeat or None,
                 seed=args.seed,
             )
-            val_loader = face_loader("face_train", "validation", args.face_batch_size, args.num_workers, normalization, original_only=True, seed=args.seed)
+            val_loader = face_loader("face_train", "validation", args.face_batch_size, args.num_workers, normalization, original_only=True, grayscale=args.face_grayscale, seed=args.seed)
             train_loader = _maybe_limit(train_loader, args.train_limit, args.seed)
             val_loader = _maybe_limit(val_loader, args.val_limit, args.seed)
             model = build_face_model(pretrained=pretrained)
@@ -337,6 +370,10 @@ def main() -> None:
                 "mixup_prob": float(args.mixup_prob),
                 "balanced_sampler": bool(args.balanced_sampler),
                 "max_repeat": int(args.max_repeat),
+                "class_max_repeat": class_max_repeat,
+                "grayscale": bool(args.face_grayscale),
+                "face_augment_profile": args.face_augment_profile,
+                "label_smoothing": float(args.face_label_smoothing),
                 "original_only": bool(args.original_only),
                 "train_sampler_num_samples": sampler_len(train_loader),
                 "train_sampler_class_targets": getattr(train_loader.sampler, "class_targets", None),
@@ -353,6 +390,8 @@ def main() -> None:
                 original_only=args.original_only,
                 balanced_sampler=args.balanced_sampler,
                 max_repeat=args.max_repeat,
+                domain_level=args.domain_level,
+                class_max_repeat=class_max_repeat or None,
                 seed=args.seed,
             )
             val_loader = audio_loader("audio_train", "validation", args.audio_batch_size, args.num_workers, normalization=args.audio_normalization, domain_augment=False, original_only=True, seed=args.seed)
@@ -368,6 +407,9 @@ def main() -> None:
                 "domain_augment_train": bool(domain_augment),
                 "balanced_sampler": bool(args.balanced_sampler),
                 "max_repeat": int(args.max_repeat),
+                "class_max_repeat": class_max_repeat,
+                "domain_level": args.domain_level if domain_augment else "off",
+                "label_smoothing": float(args.audio_label_smoothing),
                 "original_only": bool(args.original_only),
                 "train_sampler_num_samples": sampler_len(train_loader),
                 "train_sampler_class_targets": getattr(train_loader.sampler, "class_targets", None),
@@ -417,6 +459,7 @@ def main() -> None:
             mixup_alpha=float(args.mixup_alpha) if is_face and not args.no_mixup else 0.0,
             cutmix_alpha=float(args.cutmix_alpha) if is_face and not args.no_mixup else 0.0,
             mixup_prob=float(args.mixup_prob),
+            label_smoothing=float(args.face_label_smoothing) if is_face else float(args.audio_label_smoothing),
         )
         extra = {
             **extra,

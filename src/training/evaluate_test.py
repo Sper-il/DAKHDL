@@ -110,6 +110,7 @@ def main() -> None:
     run_dir = args.run_dir.resolve()
     face_summary_path = run_dir / "face" / "train_summary.json"
     face_normalization = "imagenet"
+    face_grayscale = False
     validation_reference: dict[str, Any] = {}
     if face_summary_path.exists():
         face_summary = json.loads(face_summary_path.read_text(encoding="utf-8"))
@@ -124,11 +125,16 @@ def main() -> None:
                     root.get("summaries", {}).get("face", {}).get("face_normalization")
                     or face_normalization
                 )
+        face_grayscale = bool(face_summary.get("grayscale", False))
         validation_reference["face"] = {
             "best_epoch": face_summary.get("best_epoch"),
             "best_checkpoint_kind": face_summary.get("best_checkpoint_kind"),
             "best_val_macro_f1": face_summary.get("best_val_macro_f1"),
             "best_val_accuracy": face_summary.get("best_val_accuracy"),
+            "face_grayscale": face_grayscale,
+            "face_augment_profile": face_summary.get("face_augment_profile"),
+            "label_smoothing": face_summary.get("label_smoothing"),
+            "class_max_repeat": face_summary.get("class_max_repeat"),
         }
     audio_summary_path = run_dir / "audio" / "train_summary.json"
     audio_normalization = "dataset"
@@ -143,12 +149,15 @@ def main() -> None:
                     root.get("summaries", {}).get("audio", {}).get("audio_normalization")
                     or audio_normalization
                 )
-        validation_reference["audio"] = {
+            validation_reference["audio"] = {
             "best_epoch": audio_summary.get("best_epoch"),
             "best_checkpoint_kind": audio_summary.get("best_checkpoint_kind"),
             "best_val_macro_f1": audio_summary.get("best_val_macro_f1"),
             "best_val_accuracy": audio_summary.get("best_val_accuracy"),
             "audio_normalization": audio_normalization,
+            "domain_level": audio_summary.get("domain_level"),
+            "label_smoothing": audio_summary.get("label_smoothing"),
+            "class_max_repeat": audio_summary.get("class_max_repeat"),
         }
 
     results: dict[str, Any] = {
@@ -169,6 +178,7 @@ def main() -> None:
             num_workers=0,
             normalization=face_normalization,
             original_only=True,
+            grayscale=face_grayscale,
         )
         model = build_face_model(pretrained=False)
         summary = _summarize_branch(

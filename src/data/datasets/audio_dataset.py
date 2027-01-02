@@ -38,6 +38,7 @@ class AudioDataset(Dataset):
         spec_augment: bool = False,
         domain_augment: bool = True,
         original_only: bool = False,
+        domain_level: str = "strong",
     ) -> None:
         if dataset_name not in DATASET_SPLITS:
             raise ValueError(f"Dataset không hợp lệ: {dataset_name!r}")
@@ -56,6 +57,9 @@ class AudioDataset(Dataset):
         self.normalization_mode = normalization
         self.augment = bool(augment and split == "train")
         self.spec_augment = bool(spec_augment and split == "train")
+        if domain_level not in ("strong", "light"):
+            raise ValueError(f"domain_level không hợp lệ: {domain_level!r} (strong|light)")
+        self.domain_level = str(domain_level)
         self.domain_augment = bool(domain_augment and augment and split == "train")
         self.stats = stats if stats is not None else load_preprocess_stats(self.processed_dir / "preprocess_stats.json")
         mean, std = audio_normalization(self.stats)
@@ -103,7 +107,7 @@ class AudioDataset(Dataset):
             from ..preprocess.augmentations import augment_waveform_domain
 
             rng = random.Random(random.randrange(1 << 63))
-            waveform = augment_waveform_domain(waveform, AUDIO_SAMPLE_RATE, rng)
+            waveform = augment_waveform_domain(waveform, AUDIO_SAMPLE_RATE, rng, level=self.domain_level)
         elif self.augment:
             from ..preprocess.augmentations import augment_waveform
 
