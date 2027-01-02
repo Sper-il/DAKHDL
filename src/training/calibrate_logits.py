@@ -55,12 +55,22 @@ def _macro_f1(y_true: np.ndarray, logits: np.ndarray, bias: np.ndarray) -> float
     return float(compute_metrics(y_true.tolist(), pred.tolist())["macro_f1"])
 
 
-def _optimize_bias(y_true: np.ndarray, logits: np.ndarray) -> np.ndarray:
+def _optimize_bias(y_true: np.ndarray, logits: np.ndarray, target_recall: float = 0.0) -> np.ndarray:
     """Tim kiem toa do: quet tung lop, thu cac do lech ung vien quanh hien tai."""
+    def _objective(b: np.ndarray) -> float:
+        pred = np.argmax(logits + b, axis=1)
+        f1 = _macro_f1(y_true, logits, b)
+        if target_recall <= 0:
+            return f1
+        recalls = np.array([np.mean(pred[y_true == c] == c) if np.any(y_true == c) else 1.0
+                            for c in range(logits.shape[1])])
+        shortfall = np.maximum(0.0, target_recall - recalls)
+        return f1 - 2.0 * float(np.mean(shortfall)) - 0.5 * float(np.max(shortfall))
+
     bias = np.zeros(logits.shape[1], dtype=np.float64)
-    best_f1 = _macro_f1(y_true, logits, bias)
-    candidates = [-2.0, -1.5, -1.0, -0.75, -0.5, -0.35, -0.25, -0.15, -0.1, 0.0,
-                  0.1, 0.15, 0.25, 0.35, 0.5, 0.75, 1.0, 1.5, 2.0]
+    best_f1 = _objective(bias)
+    candidates = [-3.0, -2.0, -1.5, -1.0, -0.75, -0.5, -0.35, -0.25, -0.15, -0.1, 0.0,
+                  0.1, 0.15, 0.25, 0.35, 0.5, 0.75, 1.0, 1.5, 2.0, 3.0]
     for _ in range(4):
         improved = False
         for cls in range(logits.shape[1]):
@@ -68,7 +78,7 @@ def _optimize_bias(y_true: np.ndarray, logits: np.ndarray) -> np.ndarray:
             for delta in candidates:
                 trial = bias.copy()
                 trial[cls] = current + delta
-                f1 = _macro_f1(y_true, logits, trial)
+                f1 = _objective(trial)
                 if f1 > best_f1 + 1e-9:
                     best_f1 = f1
                     bias = trial
@@ -148,7 +158,7 @@ def _branch_setup(run_dir: Path, branch: str):
 
 
 def _calibrate_branch(run_dir: Path, branch: str, device: torch.device,
-                      n_boot: int, min_gain: float) -> dict[str, Any]:
+                      n_boot: int, min_gain: float, target_recall: float = 0.0) -> dict[str, Any]:
     _, val_loader, test_loader, builder = _branch_setup(run_dir, branch)
     candidates: dict[str, dict[str, np.ndarray]] = {}
     comparison: dict[str, Any] = {}
@@ -170,7 +180,7 @@ def _calibrate_branch(run_dir: Path, branch: str, device: torch.device,
     val_logits, val_y = chosen["val_logits"], chosen["val_y"]
     raw_val_f1 = comparison[chosen_kind]["val_macro_f1_raw"]
 
-    bias = _optimize_bias(val_y, val_logits)
+    bias = _optimize_bias(val_y, val_logits, target_recall=target_recall)
     cal_val_f1 = _macro_f1(val_y, val_logits, bias)
     gain = cal_val_f1 - raw_val_f1
     apply_bias = bool(gain >= min_gain)
@@ -212,6 +222,7 @@ def main() -> None:
     parser.add_argument("--branch", choices=["face", "audio", "both"], default="both")
     parser.add_argument("--device", choices=["auto", "cpu", "cuda"], default="auto")
     parser.add_argument("--n-bootstrap", type=int, default=1000)
+    parser.add_argument("--target-recall", type=float, default=0.0, help="Mục tiêu recall tối thiểu từng lớp trên Validation khi tìm độ lệch logit (0 = tắt, chỉ tối đa macro-F1)")
     parser.add_argument("--min-gain", type=float, default=0.02, help="Ngưỡng tăng macro-F1 Validation tối thiểu để khuyến nghị áp dụng (mặc định 0,02; bằng chứng 2 lần chạy: face tăng ~0,011 trên validation nhưng giảm trên test nên không áp, audio tăng 0,042 và tăng thật trên test nên áp)")
     parser.add_argument("--out-file", type=Path, default=None)
     args = parser.parse_args()
@@ -234,7 +245,7 @@ def main() -> None:
         "branches": {},
     }
     for branch in branches:
-        results["branches"][branch] = _calibrate_branch(run_dir, branch, device, args.n_bootstrap, args.min_gain)
+        results["branches"][branch] = _calibrate_branch(run_dir, branch, device, args.n_bootstrap, args.min_gain, args.target_recall)
 
     out_file = (args.out_file or (run_dir / "calibration_results.json")).resolve()
     out_file.parent.mkdir(parents=True, exist_ok=True)

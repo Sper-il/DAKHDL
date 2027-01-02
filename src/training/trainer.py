@@ -249,6 +249,7 @@ def train_branch(
     cutmix_alpha: float = 0.0,
     mixup_prob: float = 1.0,
     label_smoothing: float = 0.05,
+    class_weights: list[float] | None = None,
 ) -> dict[str, Any]:
     """Train 1 nhánh; checkpoint chọn theo macro-F1 Validation đã làm mượt.
 
@@ -275,7 +276,8 @@ def train_branch(
     if staged:
         model.set_backbone_frozen(True)  # type: ignore[attr-defined]
 
-    criterion = nn.CrossEntropyLoss(label_smoothing=float(label_smoothing))
+    _cw = torch.tensor(class_weights, dtype=torch.float32) if class_weights else None
+    criterion = nn.CrossEntropyLoss(weight=_cw, label_smoothing=float(label_smoothing))
     backbone_params = _param_list(model.backbone_parameters()) if differential_lr else []
     head_params = _param_list(model.head_parameters()) if differential_lr else []
     if backbone_params and head_params:
@@ -445,6 +447,7 @@ def train_branch(
         "weight_decay": weight_decay,
         "criterion": f"CrossEntropyLoss(label_smoothing={float(label_smoothing)})",
         "label_smoothing": float(label_smoothing),
+        "class_weights": list(class_weights) if class_weights else None,
         "optimizer": "AdamW",
         "scheduler": f"CosineAnnealingLR(T_max={t_max})",
         "checkpoint_selection": (

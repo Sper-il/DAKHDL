@@ -215,6 +215,7 @@ def main() -> None:
     parser.add_argument("--face-label-smoothing", type=float, default=0.05, help="Label smoothing riêng cho Face (khuyến nghị 0,10 theo docs/cach_khac_phuc.md mục 8)")
     parser.add_argument("--audio-label-smoothing", type=float, default=0.05, help="Label smoothing riêng cho Audio (mặc định 0,05)")
     parser.add_argument("--class-max-repeat", type=str, default="", help="Giới hạn lặp riêng theo lớp, ví dụ 'disgust=8,fear=6'; lớp không liệt kê dùng --max-repeat")
+    parser.add_argument("--loss-weight-power", type=float, default=0.0, help="Số mũ trọng số lớp cho CrossEntropyLoss: 0=tắt, 0.5=căn bậc hai tần suất ngược, 1.0=tỉ lệ nghịch đầy đủ (tính từ số mẫu gốc của Train)")
     args = parser.parse_args()
 
     # Kiểm tra miền giá trị sớm để không tốn một lần chạy Colab vì lỗi cấu hình.
@@ -238,6 +239,8 @@ def main() -> None:
         parser.error("--mixup-alpha và --cutmix-alpha phải >= 0")
     if args.max_repeat < 1:
         parser.error("--max-repeat phải >= 1")
+    if args.loss_weight_power < 0:
+        parser.error("--loss-weight-power phải >= 0")
     if not (0.0 <= args.face_label_smoothing < 1.0):
         parser.error("--face-label-smoothing phải nằm trong [0, 1)")
     if not (0.0 <= args.audio_label_smoothing < 1.0):
@@ -436,6 +439,14 @@ def main() -> None:
             summaries[branch] = {"baseline_only": True, **extra}
             continue
 
+        _class_weights = None
+        if args.loss_weight_power > 0:
+            _counts = [0] * len(EMOTIONS)
+            for _r in _records_of(train_loader.dataset):
+                _counts[LABEL_TO_INDEX[_r["label"]]] += 1
+            _total = sum(_counts)
+            _class_weights = [((_total / (len(EMOTIONS) * max(c, 1))) ** args.loss_weight_power) for c in _counts]
+            print(f"[loss-weight:{branch}] counts={_counts} weights={[round(w, 3) for w in _class_weights]}", flush=True)
         branch_weight_decay = args.audio_weight_decay if branch == "audio" else args.weight_decay
         is_face = branch == "face"
         summary = train_branch(
@@ -460,6 +471,7 @@ def main() -> None:
             cutmix_alpha=float(args.cutmix_alpha) if is_face and not args.no_mixup else 0.0,
             mixup_prob=float(args.mixup_prob),
             label_smoothing=float(args.face_label_smoothing) if is_face else float(args.audio_label_smoothing),
+            class_weights=_class_weights,
         )
         extra = {
             **extra,
