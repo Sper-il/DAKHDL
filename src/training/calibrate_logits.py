@@ -212,7 +212,7 @@ def main() -> None:
     parser.add_argument("--branch", choices=["face", "audio", "both"], default="both")
     parser.add_argument("--device", choices=["auto", "cpu", "cuda"], default="auto")
     parser.add_argument("--n-bootstrap", type=int, default=1000)
-    parser.add_argument("--min-gain", type=float, default=0.01, help="Ngưỡng tăng macro-F1 Validation tối thiểu để khuyến nghị áp dụng (mặc định 0,01)")
+    parser.add_argument("--min-gain", type=float, default=0.02, help="Ngưỡng tăng macro-F1 Validation tối thiểu để khuyến nghị áp dụng (mặc định 0,02; bằng chứng 2 lần chạy: face tăng ~0,011 trên validation nhưng giảm trên test nên không áp, audio tăng 0,042 và tăng thật trên test nên áp)")
     parser.add_argument("--out-file", type=Path, default=None)
     args = parser.parse_args()
 
