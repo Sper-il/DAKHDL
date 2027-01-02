@@ -183,7 +183,17 @@ def _calibrate_branch(run_dir: Path, branch: str, device: torch.device,
     bias = _optimize_bias(val_y, val_logits, target_recall=target_recall)
     cal_val_f1 = _macro_f1(val_y, val_logits, bias)
     gain = cal_val_f1 - raw_val_f1
+
+    def _min_recall(b: np.ndarray) -> float:
+        pred = np.argmax(val_logits + b, axis=1)
+        recalls = [float(np.mean(pred[val_y == c] == c)) if np.any(val_y == c) else 1.0 for c in range(7)]
+        return float(min(recalls))
+
+    _raw_min_rec = _min_recall(np.zeros(7)); _cal_min_rec = _min_recall(bias)
     apply_bias = bool(gain >= min_gain)
+    recall_rescue = bool(target_recall > 0 and _cal_min_rec >= _raw_min_rec + 0.05 and cal_val_f1 >= raw_val_f1 - 0.02)
+    if recall_rescue:
+        apply_bias = True
 
     test_logits, test_y = _collect_logits(model, test_loader, device)
     zero = np.zeros(7)
@@ -198,6 +208,9 @@ def _calibrate_branch(run_dir: Path, branch: str, device: torch.device,
         "val_gain": gain,
         "min_gain_to_apply": min_gain,
         "apply_bias_on_test": apply_bias,
+        "val_min_class_recall_raw": _raw_min_rec,
+        "val_min_class_recall_calibrated": _cal_min_rec,
+        "recall_rescue_applied": recall_rescue,
         "bootstrap_validation": _bootstrap_ci(val_y, val_logits, bias, n_boot=n_boot),
         "validation_raw": _metrics_block(val_y, val_logits, zero),
         "validation_calibrated": _metrics_block(val_y, val_logits, bias),
@@ -205,8 +218,9 @@ def _calibrate_branch(run_dir: Path, branch: str, device: torch.device,
         "test_calibrated": _metrics_block(test_y, test_logits, bias),
         "note": (
             "Độ lệch logit chỉ được tối ưu trên Validation; Test chỉ đọc để báo cáo. "
-            + ("Đạt ngưỡng tăng tối thiểu nên áp dụng." if apply_bias
-               else "Tăng trên Validation nhỏ hơn ngưỡng nên khuyến nghị KHÔNG áp dụng khi báo cáo chính thức.")
+            + ("Áp dụng nhờ tăng macro-F1 đạt ngưỡng." if (apply_bias and not recall_rescue)
+               else ("Áp dụng nhờ cứu recall lớp yếu nhất (+0,05) với macro-F1 không giảm quá 0,02." if apply_bias
+                     else "Không đạt ngưỡng F1 và không cứu được recall lớp yếu nhất nên khuyến nghị KHÔNG áp dụng khi báo cáo chính thức."))
         ),
     }
     print(f"[{branch}] checkpoint={chosen_kind} val_F1 raw={raw_val_f1:.4f} -> calibrated={cal_val_f1:.4f} "

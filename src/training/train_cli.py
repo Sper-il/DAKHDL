@@ -441,12 +441,21 @@ def main() -> None:
 
         _class_weights = None
         if args.loss_weight_power > 0:
-            _counts = [0] * len(EMOTIONS)
-            for _r in _records_of(train_loader.dataset):
-                _counts[LABEL_TO_INDEX[_r["label"]]] += 1
+            # Tính theo tổng hiệu dụng SAU sampler cân bằng (nếu có) để không đếm trùng:
+            # trọng số tổng theo lớp = sampler_target * CE_weight. Dùng số mẫu gốc sẽ
+            # nhân đôi mức ưu tiên cho disgust/neutral vốn đã được sampler kéo lên.
+            _targets = getattr(train_loader.sampler, "class_targets", None)
+            if _targets:
+                _counts = [_targets.get(label, 0) for label in EMOTIONS]
+                _src = "sampler_target"
+            else:
+                _counts = [0] * len(EMOTIONS)
+                for _r in _records_of(train_loader.dataset):
+                    _counts[LABEL_TO_INDEX[_r["label"]]] += 1
+                _src = "original_count"
             _total = sum(_counts)
             _class_weights = [((_total / (len(EMOTIONS) * max(c, 1))) ** args.loss_weight_power) for c in _counts]
-            print(f"[loss-weight:{branch}] counts={_counts} weights={[round(w, 3) for w in _class_weights]}", flush=True)
+            print(f"[loss-weight:{branch}] source={_src} counts={_counts} weights={[round(w, 3) for w in _class_weights]}", flush=True)
         branch_weight_decay = args.audio_weight_decay if branch == "audio" else args.weight_decay
         is_face = branch == "face"
         summary = train_branch(

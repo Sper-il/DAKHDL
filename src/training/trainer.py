@@ -276,7 +276,7 @@ def train_branch(
     if staged:
         model.set_backbone_frozen(True)  # type: ignore[attr-defined]
 
-    _cw = torch.tensor(class_weights, dtype=torch.float32) if class_weights else None
+    _cw = torch.tensor(class_weights, dtype=torch.float32, device=device) if class_weights else None
     criterion = nn.CrossEntropyLoss(weight=_cw, label_smoothing=float(label_smoothing))
     backbone_params = _param_list(model.backbone_parameters()) if differential_lr else []
     head_params = _param_list(model.head_parameters()) if differential_lr else []
